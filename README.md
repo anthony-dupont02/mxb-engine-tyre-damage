@@ -26,6 +26,9 @@ The full statement is in [paquet/SECURITE_SECURITY.txt](paquet/SECURITE_SECURITY
 
 Releases are built by GitHub Actions from a tag ([.github/workflows/release.yml](.github/workflows/release.yml))
 on Ubuntu 24.04 with MinGW-w64 GCC 13, and get a build provenance attestation.
+The build has no third-party library: only the compiler, whose exact package versions are pinned in the
+workflow (GCC 13.2.0-6ubuntu1+26.1, binutils 2.41.90.20240122-1ubuntu1+11.4, mingw-w64 11.0.1-3build1),
+and the GitHub Actions used are pinned by commit.
 The same commands give byte-identical plugins on any machine:
 
 ```sh

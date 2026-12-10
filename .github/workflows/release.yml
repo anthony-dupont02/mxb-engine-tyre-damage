@@ -19,13 +19,19 @@ jobs:
       id-token: write        # build provenance attestation
       attestations: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install the compilers
         run: |
           sudo apt-get update
+          # Exact compiler versions: the same versions give byte-identical plugins.
           sudo apt-get install -y --no-install-recommends cmake g++ python3 \
-            g++-mingw-w64-x86-64-posix gcc-mingw-w64-x86-64-posix binutils-mingw-w64-x86-64
+            g++-mingw-w64-x86-64-posix=13.2.0-6ubuntu1+26.1 \
+            gcc-mingw-w64-x86-64-posix=13.2.0-6ubuntu1+26.1 \
+            gcc-mingw-w64-x86-64-posix-runtime=13.2.0-6ubuntu1+26.1 \
+            gcc-mingw-w64-base=13.2.0-6ubuntu1+26.1 \
+            binutils-mingw-w64-x86-64=2.41.90.20240122-1ubuntu1+11.4 \
+            mingw-w64-x86-64-dev=11.0.1-3build1 mingw-w64-common=11.0.1-3build1
           x86_64-w64-mingw32-g++-posix --version | head -1
           dpkg -l | grep mingw-w64 | awk '{print $2, $3}'
 
@@ -47,7 +53,7 @@ jobs:
           cd build-win && sha256sum mxb_engine_damage.dlo mxb_engine_damage.dli | tee ../dist/plugins.sha256
           cd ../dist && sha256sum *.zip | tee -a plugins.sha256
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mxb-engine-tyre-damage
           path: |
@@ -58,7 +64,7 @@ jobs:
 
       - name: Build provenance attestation
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: |
             dist/*.zip
