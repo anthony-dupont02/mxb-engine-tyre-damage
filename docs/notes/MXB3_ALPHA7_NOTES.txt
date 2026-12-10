@@ -1,0 +1,43 @@
+﻿MXB Engine & Tyre Damage 3.0 Alpha 7 — cross6200
+Version complète pour essais. Une seule installation depuis ce ZIP.
+
+Installation
+Extraire dans un nouveau dossier, fermer MX Bikes et lancer
+INSTALLER.bat (installateur V3). Vérifier le chemin du jeu avant de
+confirmer. Le dossier contient les deux binaires x64 prêts dans
+build/Release. V3 met à jour une installation existante du mod et
+sauvegarde ses deux binaires. Il laisse les configurations, les
+sauvegardes et les autres plugins en place.
+
+Parcours d'essai
+1. Ouvrir le menu en piste (Ctrl+F8 par défaut) et vérifier le bandeau
+   « 3.0 ALPHA 7 - cross6200 ». Dans HUD, masquer puis réafficher le
+   rapport et vérifier que la vitesse reste visible. Changer de moto
+   pour contrôler que le réglage de rapport est lié à la moto.
+2. Dans Objectifs, basculer le mode détaillé du HUD et vérifier le
+   prochain objectif, sa progression et son gain. Régler la durée des
+   notifications. Les paliers par défaut sont 15 / 50 / 150 / 300 /
+   600 km avec 250 / 1 000 / 2 500 / 5 000 / 10 000 crédits.
+3. En franchissant un objectif, vérifier sa notification et le montant
+   dans Trophées, puis recharger la moto. Le gain ne doit être versé
+   qu'une fois. L'historique date les nouveaux gains. Les anciens
+   restent visibles. Les objectifs d'endurance, d'entretien et de
+   roulage sans incident sont réglables dans le même menu.
+4. Dans Carrière, vérifier la fenêtre d'entretien préventif. Un
+   changement de piston entre 50 % et 100 % de l'intervalle de
+   révision compte pour ce défi si le moteur fonctionne encore.
+5. Au-delà de 50 % d'usure moteur, observer la réduction à la
+   gâchette et l'indication de gaz dans Pilotage. Dans Bilan, lire
+   la cause principale du bridage et celle de la perte de frein avant.
+6. Frein et embrayage : la perte liée à l'usure est progressive à
+   partir de 35 %. Les repères à 50, 80 et 100 % sont conservés.
+   Vérifier les alertes de chauffe et leur disparition après
+   refroidissement. Dans Bilan, comparer l'efficacité actuelle et
+   les minima de gaz et de frein avant de la sortie. Les minima
+   repartent de 100 % lors de la sortie suivante.
+
+Le français reste la langue par défaut et les six langues sont
+disponibles. Sources, ressources, tests, licence et crédits inclus.
+Compilation Release x64 avec Visual Studio et CMake sans avertissement.
+Les cinq tests CTest passent hors jeu, chargement des binaires compris.
+Le ressenti des courbes et le multijoueur restent à valider en jeu.

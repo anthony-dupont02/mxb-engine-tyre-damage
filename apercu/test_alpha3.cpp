@@ -1,0 +1,791 @@
+// Banc de tests local, sans MX Bikes. Win32 INI et SetupPilot simules.
+// g++ -std=c++17 -fexec-charset=CP1252 -Iapercu/shim apercu/test_alpha2.cpp src/degats.cpp -o /tmp/test_mxb && /tmp/test_mxb
+#define MXB_SHIM_INI_TEST
+#include "shim/windows.h"
+ULONGLONG g_fakeTick=100000; bool g_keys[256]{}; float g_mx=0.95f,g_my=0.95f;
+#include "../src/casse.cpp"
+#undef NDEBUG
+#include <cassert>
+#include <iostream>
+#include <limits>
+extern "C" {
+char Lab_NomToucheMenu[48]{};
+char Lab_NomToucheFiche[48]{};
+void Lab_BasculerFiche(){}
+int Lab_Startup(char*) {return 0;}
+void Lab_Shutdown(){}
+void Lab_EventInit(void*,int){}
+void Lab_EventDeinit(){}
+void Lab_RunInit(void*,int){}
+void Lab_RunDeinit(){}
+void Lab_RunLap(void*,int){}
+void Lab_RunTelemetry(void*,int,float,float){}
+void Lab_Commandes(float,float,float){}
+void Lab_Incident(float){}
+void Lab_EtatMeca(int){}
+void Lab_ContexteCommandes(float,float){}
+void Lab_Draw(int,int* nq,void** q,int* ns,void** s){*nq=*ns=0;*q=*s=nullptr;}
+int Lab_MenuCount(){return NB_SUSP;}
+const char* Lab_MenuLabel(int){return "SetupPilot option";}
+void Lab_MenuValue(int,char* b,int n,unsigned long* c,int* btn){snprintf(b,n,"Normal");*c=PRIMAIRE;*btn=0;}
+int Lab_MenuAct(int,int){return 0;}
+void Lab_StatusText(char* b,int n,unsigned long* c){snprintf(b,n,"SetupPilot test");*c=PRIMAIRE;}
+void Lab_SetLang(int){}
+void Lab_SetLangue(int){}
+}
+static bool near(float a,float b){return std::fabs(a-b)<0.0011f;}
+static void geom(float x,float y,float w,float h){
+    const float e=0.0001f;
+    for(int i=0;i<g_nq;++i)for(int j=0;j<4;++j){
+        const auto& pt=g_quads[i].m_aafPos[j];
+        assert(pt[0]>=x-e && pt[0]<=x+w+e && pt[1]>=y-e && pt[1]<=y+h+e);
+    }
+    for(int i=0;i<g_ns;++i){
+        const auto& t=g_textes[i]; const float len=strlen(t.m_szString)*LARGEUR_CAR*t.m_fSize/TAILLE_POLICE;
+        const float left=t.m_afPos[0]-(t.m_iJustify==2?len:t.m_iJustify==1?len/2:0);
+        assert(left>=x-e && left+len<=x+w+e && t.m_afPos[1]>=y-e && t.m_afPos[1]+t.m_fSize<=y+h+e);
+    }
+}
+int main(){
+    for (const auto& traduction : TRADUCTIONS) {
+        for (int langue = LANGUE_ES; langue < NB_LANGUES; ++langue)
+            assert(!strcmp(traduire(langue, traduction.fr, "??"), traduction.autres[langue - LANGUE_ES]));
+    }
+    g_modele.restaurer(80.0f, false, false);
+    assert(diagnosticGaz().cause == CauseGaz::Moteur && near(diagnosticGaz().facteur, 0.75f));
+    g_modele.restaurer(80.0f, false, true);
+    assert(diagnosticGaz().cause == CauseGaz::Pneus && near(diagnosticGaz().facteur, 0.55f));
+    g_modele.reparer();
+    g_embrayage.user(100.0f);
+    assert(diagnosticGaz().cause == CauseGaz::Embrayage && near(diagnosticGaz().facteur, 0.45f));
+    g_chaine.casser();
+    assert(diagnosticGaz().cause == CauseGaz::Chaine && diagnosticGaz().facteur == 0.0f);
+    g_embrayage.reparer();
+    g_chaine.reparer();
+    g_pneus[0].user(100.0f);
+    assert(!strcmp(causeFreinAvant(), L("Pneu avant", "Front tyre")));
+    assert(near(facteurFreinAvant(), g_pneus[0].adherence()));
+    g_freins.user(100.0f);
+    assert(!strcmp(causeFreinAvant(), L("Plaquettes de frein", "Brake pads")));
+    assert(near(facteurFreinAvant(), 0.5f * g_pneus[0].adherence()));
+    g_freins.reparer();
+    g_pneus[0].reparer();
+    for (int i = 0; i < 1200; ++i) g_freins.mettreAJour(1.0f, 20.0f, 0.01f);
+    assert(!strcmp(causeFreinAvant(), L("Freins chauds", "Brakes hot")));
+    assert(near(facteurFreinAvant(), g_freins.facteurChaleur()));
+    g_freins.reparer();
+    assert(facteurFreinAvant() == 1.0f);
+    strcpy(g_dossier,"MXB-test"); chargerReglages();
+    assert(prioriteAtelier() == -1);
+    g_motoConnue = true;
+    g_heuresRevision = 0.75f * profilDe(typeMoteurEffectif()).heuresRevision;
+    assert(planAtelier() == P_PISTON && prioriteAtelier() == PIECE_PISTON);
+    char etatPiston[32];
+    assert(etatPiece(PIECE_PISTON, etatPiston, sizeof(etatPiston)));
+    g_commandes = P_PISTON;
+    assert(planAtelier() == 0);
+    g_commandes = 0;
+    g_motoConnue = false;
+    g_heuresRevision = 0.0f;
+
+    ChronologieCommande pertes;
+    pertes.observer(true, 10.0f, 0.1f);
+    pertes.observer(true, 10.1f, 0.1f);
+    pertes.observer(false, 10.2f, 0.1f);
+    pertes.observer(true, 15.0f, 0.1f);
+    assert(pertes.nombre == 2 && near(pertes.duree, 0.3f));
+    assert(near(pertes.debuts[0], 15.0f) && near(pertes.debuts[1], 10.0f));
+    assert(near(pertes.durees[0], 0.1f) && near(pertes.durees[1], 0.2f));
+    assert(g_cfg.effetsCommandes && !g_cfg.pontActif);
+    publier(0.7f, 0.1f, 1, 0.6f);
+    modifierElement(EL_EFFETS_COMMANDES, 1);
+    assert(g_etatPublie.base.facteurGaz == 1.0f && g_etatPublie.base.decalageDirection == 0.0f && g_etatPublie.facteurFrein == 1.0f);
+    chargerReglages();
+    assert(!g_cfg.effetsCommandes);
+    publier(0.7f, 0.1f, 1, 0.6f);
+    assert(g_etatPublie.base.facteurGaz == 1.0f && g_etatPublie.base.decalageDirection == 0.0f && g_etatPublie.facteurFrein == 1.0f);
+    modifierElement(EL_EFFETS_COMMANDES, 1);
+    publier(0.7f, 0.1f, 1, 0.6f);
+    assert(g_etatPublie.base.facteurGaz == 0.7f && g_etatPublie.base.decalageDirection == 0.1f && g_etatPublie.facteurFrein == 0.6f);
+    modifierElement(EL_PONT, 1);
+    chargerReglages();
+    assert(g_cfg.pontActif && g_pont && g_pont->magic == MXED_BRIDGE_MAGIC);
+    modifierElement(EL_PONT, 1);
+    assert(!g_cfg.pontActif && g_pont->magic == 0);
+    ecrirePont(1.0f, 0.0f);
+    assert(g_pont->magic == 0);
+    fermerPont();
+    const int portefeuille = g_credits;
+    g_pneus[0].user(35.0f);
+    assert(prioriteAtelier() == 0);
+    g_modele.casserMoteur();
+    assert(prioriteAtelier() == PIECE_MOTEUR);
+    g_commandes = P_MOTEUR;
+    assert(prioriteAtelier() == 0);
+    g_piecesEnCours = P_PNEU_AV;
+    assert(prioriteAtelier() == -1 && g_credits == portefeuille);
+    g_commandes = g_piecesEnCours = 0;
+    g_modele.reparer();
+    g_pneus[0].reparer(); assert(g_langue==LANGUE_FR && !g_cfg.langueAuto);
+    ecrireIniInt("general","langue",LANGUE_EN); chargerReglages(); assert(g_langue==LANGUE_EN);
+    ecrireIniInt("widget","taille",1); ecrireIniInt("widget","opacite",6); ecrireIniFloat("widget","x",0.22f);
+    snprintf(g_event.m_szBikeName,sizeof(g_event.m_szBikeName),"Bike A"); chargerMoto(); assert(g_cfg.taille==1 && g_cfg.opacite==6 && near(g_cfg.widgetX,0.22f));
+    g_cfg.widgetX=0.34f;g_cfg.rideX=0.64f;g_cfg.alertY=0.44f;
+    g_cfg.taille=4;g_cfg.rideSize=3;g_cfg.alertSize=0;g_cfg.rideOpacity=2;g_cfg.alertOpacity=9;g_cfg.rideVisible=0;
+    g_modele.restaurer(37.0f,false,false); sauverMoto();
+    snprintf(g_event.m_szBikeName,sizeof(g_event.m_szBikeName),"Bike B"); chargerMoto();
+    assert(g_cfg.taille==1 && g_cfg.opacite==6 && near(g_cfg.widgetX,0.22f) && g_cfg.rideVisible==1 && g_cfg.rideSize==2 && near(g_cfg.rideX,0.02f));
+    snprintf(g_event.m_szBikeName,sizeof(g_event.m_szBikeName),"Bike A"); chargerMoto();
+    assert(g_cfg.taille==4 && g_cfg.rideSize==3 && g_cfg.alertSize==0 && g_cfg.rideOpacity==2 && g_cfg.alertOpacity==9 && !g_cfg.rideVisible);
+    assert(near(g_cfg.widgetX,0.34f)&&near(g_cfg.rideX,0.64f)&&near(g_cfg.alertY,0.44f)&&near(g_modele.usureMoteur(),37));
+    modifierElement(EL_RIDE_VISIBLE,1); assert(g_cfg.rideVisible);
+    assert(g_cfg.rideRapport);
+    modifierElement(EL_RIDE_RAPPORT, 1);
+    chargerMoto();
+    assert(!g_cfg.rideRapport);
+    strcpy(g_event.m_szBikeName, "Bike B");
+    chargerMoto();
+    assert(g_cfg.rideRapport);
+    strcpy(g_event.m_szBikeName, "Bike A");
+    chargerMoto();
+    assert(!g_cfg.rideRapport);
+    modifierElement(EL_RIDE_SIZE,1); assert(g_cfg.rideSize==4); modifierElement(EL_RIDE_SIZE,1); assert(g_cfg.rideSize==4);
+    modifierElement(EL_ACCENT_R,1); assert(g_cfg.theme==5 && (g_cfg.accentPersonnalise&255UL)==255UL); // default red already max
+    for(int i=0;i<NB_PREREGLAGES;++i){appliquerPrereglage(i);assert(prereglageActuel()==i);}
+    appliquerPrereglage(2);assert(g_cfg.modeCourse&&g_cfg.dureeReparation==1);
+    modifierElement(EL_PRESET,1);assert(prereglageActuel()==3); modifierElement(EL_PRESET,1);assert(prereglageActuel()==0);
+    appliquerPrereglage(1);
+    // Alpha 3 : télémétrie, historique réel des interventions, isolation et migration des données.
+    snprintf(g_event.m_szBikeName,sizeof(g_event.m_szBikeName),"Bike A3"); chargerMoto();
+    assert(g_distanceVie==0 && g_entretiensVie==0 && g_dernierEntretien==-1);
+    g_cfg.actif=1; g_enPiste=true; g_event.m_iLimiter=13000; g_event.m_afEngineTemperatureAlarm[1]=115;
+    SPluginsBikeData_t d{}; d.m_iRPM=5000; d.m_fSpeedometer=10; d.m_fEngineTemperature=120;
+    d.m_aiWheelMaterial[0]=d.m_aiWheelMaterial[1]=1; g_tempsPrecedent=-1;
+    for(int i=0;i<100;++i) RunTelemetry(&d,sizeof(d),float(i)*0.01f,0);
+    assert(std::fabs(g_distanceVie-0.01)<0.00001 && std::fabs(g_surchauffeVie-1.0/60)<0.00001);
+    g_distanceVie=100.25;g_surchauffeVie=12.25;g_heuresTotal=7.5f;
+    for(int i=0;i<6;++i) installerPieces(BITS_PIECES[i],"test");
+    assert(g_entretiensVie==6 && g_revisionsVie==1 && g_historiqueA3[0].pieces==P_PISTON && g_historiqueA3[4].pieces==P_PNEU_AR);
+    sauverMoto();
+    snprintf(g_event.m_szBikeName,sizeof(g_event.m_szBikeName),"Bike B3"); chargerMoto();
+    assert(g_distanceVie==0 && g_entretiensVie==0 && !g_historiqueA3[0].pieces);
+    snprintf(g_event.m_szBikeName,sizeof(g_event.m_szBikeName),"Bike A3"); chargerMoto();
+    assert(near(g_distanceVie,100.25f)&&near(g_surchauffeVie,12.25f)&&g_entretiensVie==6&&g_revisionsVie==1&&near(g_dernierEntretien,7.5f));
+    assert(g_historiqueA3[0].pieces==P_PISTON && g_historiqueA3[4].pieces==P_PNEU_AR);
+
+    // Importer un INI Alpha 3 sans section A4, puis vérifier les montants et leur unicité.
+    char motos[MAX_PATH], carriere[220];
+    cheminMotos(motos, sizeof(motos));
+    strcpy(g_event.m_szBikeName, "Ancienne moto");
+    WritePrivateProfileStringA("Ancienne moto", "a3_km", "100.25", motos);
+    strcpy(g_event.m_szBikeID, "modele-1");
+    chargerMoto();
+    assert(g_kmA4 == 100.25 && g_heuresA4 == 0);
+    const int solde = g_credits;
+    const int paliers[] = {15, 50, 150, 300, 600};
+    const int gains[] = {250, 1000, 2500, 5000, 10000};
+    g_kmA4 = 0;
+    int total = solde;
+    for (int i = 0; i < NB_PALIERS; ++i) {
+        g_kmA4 = paliers[i] - 0.001;
+        attribuerRecompensesA4();
+        assert(g_credits == total);
+        g_kmA4 = paliers[i];
+        attribuerRecompensesA4();
+        total += gains[i];
+        assert(g_credits == total && g_versementsA4[i] == gains[i]);
+    }
+    assert(prochainPalierA4() == NB_PALIERS);
+    sauverMoto(); chargerPortefeuille(); chargerMoto();
+    attribuerRecompensesA4();
+    assert(g_credits == total && g_versementsA4[0] == 250);
+    strcpy(g_event.m_szBikeID, "modele-2");
+    chargerMoto();
+    assert(g_versementsA4[0] == -1 && g_kmA4 == 0);
+    strcpy(g_event.m_szBikeID, "modele-1");
+    chargerMoto();
+
+    // Rejouer un versement interrompu avant écriture du solde.
+    sectionCarriereA4(carriere);
+    char transaction[300];
+    snprintf(transaction, sizeof(transaction), "%s 5 750 %d", carriere, total + 750);
+    WritePrivateProfileStringA("portefeuille", "a4_transaction", transaction, motos);
+    chargerPortefeuille(); chargerMoto();
+    assert(g_credits == total + 750 && g_versementsA4[5] == 750 && g_datesVersements[5] == 0);
+    assert(g_datesVersements[0] == 20261208);
+    g_datesVersements[0] = 20261207;
+    const int nbTrophees = remplirTropheesA4();
+    assert(!strcmp(g_lignesBilan[nbTrophees - 1].libelle, nomObjectifA4(5)));
+    assert(strstr(g_lignesBilan[nbTrophees - 2].valeur, "2026-12-07"));
+    assert(strstr(g_lignesBilan[nbTrophees - 3].valeur, "2026-12-08"));
+    g_heuresA4 = 5;
+    attribuerRecompensesA4();
+    assert(g_credits == total + 750);
+
+    // L'entretien à mi-intervalle est admissible, la répétition immédiate ne l'est pas.
+    for (int type : {MOTEUR_2T, MOTEUR_4T}) {
+        const float intervalle = profilDe(type).heuresRevision;
+        g_heuresRevision = 0.499f * intervalle;
+        assert(fenetreEntretien(intervalle) == FenetreEntretien::TropTot);
+        g_heuresRevision = 0.5f * intervalle;
+        assert(fenetreEntretien(intervalle) == FenetreEntretien::Eligible);
+        g_heuresRevision = intervalle;
+        assert(fenetreEntretien(intervalle) == FenetreEntretien::Eligible);
+        g_heuresRevision = 1.001f * intervalle;
+        assert(fenetreEntretien(intervalle) == FenetreEntretien::Depassee);
+        g_modele.casserMoteur();
+        assert(fenetreEntretien(intervalle) == FenetreEntretien::Indisponible);
+        g_modele.reparerMoteur();
+    }
+    const float intervalle = profilDe(typeMoteurEffectif()).heuresRevision;
+    g_heuresRevision = intervalle + 0.01f;
+    installerPieces(P_PISTON, "test fenêtre dépassée");
+    assert(g_preventifsA4 == 0 && g_credits == total + 750);
+    g_heuresRevision = 0.75f * intervalle;
+    installerPieces(P_PISTON, "test préventif");
+    installerPieces(P_PISTON, "test doublon");
+    assert(g_preventifsA4 == 1 && g_versementsA4[6] == 500 && g_credits == total + 1250);
+    g_cfg.actif = 1;
+    g_enPiste = true;
+    RunStart();
+    d.m_fEngineTemperature = 90;
+    g_minutesPropresA4 = 30.0 - 0.0001;
+    RunTelemetry(&d, sizeof(d), 0.0f, 0);
+    RunTelemetry(&d, sizeof(d), 0.05f, 0);
+    assert(g_versementsA4[7] == 1000 && g_credits == total + 2250);
+    d.m_iCrashed = 1;
+    RunTelemetry(&d, sizeof(d), 0.1f, 0);
+    assert(g_minutesPropresA4 == 0);
+    const double heures = g_heuresA4;
+    RunStop();
+    d.m_iCrashed = 0;
+    RunTelemetry(&d, sizeof(d), 0.15f, 0);
+    assert(g_heuresA4 == heures);
+
+    // L'ordre des paquets n'altère ni les km, ni les heures, ni le défi.
+    RunInit(nullptr, 0);
+    RunStart();
+    g_event.m_afEngineTemperatureAlarm[1] = 115;
+    d.m_fEngineTemperature = 90;
+    d.m_fSpeedometer = 20;
+    RunTelemetry(&d, sizeof(d), 1.0f, 0);
+    const double kmAvant = g_kmA4, heuresAvant = g_heuresA4, propreAvant = g_minutesPropresA4;
+    d.m_iCrashed = 1;
+    for (float t : {1.0f, 0.95f, std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()})
+        RunTelemetry(&d, sizeof(d), t, 0);
+    assert(g_kmA4 == kmAvant && g_heuresA4 == heuresAvant && g_minutesPropresA4 == propreAvant);
+    d.m_iCrashed = 0;
+    RunTelemetry(&d, sizeof(d), 1.05f, 0);
+    assert(std::fabs(g_kmA4 - kmAvant - 0.001) < 1e-8);
+    assert(std::fabs(g_heuresA4 - heuresAvant - 0.05 / 3600) < 1e-8);
+    RunStop();
+    RunStart();
+    const double kmPause = g_kmA4;
+    RunTelemetry(&d, sizeof(d), 8.0f, 0);
+    assert(g_kmA4 == kmPause);
+    const int cible = g_ciblesA4[0];
+    modifierElement(EL_A4_CIBLE, 1);
+    modifierElement(EL_A4_GAIN, 1);
+    modifierElement(EL_A4_BARRE, 1);
+    modifierElement(EL_A4_NOTIF, -1);
+    chargerReglages();
+    assert(g_ciblesA4[0] == cible + 1 && g_gainsA4[0] == 275 && !g_barreA4 && g_notificationA4 == 3);
+    attribuerRecompensesA4();
+    assert(g_credits == total + 2250 && g_versementsA4[0] == 250);
+    modifierElement(EL_A4_BARRE, 1);
+
+    // Panne sur le marqueur de versement ou sur le solde, puis récupération.
+    for (int panne : {0, 1, 2}) {
+        const bool panneSolde = panne == 1;
+        strcpy(g_event.m_szBikeID, panneSolde ? "panne-solde" : panne == 2 ? "panne-date" : "panne-marqueur");
+        chargerMoto();
+        sectionCarriereA4(carriere);
+        char cle[32];
+        cleObjectifA4(cle, panne == 2 ? "date_versement" : "versement", 0);
+        const int attendu = g_credits + g_gainsA4[0];
+        mxb_test_ini_ecriture_en_echec = panneSolde ? iniKey("portefeuille", "credits", motos) : iniKey(carriere, cle, motos);
+        g_kmA4 = g_ciblesA4[0];
+        attribuerRecompensesA4();
+        assert(g_credits == attendu);
+        char journalVersement[300];
+        assert(GetPrivateProfileStringA("portefeuille", "a4_transaction", "", journalVersement, sizeof(journalVersement), motos));
+        mxb_test_ini_ecriture_en_echec.clear();
+        chargerPortefeuille();
+        chargerMoto();
+        g_kmA4 = g_ciblesA4[0];
+        attribuerRecompensesA4();
+        assert(g_credits == attendu && g_versementsA4[0] == g_gainsA4[0] && g_datesVersements[0] == 20261208);
+        assert(!GetPrivateProfileStringA("portefeuille", "a4_transaction", "", journalVersement, sizeof(journalVersement), motos));
+    }
+    std::cout << "OK: A4 progression, unique credits, recovery, migration, settings and mechanical challenges.\n";
+    assert(!g_modele.reglages.thermiqueProgressive); modifierElement(EL_THERMIQUE,1); chargerReglages(); assert(g_modele.reglages.thermiqueProgressive);
+    modifierElement(EL_THERMIQUE,1); chargerReglages(); assert(!g_modele.reglages.thermiqueProgressive);
+    std::cout<<"OK: A3 telemetry, repair history, milestones, optional thermal model, old INI defaults and bike isolation.\n";
+    std::cout<<"OK: four presets, language, RGB, independent HUD and per-bike persistence (simulated INI).\n";
+    MENU_X=0.16f; MENU_Y=0.06f; assert(MENU_Y+hauteurMenu()<1.0f);
+    int seen[NB_LIGNES]{}; int menuChecks=0;
+    for(int o=0;o<NB_ONGLETS;++o){
+        changerOnglet(o); for(int e=premiereLigne(o);e<finLignes(o);++e){
+            ++seen[e]; assert(ongletDe(e)==o); assert(yElement(e)+MENU_LIGNE<yBoutons());
+            bool gauche=false; assert(elementSous(xContenu()+0.02f,yElement(e)+MENU_LIGNE/2,gauche)==e);
+            assert(elementSous(xOnglet(o)+0.01f,yElement(e)+MENU_LIGNE/2,gauche)==-1);
+        }
+        bool gauche=false; assert(elementSous(xBouton(EL_REPARER)+0.01f,yBoutons()+MENU_BOUTON/2,gauche)==EL_REPARER);
+        for(int lang=0;lang<NB_LANGUES;++lang)for(int eco=0;eco<2;++eco){
+            g_langue=lang;g_cfg.economie=eco;g_nq=g_ns=0;
+            dessinerMenu(0,0,false);geom(MENU_X,MENU_Y,MENU_L,hauteurMenu());++menuChecks;
+        }
+    }
+    for(int e=0;e<NB_LIGNES;++e)assert(seen[e]==1);
+    changerOnglet(ONGLET_ATELIER);
+    g_modele.casserMoteur();
+    for (int langue = 0; langue < NB_LANGUES; ++langue) {
+        g_langue = langue;
+        for (int economie : {0, 1}) {
+            g_cfg.economie = economie;
+            g_nq = g_ns = 0;
+            dessinerMenu(0, 0, false);
+            geom(MENU_X, MENU_Y, MENU_L, hauteurMenu());
+            char attendu[100];
+            snprintf(attendu, sizeof(attendu),
+                     economie ? L("Priorité : %s (%d cr)", "Priority: %s (%d cr)") : L("Priorité : %s", "Priority: %s"),
+                     N(NOMS_PIECES, PIECE_MOTEUR), PRIX_PIECES[PIECE_MOTEUR]);
+            assert(std::any_of(g_textes, g_textes + g_ns, [&](const auto& t) { return !strcmp(t.m_szString, attendu); }));
+        }
+    }
+    g_modele.reparerMoteur();
+    std::cout<<"OK: "<<menuChecks<<" menu variants, all rows and hitboxes, no off-window drawing.\n";
+    g_vitesse=45;g_rpm=14000;g_rapport=6;g_tempMoteur=123;g_tempEau=115;g_gazTelemetry=1;
+    g_cfg.rideX=g_cfg.rideY=g_cfg.alertX=g_cfg.alertY=0.99f;
+    g_modele.restaurer(100,true,true);g_chocs.restaurer(50,50,0.05f);
+    g_barreA4 = true;
+    g_detailsObjectifHud = true;
+    modifierElement(EL_A4_DETAILS, 1);
+    chargerReglages();
+    assert(!g_detailsObjectifHud);
+    modifierElement(EL_A4_DETAILS, 1);
+    chargerReglages();
+    assert(g_detailsObjectifHud);
+    std::fill_n(g_versementsA4, NB_OBJECTIFS, 1);
+    g_versementsA4[NB_PALIERS + 1] = -1;
+    g_gainsA4[NB_PALIERS + 1] = 100000;
+    g_finNotificationA4 = GetTickCount64() + 4000;
+    g_gainNotificationA4 = 1000;
+    publier(0.94f, 0.0f, 1);
+    assert(prochainObjectifHud() == NB_PALIERS + 1);
+    const auto hauteurDetail = geomModule(true).h;
+    g_detailsObjectifHud = false;
+    assert(geomModule(true).h < hauteurDetail);
+    g_cfg.actif = 1;
+    g_cfg.niveauFreins = 1;
+    g_cfg.niveauEmbrayage = 1;
+    g_event.m_afEngineTemperatureAlarm[1] = 115;
+    for (int i = 0; i < 3000; ++i) {
+        g_freins.mettreAJour(1.0f, 20.0f, 0.01f);
+        g_embrayage.mettreAJour(0.5f, 1.0f, 1.0f, true, 0.01f);
+    }
+    int hudChecks=0;
+    for(int lang=0;lang<NB_LANGUES;++lang)for(int size=0;size<5;++size){
+        g_langue=lang;g_cfg.rideSize=g_cfg.alertSize=size;
+        for (int rapport : {0, 1}) for (bool details : {false, true}) {
+            g_detailsObjectifHud = details;
+            g_cfg.rideRapport = rapport;
+            g_nq = g_ns = 0;
+            dessinerCarteRide();
+            const auto r = geomModule(true);
+            geom(r.x, r.y, r.w, r.h);
+            assert(r.x+r.w<=1.0001f && r.y+r.h<=1.0001f);
+            bool rapportAffiche = false, vitesseAffichee = false, objectifAffiche = false, gainAffiche = false;
+            char gain[40], gaz[40];
+            snprintf(gaz, sizeof(gaz), L("Gaz %.0f%%", "Gas %.0f%%"), 94.0);
+            bool bridageAffiche = false;
+            snprintf(gain, sizeof(gain), L("+%d CRÉDITS", "+%d CREDITS"), 100000);
+            for (int i = 0; i < g_ns; ++i) {
+                rapportAffiche |= strcmp(g_textes[i].m_szString, "6") == 0;
+                vitesseAffichee |= strcmp(g_textes[i].m_szString, "162 km/h") == 0;
+                objectifAffiche |= strcmp(g_textes[i].m_szString, nomObjectifA4(NB_PALIERS + 1)) == 0;
+                gainAffiche |= strcmp(g_textes[i].m_szString, gain) == 0;
+                bridageAffiche |= strcmp(g_textes[i].m_szString, gaz) == 0;
+            }
+            assert(rapportAffiche == (rapport != 0) && vitesseAffichee);
+            assert(objectifAffiche == details && gainAffiche == details && bridageAffiche);
+            ++hudChecks;
+        }
+        g_cfg.alertes = 0;
+        g_modele.restaurer(100, true, true);
+        g_nq = g_ns = 0;
+        dessinerCarteAlertes();
+        const auto sansChaleur = geomModule(false);
+        geom(sansChaleur.x, sansChaleur.y, sansChaleur.w, sansChaleur.h);
+        assert(g_ns == 6);
+
+        g_cfg.alertes = 1;
+        g_modele.restaurer(60, true, true);
+        const auto chaleur = alertesChaleur();
+        assert(chaleur.moteur && chaleur.freins && chaleur.embrayage);
+        g_nq = g_ns = 0;
+        dessinerCarteAlertes();
+        const auto a = geomModule(false);
+        geom(a.x, a.y, a.w, a.h);
+        assert(a.x+a.w<=1.0001f && a.y+a.h<=1.0001f && a.h>sansChaleur.h && g_ns==8);
+        hudChecks += 2;
+    }
+    g_cfg.actif = 1;
+    g_modele.reparer();
+    g_freins.reparer();
+    g_embrayage.reparer();
+    g_pneus[0].reparer();
+    g_pneus[1].reparer();
+    g_chaine.reparer();
+    RunInit(nullptr, 0);
+    RunStart();
+    g_modele.restaurer(60.0f, false, false);
+    g_pneus[0].user(100.0f);
+    d.m_fEngineTemperature = 90.0f;
+    d.m_iCrashed = 0;
+    RunTelemetry(&d, sizeof(d), 0.0f, 0);
+    g_modele.restaurer(90.0f, false, false);
+    RunTelemetry(&d, sizeof(d), 0.01f, 0);
+    assert(g_bilan.gazReduits.nombre == 1 && g_bilan.gazReduits.duree > 0.0f);
+    assert(g_bilan.gazMinimum < 0.95f && near(g_bilan.freinMinimum, 0.85f));
+    const float minimumGaz = g_bilan.gazMinimum;
+    RunStop();
+    g_modele.casserMoteur();
+    RunTelemetry(&d, sizeof(d), 0.01f, 0);
+    assert(g_bilan.gazMinimum == minimumGaz);
+    RunStart();
+    g_modele.reparer();
+    g_pneus[0].reparer();
+    RunTelemetry(&d, sizeof(d), 0.02f, 0);
+    assert(g_bilan.gazMinimum == minimumGaz && near(g_bilan.freinMinimum, 0.85f));
+    g_nq = g_ns = 0;
+    dessinerPanneauBilan();
+    for (int i = 0; i < g_ns; ++i) assert(g_textes[i].m_afPos[1] + g_textes[i].m_fSize <= 1.0f);
+    RunInit(nullptr, 0);
+    assert(g_bilan.gazMinimum == 1.0f && g_bilan.freinMinimum == 1.0f);
+    assert(g_bilan.gazReduits.nombre == 0 && g_bilan.freinReduit.nombre == 0);
+    // --- Bêta 3.1 : classement de manche et prime selon la place
+    {
+        g_cfg.actif = 1; g_cfg.economie = 1;
+        snprintf(g_event.m_szRiderName, sizeof(g_event.m_szRiderName), "cross6200");
+        RaceEvent(nullptr, 0);
+        const char* noms[4] = {"Pilote A", "cross6200", "Pilote C", "Pilote D"};
+        for (int i = 0; i < 4; ++i) {
+            SPluginsRaceAddEntry_t e{}; e.m_iRaceNum = 10 + i; snprintf(e.m_szName, sizeof(e.m_szName), "%s", noms[i]);
+            RaceAddEntry(&e, sizeof(e));
+        }
+        SPluginsRaceClassificationEntry_t cl[4]{};
+        cl[0].m_iRaceNum = 12; cl[1].m_iRaceNum = 11; cl[2].m_iRaceNum = 10; cl[3].m_iRaceNum = 13; cl[3].m_iState = 1;   // 13 non partant
+        SPluginsRaceClassification_t c{}; c.m_iSession = 6; c.m_iSessionState = 16; c.m_iNumEntries = 4;
+        const int avant = g_credits;
+        RaceClassification(&c, sizeof(c), cl, sizeof(cl[0]));
+        assert(g_credits == avant && g_dernierePlace == 0);            // manche en cours : rien
+        c.m_iSessionState = 512;
+        RaceClassification(&c, sizeof(c), cl, sizeof(cl[0]));
+        assert(g_dernierePlace == 2 && g_derniersPartants == 3 && g_gainPlace == 200 && g_credits == avant + 200);
+        RaceClassification(&c, sizeof(c), cl, sizeof(cl[0]));
+        assert(g_credits == avant + 200);                               // pas de double versement
+        c.m_iSession = 7; cl[1].m_iState = 3;                            // manche 2 : abandon
+        RaceClassification(&c, sizeof(c), cl, sizeof(cl[0]));
+        assert(g_credits == avant + 200 && g_dernierePlace == 0);
+        cl[1].m_iState = 0; c.m_iSession = 6;
+        SPluginsRaceSessionState_t s{}; s.m_iSession = 6; s.m_iSessionState = 256;   // manche 1 relancée
+        RaceSessionState(&s, sizeof(s));
+        RaceClassification(&c, sizeof(c), cl, sizeof(cl[0]));
+        assert(g_credits == avant + 400);
+        g_cfg.economie = 0;
+        c.m_iSession = 7; RaceClassification(&c, sizeof(c), cl, sizeof(cl[0]));
+        assert(g_credits == avant + 400 && g_dernierePlace == 2 && g_gainPlace == 0);   // sans économie : place sans crédits
+        RaceEvent(nullptr, 0);
+        snprintf(g_event.m_szRiderName, sizeof(g_event.m_szRiderName), "Inconnu");
+        c.m_iSession = 6; RaceClassification(&c, sizeof(c), cl, sizeof(cl[0]));
+        assert(g_credits == avant + 400);                               // pilote introuvable : rien
+    }
+    // --- 3.0 : en ligne, avec d'autres pilotes, la casse n'agit plus sur les commandes (sauf si autorisé)
+    {
+        const bool ec = g_cfg.effetsCommandes, el = g_cfg.effetsEnLigne;
+        g_cfg.effetsCommandes = true; g_cfg.effetsEnLigne = false;
+        snprintf(g_event.m_szRiderName, sizeof(g_event.m_szRiderName), "cross6200");
+        RaceEvent(nullptr, 0);
+        SPluginsRaceAddEntry_t moi{}; moi.m_iRaceNum = 1; snprintf(moi.m_szName, sizeof(moi.m_szName), "cross6200"); RaceAddEntry(&moi, sizeof(moi));
+        assert(autresPilotes() == 0 && effetsActifs());                          // seul : la casse agit
+        publier(0.5f, 0.2f, 1, 0.6f); assert(g_etatPublie.base.facteurGaz == 0.5f && g_etatPublie.facteurFrein == 0.6f);
+        SPluginsRaceAddEntry_t autre{}; autre.m_iRaceNum = 2; snprintf(autre.m_szName, sizeof(autre.m_szName), "Pilote B"); RaceAddEntry(&autre, sizeof(autre));
+        assert(autresPilotes() == 1 && !effetsActifs() && g_avertiEnLigne);
+        publier(0.5f, 0.2f, 1, 0.6f);
+        assert(g_etatPublie.base.facteurGaz == 1.0f && g_etatPublie.base.decalageDirection == 0.0f && g_etatPublie.facteurFrein == 1.0f);
+        g_cfg.effetsEnLigne = true; assert(effetsActifs());                      // le joueur l'autorise
+        g_cfg.effetsEnLigne = false;
+        SPluginsRaceRemoveEntry_t r{}; r.m_iRaceNum = 2; RaceRemoveEntry(&r, sizeof(r));
+        assert(autresPilotes() == 0 && effetsActifs());                          // l'autre pilote est parti
+        RaceAddEntry(&autre, sizeof(autre)); assert(!effetsActifs());
+        RaceDeinit(); assert(autresPilotes() == 0 && effetsActifs());            // fin de l'épreuve
+        g_surServeur = true; assert(enLigne() && !effetsActifs() && MxbCasse_Boutons(0) == 0);   // seul sur un serveur (nom de serveur)
+        g_cfg.effetsEnLigne = true; assert(effetsActifs()); g_cfg.effetsEnLigne = false;
+        g_surServeur = false; assert(effetsActifs());
+        publier(1.0f, 0.0f, 1, 1.0f);
+        g_cfg.effetsCommandes = ec; g_cfg.effetsEnLigne = el;
+    }
+    // --- Bêta 3.1 : filtre et joints (réglage, atelier, sauvegarde par moto, pont)
+    {
+        assert(ongletDe(EL_ENTRETIEN) == 1);
+        g_cfg.niveauEntretien = 1; appliquerNiveauEntretien();
+        g_filtre.restaurer(80.0f); g_joints.restaurer(70.0f);
+        assert(diagnosticGaz().facteur < 1.0f);
+        char txt[64];
+        assert(etatPiece(PIECE_FILTRE, txt, sizeof(txt)) && etatPiece(PIECE_JOINTS, txt, sizeof(txt)));
+        assert(aReparer());
+        snprintf(g_event.m_szBikeName, sizeof(g_event.m_szBikeName), "Bike F");
+        g_motoConnue = true; g_cfg.usureConservee = 1; sauverMoto();
+        g_filtre.nettoyer(); g_joints.reparer();
+        chargerMoto();
+        assert(near(g_filtre.encrassement(), 80.0f) && near(g_joints.usure(), 70.0f));
+        installerPieces(P_FILTRE, "test");
+        assert(g_filtre.encrassement() == 0.0f && near(g_joints.usure(), 70.0f));
+        installerPieces(P_JOINTS, "test");
+        assert(g_joints.usure() == 0.0f);
+        modifierElement(EL_ENTRETIEN, -1); assert(g_cfg.niveauEntretien == 0 && near(g_filtre.reglages.multiplicateur, 6.0f));
+        for (int i = 0; i < 4; ++i) modifierElement(EL_ENTRETIEN, -1);
+        assert(g_cfg.niveauEntretien == 1);
+        appliquerPrereglage(3); assert(g_cfg.niveauEntretien == g_cfg.niveauChaine);
+        std::cout << "OK: race placement bonus, air filter and fork seals (setting, workshop, save, presets).\n";
+    }
+    // --- Bêta 3.2 : chutes selon la gravité, refroidissement, pièces renforcées, historique, saison
+    {
+        snprintf(g_event.m_szBikeName, sizeof(g_event.m_szBikeName), "Bike 32"); g_motoConnue = true; chargerMoto();
+        g_cfg.actif = 1; g_cfg.chutes = 2; appliquerChutes(); g_cfg.niveauEntretien = 1; appliquerNiveauEntretien();
+        const int chutesAvant = g_nbHistoChutes;
+        for (int i = 0; i < 30; ++i) surChute(8.0f);                     // chutes légères
+        assert(g_chocs.guidonTordu() && std::fabs(g_chocs.guidon()) <= ModeleChocs::GUIDON_MAX);
+        assert(g_roues.voile(0) == 0.0f && g_roues.voile(1) == 0.0f && g_pot.cabosse() == 0.0f && !g_chocs.radiateurPerce());
+        for (int i = 0; i < 30; ++i) surChute(25.0f);                    // très grosses chutes
+        assert(g_roues.voilee(0) && g_roues.voilee(1) && g_pot.abime());
+        assert(g_nbHistoChutes == std::min(NB_HISTO, chutesAvant + 60));
+        // 3.8 (état des roues gardé pour la suite du test)
+        const float sv0 = g_roues.voile(0), sr0 = g_roues.rayons(0), sl0 = g_roues.roulement(0), sv1 = g_roues.voile(1), sr1 = g_roues.rayons(1), sl1 = g_roues.roulement(1);
+        const float sj = g_joints.usure(); const int scred = g_credits;
+        // 3.8 : chute moyenne (47 km/h) : la jante avant n'est jamais voilée d'un coup
+        for (int i = 0; i < 40; ++i) { g_roues.reparerJante(0); g_roues.reparerJante(1); surChute(13.0f); assert(!g_roues.voilee(0) && !g_roues.voilee(1)); }
+        g_roues.reparerJante(0); g_roues.reparerJante(1);
+        // 3.8 : choc de réception suivi d'une chute : c'est la chute qui compte, la jante ne prend pas le choc
+        {
+            SPluginsBikeData_t c{}; c.m_iRPM = 8000; c.m_fSpeedometer = 4.0f; c.m_fThrottle = 0.5f; c.m_fEngineTemperature = 90; c.m_fFuel = 5.0f;
+            float tt = 9000.0f; g_tempsPrecedent = -1; g_depuisChute = 99.0f;
+            auto pas = [&](int n) { for (int i = 0; i < n; ++i) { tt += 0.01f; RunTelemetry(&c, sizeof(c), tt, 0); } };
+            auto saut = [&]() {
+                c.m_aiWheelMaterial[0] = c.m_aiWheelMaterial[1] = 0; c.m_afSuspVelocity[0] = c.m_afSuspVelocity[1] = 0; pas(100);   // 1 s en l'air
+                c.m_aiWheelMaterial[0] = c.m_aiWheelMaterial[1] = 1; c.m_afSuspVelocity[0] = 14.0f; pas(40);                  // réception très dure
+                c.m_afSuspVelocity[0] = 0.2f;
+            };
+            c.m_aiWheelMaterial[0] = c.m_aiWheelMaterial[1] = 1; pas(50);
+            saut(); c.m_iCrashed = 1; pas(60); c.m_iCrashed = 0; pas(10);
+            assert(!g_roues.voilee(0));                                                  // choc annulé par la chute
+            pas(800); saut(); pas(100);   // après le calme qui suit une chute
+            assert(g_roues.voilee(0));                                                   // sans chute : la jante encaisse
+        }
+        g_roues.restaurer(0, sv0, sr0, sl0); g_roues.restaurer(1, sv1, sr1, sl1); g_joints.restaurer(sj); g_credits = scred;
+        // Atelier : jante avant renforcée achetée
+        g_cfg.economie = 1; g_cfg.qualite = 1; g_credits = 1000; g_cfg.modeCourse = 0; g_cfg.modeReparation = 0; g_cfg.dureeReparation = 0;
+        const int depenses = g_saison.depenses;
+        acheterPiece(PIECE_JANTE_AV);
+        assert(g_credits == 1000 - 192 && (g_renforts & P_JANTE_AV) && near(g_roues.renfort[0], 0.6f) && g_roues.voile(0) == 0.0f);
+        assert(g_saison.depenses == depenses + 192 && strstr(g_histoAtelier[0].texte, "|192"));
+        g_cfg.qualite = 0; acheterPiece(PIECE_ECHAPPEMENT);
+        assert(g_credits == 1000 - 192 - 110 && !(g_renforts & P_ECHAPPEMENT) && g_pot.cabosse() == 0.0f);
+        // Plaquettes renforcées : usure moins rapide
+        g_cfg.qualite = 1; g_freins.user(50.0f); acheterPiece(2);
+        assert((g_renforts & P_FREINS) && near(g_freins.reglages.multiplicateurUsure, MULT_USURE_FREINS[g_cfg.niveauFreins] * 0.6f));
+        g_cfg.qualite = 0;
+        sauverMoto();
+        snprintf(g_event.m_szBikeName, sizeof(g_event.m_szBikeName), "Bike 32b"); chargerMoto();
+        assert(g_renforts == 0 && g_roues.renfort[0] == 1.0f);
+        snprintf(g_event.m_szBikeName, sizeof(g_event.m_szBikeName), "Bike 32"); chargerMoto();
+        assert((g_renforts & (P_JANTE_AV | P_FREINS)) == (P_JANTE_AV | P_FREINS) && near(g_roues.renfort[0], 0.6f));
+        // Refroidissement : radiateur percé, le liquide part, le moteur surchauffe (estimé) et s'use
+        g_chocs.reparerRadiateurs(); g_refroid.appoint(); g_modele.reparer(); g_cfg.economie = 0;
+        g_chocs.percer(0, 100.0f);
+        g_enPiste = true; g_event.m_iLimiter = 13000; g_event.m_afEngineTemperatureAlarm[1] = 115;
+        SPluginsBikeData_t c{}; c.m_iRPM = 11000; c.m_fSpeedometer = 15; c.m_fThrottle = 1.0f; c.m_fEngineTemperature = 92; c.m_fWaterTemperature = 85;
+        c.m_aiWheelMaterial[0] = c.m_aiWheelMaterial[1] = 1; g_tempsPrecedent = -1;
+        float tt = 100.0f;
+        for (int i = 0; i < 1000; ++i) { tt += 0.1f; RunTelemetry(&c, sizeof(c), tt, 0); }   // 100 s
+        assert(g_refroid.niveau() < 1.0f && g_tempMoteur > 115.0f && g_tempMoteurReel == 92.0f);
+        assert(g_modele.usureMoteur() > 5.0f);
+        assert(diagnosticGaz().facteur < 0.95f);
+        assert(g_modele.moteurCasse() || dangerImminent());   // 100 s sans liquide : moteur cassé (ou sur le point de l'être)
+        installerPieces(P_RADIATEUR, "test");
+        assert(g_refroid.niveau() == 100.0f && !g_chocs.radiateurPerce(0));
+        // Onglet HISTORIQUE : budget et nouvelle saison
+        changerOnglet(ONGLET_HISTO); assert(premiereLigne(ONGLET_HISTO) == EL_BUDGET && ongletDe(EL_NOUVELLE_SAISON) == ONGLET_HISTO);
+        g_saison.budget = 0; modifierElement(EL_BUDGET, 1); assert(g_saison.budget == 500);
+        modifierElement(EL_BUDGET, -1); modifierElement(EL_BUDGET, -1); assert(g_saison.budget == 20000);
+        const int numero = g_saison.numero;
+        modifierElement(EL_NOUVELLE_SAISON, 1); assert(g_saison.numero == numero + 1 && g_saison.depenses == 0);
+        assert(ongletDe(EL_QUALITE) == ONGLET_ATELIER && ongletDe(EL_DETAILS_MECA) == 4 && ongletDe(EL_SON_POT) == 3);
+        g_menuOuvert = true; g_nq = g_ns = 0; dessinerMenu(0.0f, 0.0f, false);
+        geom(MENU_X, MENU_Y, MENU_L, hauteurMenu());
+        g_menuOuvert = false;
+        std::cout << "OK: crash severity, coolant overheating, reinforced parts, history and season.\n";
+    }
+    // --- Bêta 3.3 : migration des anciennes sauvegardes (2.1.1, 3.1, 3.2) et nouvelles fonctions
+    {
+        g_cfg.usureConservee = 1; g_cfg.niveauEntretien = 1; g_cfg.niveauRoues = 1; g_cfg.niveauChaine = 1;
+        char chemin[MAX_PATH], s[160];
+        cheminMotos(chemin, sizeof(chemin));
+        // 2.1.1 : seules les clés de la 2.1 existent
+        snprintf(g_event.m_szBikeName, sizeof(g_event.m_szBikeName), "2022 Yamaha YZ450F Vieille 211");
+        sectionMoto(s, sizeof(s));
+        const char* cles211[][2] = {{"moteur","35"},{"freins","40"},{"embrayage","20"},{"chaine","30"},{"radiateur","25"},{"radiateur_d","0"},
+                                    {"guidon","0.02"},{"heures","12.5"},{"heures_revision","4"},{"usure_pneu_av","15"},{"usure_pneu_ar","45"}};
+        for (auto& c : cles211) WritePrivateProfileStringA(s, c[0], c[1], chemin);
+        g_cylindree = devinerCylindree("MX1 OEM", g_event.m_szBikeName); assert(g_cylindree == 450);
+        chargerMoto();
+        assert(near(g_modele.usureMoteur(), 35.0f) && near(g_freins.usure(), 40.0f) && near(g_chocs.fuite(0), 25.0f) && near(g_heuresTotal, 12.5f));
+        assert(g_filtre.encrassement() == 0.0f && g_joints.usure() == 0.0f && g_roues.voile(0) == 0.0f && g_refroid.niveau() == 100.0f);
+        assert(g_pot.cabosse() == 0.0f && g_renforts == 0 && g_chutesVie == 0 && g_depensesVie == 0);
+        assert(near(g_pneus[1].reglages.multiplicateur, MULT_USURE_PNEUS[g_cfg.niveauPneus] * 1.2f));   // 450 : pneus x1,2
+        // 3.1 : filtre et joints ; 3.2 : roues, liquide, pot, renforts
+        snprintf(g_event.m_szBikeName, sizeof(g_event.m_szBikeName), "Moto 31-32");
+        sectionMoto(s, sizeof(s));
+        const char* cles32[][2] = {{"filtre","44"},{"joints","61"},{"jante_av","12"},{"rayons_av","5"},{"roulement_ar","58"},
+                                   {"liquide","64"},{"echappement","22"},{"renforts","4"}};
+        for (auto& c : cles32) WritePrivateProfileStringA(s, c[0], c[1], chemin);
+        g_cylindree = 0; chargerMoto();
+        assert(near(g_filtre.encrassement(), 44.0f) && near(g_joints.usure(), 61.0f) && g_joints.fuient());
+        assert(near(g_roues.voile(0), 12.0f) && near(g_roues.roulement(1), 58.0f) && near(g_refroid.niveau(), 64.0f) && near(g_pot.cabosse(), 22.0f));
+        assert(g_renforts == P_FREINS && near(g_freins.reglages.multiplicateurUsure, MULT_USURE_FREINS[g_cfg.niveauFreins] * 0.6f));
+        // valeurs absurdes : bornées, sans plantage
+        WritePrivateProfileStringA(s, "liquide", "nan", chemin); WritePrivateProfileStringA(s, "jante_av", "1e30", chemin);
+        WritePrivateProfileStringA(s, "s33_chutes", "-5", chemin); WritePrivateProfileStringA(s, "renforts", "999999999", chemin);
+        chargerMoto();
+        assert(g_refroid.niveau() == 100.0f && g_roues.voile(0) == 100.0f && g_chutesVie == 0 && (g_renforts & ~P_TOUT) == 0);
+        // Préventif : filtre à 40 %, roulement à 60 % -> 2 pièces « à prévoir », message au départ (une seule fois)
+        g_filtre.restaurer(40.0f); g_roues.restaurer(0, 0, 0, 60.0f); g_roues.restaurer(1, 0, 0, 0); g_joints.reparer();
+        g_pneus[0].user(0); g_pneus[1].user(0); g_freins.user(0); g_embrayage.user(0); g_chaine.user(0); g_heuresRevision = 0;
+        int liste[NB_PIECES]; const int n = piecesAPrevoir(liste, NB_PIECES);
+        assert(n == 2 && liste[0] == PIECE_FILTRE && liste[1] == PIECE_ROULEMENTS);
+        g_cfg.alertes = 1; g_message[0] = 0; g_prevoirSignale = false; RunStart();
+        assert(g_prevoirSignale && strstr(g_message, "(+1)"));   // 2 pièces, toutes langues
+        g_message[0] = 0; RunStart(); assert(g_message[0] == 0);
+        g_filtre.restaurer(55.0f); assert(piecesAPrevoir(liste, NB_PIECES) == 1);   // filtre passe « à faire »
+        // Stats par moto
+        const int chutes = g_chutesVie; surChute(10.0f); assert(g_chutesVie == chutes + 1);
+        const int dep = g_depensesVie; noterDepense("test", 40, false); assert(g_depensesVie == dep + 40);
+        sauverMoto(); g_chutesVie = 0; g_depensesVie = 0; chargerMoto(); assert(g_chutesVie == chutes + 1 && g_depensesVie == dep + 40);
+        // Style mécanique et liquide qui bout
+        assert(scoreStyle({30, 0, 0, 0, 0, 0, 1}) == -1 && scoreStyle({3600, 0, 0, 0, 0, 0, 30}) == 0 && scoreStyle({3600, 600, 300, 400, 20, 100, 30}) >= 80);
+        ModeleRefroidissement r; r.ebullition(130.0f, 115.0f, 10.0f); assert(r.niveau() < 100.0f);
+        ModeleRefroidissement r2; r2.ebullition(118.0f, 115.0f, 10.0f); assert(r2.niveau() == 100.0f);
+        assert(devinerCylindree("", "2023 KTM 125 SX") == 125 && devinerCylindree("MX2", "Bike") == 250 && devinerCylindree("", "2024 Honda") == 0);
+        // 3.3.1 : liquide à 0 % au ralenti (sous l'alarme) : la moto perd quand même de la puissance ; pot à 100 % : -15 %
+        g_modele.reparer(); g_chocs.reparerRadiateurs(); g_pneus[0].user(0); g_pneus[1].user(0); g_embrayage.user(0); g_chaine.user(0);
+        g_filtre.nettoyer(); g_roues.reparerJante(0); g_roues.reparerJante(1); g_roues.reparerRoulements(); g_pot.reparer();
+        g_refroid.restaurer(0.0f); g_tempMoteur = 80.0f; g_event.m_afEngineTemperatureAlarm[1] = 115;
+        assert(diagnosticGaz().facteur <= 0.701f && diagnosticGaz().cause == CauseGaz::Surchauffe);
+        g_refroid.appoint(); g_pot.restaurer(100.0f);
+        assert(std::fabs(diagnosticGaz().facteur - 0.85f) < 0.002f && diagnosticGaz().cause == CauseGaz::Echappement);
+        g_pot.reparer();
+        std::cout << "OK: old saves (2.1.1, 3.1, 3.2) load, preventive maintenance, per-bike stats, style, boil-over.\n";
+    }
+    // --- Bêta 3.4 : ravitaillement (niveau du jeu lu, pleins comptés et payés)
+    {
+        snprintf(g_event.m_szBikeName, sizeof(g_event.m_szBikeName), "2023 Yamaha YZ250F Carbu"); g_event.m_fMaxFuel = 7.0f;
+        g_typeDetecte = MOTEUR_4T; g_cfg.typeMoteur = 0; g_motoConnue = true; chargerMoto();
+        g_cfg.actif = 1; g_cfg.economie = 1; g_cfg.carbActif = 1; g_cfg.prixLitre = 4; /* 8 cr/L */ g_enPiste = true;
+        g_credits = 200; g_stockCarburant = 1.0f; g_detteCarburant = 0; g_nbHistoCarb = 0;
+        SPluginsBikeData_t c{}; c.m_iRPM = 8000; c.m_fSpeedometer = 15; c.m_fThrottle = 0.6f; c.m_fEngineTemperature = 90; c.m_fFuel = 6.0f;
+        c.m_aiWheelMaterial[0] = c.m_aiWheelMaterial[1] = 1; g_tempsPrecedent = -1;
+        float tt = 5000.0f;
+        for (int i = 0; i < 33000; ++i) { tt += 0.1f; c.m_fFuel = std::max(0.2f, c.m_fFuel - 6.0f / 3600.0f * 0.1f); RunTelemetry(&c, sizeof(c), tt, 0); }
+        assert(g_carb.consommation() > 5.5f && g_carb.consommation() < 6.5f && g_carb.alerte() >= 2 && g_nbHistoCarb == 0);
+        const float avant = c.m_fFuel; const int creditsAvant = g_credits;
+        c.m_fFuel = 7.0f; tt += 0.1f; RunTelemetry(&c, sizeof(c), tt, 0);              // plein dans le jeu
+        const float litres = 7.0f - avant;
+        assert(g_nbHistoCarb == 1 && g_stockCarburant == 0.0f);
+        assert(g_credits == creditsAvant - static_cast<int>(std::ceil((litres - 1.0f) * 8 - 0.001f)) && g_detteCarburant == 0);
+        assert(g_carb.alerte() == 0 && g_saison.carburant > 0);
+        // pas de crédits : dette, remboursée par les gains
+        // 3.8 : une image isolée à 0 L (retour au stand, changement de session) ne fait pas payer de plein
+        { const int h = g_nbHistoCarb; c.m_fFuel = 0.0f; tt += 0.1f; RunTelemetry(&c, sizeof(c), tt, 0);
+          c.m_fFuel = 7.0f; tt += 0.1f; RunTelemetry(&c, sizeof(c), tt, 0); assert(g_nbHistoCarb == h && g_detteCarburant == 0); }
+        // réservoir vraiment ramené à 2 L (stable), puis plein
+        c.m_fSpeedometer = 0; c.m_fFuel = 2.0f;   // à l'arrêt : pas de gains pendant l'attente
+        for (int i = 0; i < SuiviCarburant::CONFIRMATION_BAISSE + 5; ++i) { tt += 0.1f; RunTelemetry(&c, sizeof(c), tt, 0); }
+        g_credits = 0; c.m_fFuel = 7.0f; tt += 0.1f; RunTelemetry(&c, sizeof(c), tt, 0);
+        c.m_fSpeedometer = 15;
+        assert(g_detteCarburant == 40 && g_credits == 0);
+        gagnerCredits(30); assert(g_detteCarburant == 10 && g_credits == 0);
+        gagnerCredits(30); assert(g_detteCarburant == 0 && g_credits == 20);
+        // 3.8 : arrêt brutal juste après un plein (pas de sauvegarde de la moto) : au redémarrage, pas de 2e facture
+        { const int h = g_nbHistoCarb, cr = g_credits; g_carb.restaurer(-1, 0); chargerMoto(); c.m_fFuel = 7.0f; tt += 0.1f; RunTelemetry(&c, sizeof(c), tt, 0);
+          assert(g_nbHistoCarb == h && g_credits >= cr && g_detteCarburant == 0); }
+        // sauvegarde par moto : dernier niveau et conso -> pas de faux plein au retour
+        sauverMoto(); g_carb.restaurer(-1, 0); chargerMoto();
+        assert(near(g_carb.dernier(), 7.0f) && g_carb.consommation() > 5.0f);
+        const int pleins = g_nbHistoCarb; c.m_fFuel = 7.0f; tt += 0.1f; RunTelemetry(&c, sizeof(c), tt, 0); assert(g_nbHistoCarb == pleins);
+        // 2 temps : l'huile du mélange est prise au stock puis achetée
+        snprintf(g_event.m_szBikeName, sizeof(g_event.m_szBikeName), "2023 Yamaha YZ125 Carbu"); g_typeDetecte = MOTEUR_2T; chargerMoto();
+        g_credits = 500; g_stockCarburant = 0; g_stockHuile2T = 0.05f;
+        c.m_fFuel = 1.0f; tt += 0.1f; RunTelemetry(&c, sizeof(c), tt, 0);
+        c.m_fFuel = 5.0f; tt += 0.1f; RunTelemetry(&c, sizeof(c), tt, 0);   // 4 L -> 0,1 L d'huile : 0,05 du stock, 0,05 achetée
+        assert(g_stockHuile2T == 0.0f && strstr(g_histoCarb[0].texte, "|4.00|0.00|33|0"));   // 32 cr d'essence + 1 cr d'huile
+        const int base = g_credits;
+        // onglet CARBURANT : boutons
+        assert(ongletDe(EL_CARB_ACTIF) == ONGLET_CARB && premiereLigne(ONGLET_CARB) == EL_CARB_ACTIF);
+        modifierElement(EL_CARB_ACHAT, 1); assert(g_stockCarburant == 5.0f && g_credits == base - 40);
+        modifierElement(EL_HUILE_ACHAT, 1); assert(near(g_stockHuile2T, 1.0f) && g_credits == base - 60);
+        modifierElement(EL_VIDANGE, 1); assert(g_credits == base - 60);              // 2 temps : pas de vidange
+        g_typeDetecte = MOTEUR_4T; g_huile4T.restaurer(10.0f); assert(g_huile4T.aFaire());
+        modifierElement(EL_VIDANGE, 1); assert(g_credits == base - 95 && !g_huile4T.aFaire());
+        modifierElement(EL_CARB_PRIX, 1); assert(g_cfg.prixLitre == 5);
+        g_menuOuvert = true; changerOnglet(ONGLET_CARB); g_nq = g_ns = 0; dessinerMenu(0.0f, 0.0f, false);
+        geom(MENU_X, MENU_Y, MENU_L, hauteurMenu()); g_menuOuvert = false;
+        // désactivé : pleins comptés sans paiement
+        g_cfg.carbActif = 0; const int cr = g_credits; c.m_fFuel = 1.0f; tt += 0.1f; RunTelemetry(&c, sizeof(c), tt, 0);
+        c.m_fFuel = 6.0f; tt += 0.1f; RunTelemetry(&c, sizeof(c), tt, 0); assert(g_credits == cr);
+        g_cfg.carbActif = 1;
+        std::cout << "OK: fuel tracking, refuel payment (stock, credits, debt), 2T oil, 4T oil change, FUEL tab.\n";
+    }
+    // --- Bêta 3.5 : HUD tout-en-un (et retour aux panneaux séparés)
+    {
+        for (int taille = 0; taille < 3; ++taille) for (int unique = 0; unique < 2; ++unique) {
+            g_cfg.taille = taille; g_cfg.hudUnique = unique; g_cfg.afficherWidget = 1; g_cfg.engineVisible = g_cfg.rideVisible = g_cfg.alertVisible = 1;
+            g_cfg.uniqueX = 0.9f; g_cfg.uniqueY = 0.9f;                       // collé au coin : doit rester dans l'écran
+            g_rpm = 15000; g_vitesse = 40.0f; g_rapport = 5; g_menuOuvert = false;
+            g_nq = g_ns = 0; dessinerWidget();
+            const GeomWidget gw = geomWidget();
+            assert(gw.x >= 0 && gw.y >= 0 && gw.x + gw.l <= 1.0001f && gw.y + gw.h <= 1.0001f);
+            geom(gw.x, gw.y, gw.l, gw.h);
+            bool vitesse = false; for (int i = 0; i < g_ns; ++i) if (!strcmp(g_textes[i].m_szString, "144")) vitesse = true;
+            assert(vitesse == (unique == 1));                                    // vitesse dans le panneau unique seulement
+        }
+        g_cfg.hudUnique = 1; modifierElement(EL_HUD_UNIQUE, 1); assert(g_cfg.hudUnique == 0); modifierElement(EL_HUD_UNIQUE, 1); assert(g_cfg.hudUnique == 1);
+        g_cfg.taille = 1; g_rpm = 0; g_vitesse = 0;
+        std::cout << "OK: all-in-one HUD (3 sizes, both layouts, kept on screen).\n";
+    }
+    // --- Bêta 3.6 : temps de réparation selon les pièces, ombre des textes, carnet d'entretien
+    {
+        g_cfg.dureeReparation = 4;
+        g_modele.reparer(); g_chocs.reparerRadiateurs(); g_pneus[0].user(0); g_pneus[1].user(0); g_freins.user(0); g_embrayage.user(0); g_chaine.user(0);
+        g_roues.reparerJante(0); g_roues.reparerJante(1); g_roues.reparerRoulements(); g_pot.reparer(); g_refroid.appoint(); g_heuresRevision = 0;
+        g_filtre.restaurer(60.0f); g_joints.restaurer(70.0f);
+        assert(dureeReparationPour(P_FILTRE) == 5);                       // 3 s : minimum 5 s
+        assert(dureeReparationPour(P_TOUT) == 18);                        // seulement filtre (3) + joints (15)
+        assert(dureeReparationPour(P_MOTEUR | P_PISTON | P_EMBRAYAGE | P_JANTE_AV | P_JANTE_AR) == 120 - 120 + 120);   // plafonné à 2 min
+        g_cfg.dureeReparation = 0; assert(dureeReparationPour(P_TOUT) == 0);
+        g_cfg.dureeReparation = 2; assert(dureeReparationPour(P_FILTRE) == 20);
+        g_cfg.dureeReparation = 0; g_filtre.nettoyer(); g_joints.reparer();
+        // ombre : automatique quand le fond est léger
+        g_cfg.hudUnique = 1; g_cfg.afficherWidget = 1; g_cfg.engineVisible = 1; g_menuOuvert = false; g_enPiste = true;
+        int nq, ns; void *q, *s;
+        g_cfg.ombreTextes = 0; g_cfg.opacite = 8; Draw(0, &nq, &q, &ns, &s); const int sansOmbre = ns;
+        g_cfg.opacite = 2; Draw(0, &nq, &q, &ns, &s);
+        int ombres = 0; for (int i = 0; i < ns; ++i) if (g_textes[i].m_ulColor == COULEUR_OMBRE) ++ombres;
+        assert(ombres > 10 && ns > sansOmbre);
+        g_cfg.ombreTextes = 2; Draw(0, &nq, &q, &ns, &s); for (int i = 0; i < ns; ++i) assert(g_textes[i].m_ulColor != COULEUR_OMBRE);
+        g_cfg.ombreTextes = 0; g_cfg.opacite = 8;
+        modifierElement(EL_OMBRE, 1); assert(g_cfg.ombreTextes == 1); modifierElement(EL_OMBRE, -1); assert(g_cfg.ombreTextes == 0);
+        std::cout << "OK: per-part repair time, HUD text shadow, maintenance due dates.\n";
+    }
+    std::cout<<"OK: "<<hudChecks<<" HUD variants, 7 simultaneous alerts, no out-of-panel drawing.\nALL BETA 1 TESTS PASS\n";
+}

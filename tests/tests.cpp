@@ -1,0 +1,793 @@
+// Tests de la logique de dégâts, sans MX Bikes.
+#include <cmath>
+#include <cstdio>
+
+#include "degats.h"
+#include "effets_manette.h"
+#include "freins.h"
+#include "embrayage.h"
+#include "profil_moteur.h"
+#include "traductions.h"
+#include "usure.h"
+#include "chocs.h"
+#include "pont.h"
+#include <cstring>
+#include "entretien.h"
+#include "mecanique.h"
+#include "carburant.h"
+#include <cstddef>
+
+static int g_echecs = 0;
+#define VERIFIER(cond) do { if (!(cond)) { printf("ECHEC ligne %d : %s\n", __LINE__, #cond); ++g_echecs; } } while (0)
+
+static EntreeDegats roulage(int rpm = 8000)
+{
+	EntreeDegats e{};
+	e.dt = 0.01f; e.rpm = rpm; e.limiteur = 13000;
+	e.tempMoteur = 90.0f; e.tempAlarmeHaute = 115.0f;
+	e.vitesse = 15.0f; e.roueAuSol[0] = e.roueAuSol[1] = 1;
+	return e;
+}
+
+int main()
+{
+	// 1. Roulage normal : pas d'usure, gaz plein
+	{
+		ModeleDegats m;
+		for (int i = 0; i < 6000; ++i) m.mettreAJour(roulage());
+		VERIFIER(m.usureMoteur() == 0.0f);
+		VERIFIER(m.facteurGaz() == 1.0f);
+		VERIFIER(m.decalageDirection(15.0f) == 0.0f);
+	}
+	// 2. Au rupteur : 1,5 %/s -> casse en environ 67 s
+	{
+		ModeleDegats m;
+		m.reglages.usureRupteurParSeconde = 1.5f;
+		int evts = 0;
+		float tFatigue = -1, tCasse = -1;
+		for (int i = 0; i < 8000; ++i) {
+			const int e = m.mettreAJour(roulage(13000));
+			if ((e & EVT_MOTEUR_FATIGUE) && tFatigue < 0) tFatigue = i * 0.01f;
+			if ((e & EVT_MOTEUR_CASSE) && tCasse < 0) tCasse = i * 0.01f;
+			evts |= e;
+		}
+		printf("Rupteur : fatigue a %.1f s, casse a %.1f s\n", tFatigue, tCasse);
+		VERIFIER(evts & EVT_MOTEUR_FATIGUE);
+		VERIFIER(evts & EVT_MOTEUR_AGONIE);
+		VERIFIER(evts & EVT_MOTEUR_CASSE);
+		VERIFIER(std::fabs(tCasse - 66.7f) < 1.0f);
+		VERIFIER(m.moteurCasse());
+		VERIFIER(m.facteurGaz() == 0.0f);
+		m.reparer();
+		VERIFIER(m.usureMoteur() == 0.0f && m.facteurGaz() == 1.0f);
+	}
+	// 3. Moteur fatigué : la puissance baisse peu à peu (1.3), de 100 % à 50 d'usure jusqu'à 85 % à 80
+	{
+		ModeleDegats m;
+		m.reglages.usureRupteurParSeconde = 1.5f;
+		for (int i = 0; i < 3500; ++i) m.mettreAJour(roulage(13000)); // ~52 %
+		VERIFIER(m.usureMoteur() > 50.0f && m.usureMoteur() < 80.0f);
+		const float reste = (80.0f - m.usureMoteur()) / 30.0f;
+		const float attendu = 0.75f + 0.25f * reste * reste;
+		VERIFIER(std::fabs(m.facteurGaz() - attendu) < 1e-4f);
+		VERIFIER(m.facteurGaz() < 1.0f && m.facteurGaz() > 0.75f);
+	}
+	// 4. Agonie : ratés (gaz coupé par moments)
+	{
+		ModeleDegats m;
+		m.reglages.usureRupteurParSeconde = 1.5f;
+		for (int i = 0; i < 5500; ++i) m.mettreAJour(roulage(13000)); // ~82 %
+		int coupures = 0, normaux = 0;
+		for (int i = 0; i < 1000; ++i) {
+			m.mettreAJour(roulage(8000));
+			if (m.facteurGaz() == 0.0f) ++coupures; else if (m.facteurGaz() >= 0.6f && m.facteurGaz() <= 0.85f) ++normaux;
+		}
+		printf("Agonie sur 10 s : %d ticks coupes, %d ticks entre 60 et 85 %%\n", coupures, normaux);
+		VERIFIER(coupures > 20 && coupures < 400);
+		VERIFIER(normaux > 500);
+	}
+	// 4b. Valeur par défaut v2 : 0,75 %/s, et rien quand la roue arrière est en l'air
+	{
+		ModeleDegats m;
+		for (int i = 0; i < 1000; ++i) m.mettreAJour(roulage(13000));
+		VERIFIER(std::fabs(m.usureMoteur() - 7.5f) < 0.2f);
+		ModeleDegats air;
+		EntreeDegats e = roulage(13000); e.roueAuSol[1] = 0;
+		for (int i = 0; i < 1000; ++i) air.mettreAJour(e);
+		VERIFIER(air.usureMoteur() == 0.0f);
+	}
+	// 5. Surrégime : +8 % une fois par seconde maximum
+	{
+		ModeleDegats m;
+		for (int i = 0; i < 50; ++i) m.mettreAJour(roulage(14000)); // 0,5 s au-delà du rupteur
+		printf("Surregime 0,5 s : usure %.2f %%\n", m.usureMoteur());
+		VERIFIER(m.usureMoteur() > 8.0f && m.usureMoteur() < 9.5f);
+	}
+	// 6. Surchauffe
+	{
+		ModeleDegats m;
+		EntreeDegats e = roulage(); e.tempMoteur = 120.0f;
+		for (int i = 0; i < 1000; ++i) m.mettreAJour(e);
+		VERIFIER(std::fabs(m.usureMoteur() - 20.0f) < 0.5f);
+	}
+	// Surchauffe progressive : transition continue au seuil, moteur tournant.
+	{
+		for (float ecart : {0.0f, 0.5f, 1.0f, 5.0f, 10.0f, 30.0f, 80.0f}) {
+			ModeleDegats m; m.reglages.thermiqueProgressive = true;
+			EntreeDegats e = roulage(); e.tempMoteur = e.tempAlarmeHaute + ecart;
+			for (int i=0;i<100;++i) m.mettreAJour(e);
+			const float attendu=ecart>0?2.0f*std::min(ecart/10.0f,3.0f):0.0f;
+			VERIFIER(std::fabs(m.usureMoteur()-attendu)<0.001f);
+		}
+		ModeleDegats m; m.reglages.thermiqueProgressive=true;
+		EntreeDegats e=roulage(); e.tempAlarmeHaute=0; e.tempMoteur=150;
+		m.mettreAJour(e); VERIFIER(m.usureMoteur()==0);
+		e.tempAlarmeHaute = 115;
+		e.rpm = 0;
+		m.mettreAJour(e); VERIFIER(m.usureMoteur()==0);
+	}
+	// 7. Chute rapide (> 54 km/h) : +3 % une seule fois, crevaisons avec 100 % de chance
+	{
+		ModeleDegats m;
+		m.reglages.chanceChute = 100.0f;
+		EntreeDegats e = roulage(); e.chute = 1; e.vitesse = 20.0f;
+		for (int i = 0; i < 100; ++i) m.mettreAJour(e);
+		VERIFIER(std::fabs(m.usureMoteur() - 3.0f) < 0.01f);
+		VERIFIER(m.pneuAvantCreve() && m.pneuArriereCreve());
+		VERIFIER(std::fabs(m.facteurGaz() - 0.55f) < 1e-5f);
+	}
+	// 7b. Chute à 50 km/h : rien du tout
+	{
+		ModeleDegats m;
+		m.reglages.chanceChute = 100.0f;
+		EntreeDegats e = roulage(); e.chute = 1; e.vitesse = 14.0f;
+		for (int i = 0; i < 100; ++i) m.mettreAJour(e);
+		VERIFIER(m.usureMoteur() == 0.0f && !m.pneuAvantCreve() && !m.pneuArriereCreve());
+	}
+	// 7c. La moto qui roule par terre : moteur emballé et rebonds violents ne comptent pas
+	{
+		int crevaisons = 0;
+		float usureMax = 0.0f;
+		for (int essai = 0; essai < 200; ++essai) {
+			ModeleDegats m(essai + 1);
+			m.reglages.chanceChute = 0.0f;
+			EntreeDegats e = roulage(14000); e.chute = 1; e.vitesse = 20.0f;
+			for (int rebond = 0; rebond < 4; ++rebond) {
+				e.roueAuSol[0] = e.roueAuSol[1] = 0;
+				for (int i = 0; i < 40; ++i) m.mettreAJour(e);
+				e.roueAuSol[0] = e.roueAuSol[1] = 1;
+				e.vitesseSuspension[0] = e.vitesseSuspension[1] = 12.0f;
+				for (int i = 0; i < 20; ++i) m.mettreAJour(e);
+			}
+			e.chute = 0; e.vitesse = 0.0f; e.vitesseSuspension[0] = e.vitesseSuspension[1] = 0.0f;
+			e.roueAuSol[0] = e.roueAuSol[1] = 0;                       // la moto se relève
+			for (int i = 0; i < 40; ++i) m.mettreAJour(e);
+			e.roueAuSol[0] = e.roueAuSol[1] = 1; e.vitesseSuspension[0] = e.vitesseSuspension[1] = 12.0f;
+			for (int i = 0; i < 20; ++i) m.mettreAJour(e);
+			crevaisons += m.pneuAvantCreve() + m.pneuArriereCreve();
+			usureMax = std::max(usureMax, m.usureMoteur());
+		}
+		printf("Moto par terre : %d crevaisons sur 400 pneus, usure max %.1f %%\n", crevaisons, usureMax);
+		VERIFIER(crevaisons == 0);
+		VERIFIER(usureMax <= 3.01f);
+	}
+	// 8. Chute lente : rien
+	{
+		ModeleDegats m;
+		m.reglages.chanceChute = 100.0f;
+		EntreeDegats e = roulage(); e.chute = 1; e.vitesse = 3.0f;
+		m.mettreAJour(e);
+		VERIFIER(m.usureMoteur() == 0.0f && !m.pneuAvantCreve());
+	}
+	// 9. Atterrissages : doux = jamais de crevaison, violent = crevaisons
+	{
+		int crevaisonsDoux = 0, crevaisonsViolent = 0;
+		for (int essai = 0; essai < 200; ++essai) {
+			for (int violent = 0; violent < 2; ++violent) {
+				ModeleDegats m(essai + 1);
+				EntreeDegats e = roulage();
+				e.roueAuSol[0] = e.roueAuSol[1] = 0;
+				for (int i = 0; i < 80; ++i) m.mettreAJour(e);          // 0,8 s en l'air
+				e.roueAuSol[0] = e.roueAuSol[1] = 1;
+				e.vitesseSuspension[0] = e.vitesseSuspension[1] = violent ? -7.0f : -2.0f;
+				int evts = 0;
+				for (int i = 0; i < 20; ++i) evts |= m.mettreAJour(e);
+				VERIFIER(evts & EVT_ATTERRISSAGE);
+				const int n = (m.pneuAvantCreve() ? 1 : 0) + (m.pneuArriereCreve() ? 1 : 0);
+				if (violent) crevaisonsViolent += n; else crevaisonsDoux += n;
+			}
+		}
+		printf("Atterrissages : %d crevaisons (doux), %d crevaisons (violents, sur 400 pneus)\n", crevaisonsDoux, crevaisonsViolent);
+		VERIFIER(crevaisonsDoux == 0);
+		VERIFIER(crevaisonsViolent > 100 && crevaisonsViolent < 300);
+	}
+	// 10. Petit saut (< 0,25 s) : pas compté comme atterrissage
+	{
+		ModeleDegats m;
+		EntreeDegats e = roulage();
+		e.roueAuSol[0] = 0;
+		for (int i = 0; i < 10; ++i) m.mettreAJour(e);
+		e.roueAuSol[0] = 1; e.vitesseSuspension[0] = -9.0f;
+		int evts = 0;
+		for (int i = 0; i < 20; ++i) evts |= m.mettreAJour(e);
+		VERIFIER(!(evts & EVT_ATTERRISSAGE));
+	}
+	// 11. Pneu avant crevé : la direction tremble, plus fort avec la vitesse
+	{
+		ModeleDegats m;
+		m.creverPneu(0);
+		float maxLent = 0, maxRapide = 0;
+		for (int i = 0; i < 200; ++i) {
+			m.mettreAJour(roulage());
+			maxLent = std::fmax(maxLent, std::fabs(m.decalageDirection(2.0f)));
+			maxRapide = std::fmax(maxRapide, std::fabs(m.decalageDirection(20.0f)));
+		}
+		printf("Pneu avant creve : decalage max %.3f (lent) %.3f (rapide)\n", maxLent, maxRapide);
+		VERIFIER(maxRapide > 0.09f && maxRapide <= 0.3f);
+		VERIFIER(maxLent < maxRapide * 0.2f);
+		VERIFIER(std::fabs(m.facteurGaz() - 0.7f) < 1e-5f);
+	}
+	// 12. Effets sur la manette
+	{
+		short a[6] = {0, 0, 0, 0, 0, 255};
+		EtatCasse etat{0.5f, 0.0f, AXE_GAZ_RT, 1};
+		appliquerEffets(a, etat);
+		VERIFIER(a[AXE_RT] == 128);
+
+		short b[6] = {32000, 0, 0, 0, 0, 255};
+		EtatCasse inactif{0.0f, 0.3f, AXE_GAZ_RT, 0};
+		appliquerEffets(b, inactif);
+		VERIFIER(b[AXE_RT] == 255 && b[AXE_LX] == 32000); // inactif : rien ne change
+
+		short c[6] = {32000, 0, 0, 0, 0, 200};
+		EtatCasse casse{0.0f, 0.3f, AXE_GAZ_RT, 1};
+		appliquerEffets(c, casse);
+		VERIFIER(c[AXE_RT] == 0 && c[AXE_LX] == 32767);  // gaz coupé, direction bornée
+
+		short d[6] = {0, 0, 0, 20000, 0, 0};
+		EtatCasse stick{0.5f, 0.0f, AXE_GAZ_RY_HAUT, 1};
+		appliquerEffets(d, stick);
+		VERIFIER(d[AXE_RY] == 10000);
+		short e2[6] = {0, 0, 0, -20000, 0, 0};
+		appliquerEffets(e2, stick);
+		VERIFIER(e2[AXE_RY] == -20000); // le stick vers le bas (frein) n'est pas bridé
+
+		short f[6] = {-32768, 0, 0, 0, 0, 0};
+		EtatCasse gauche{1.0f, -0.3f, AXE_GAZ_RT, 1};
+		appliquerEffets(f, gauche);
+		VERIFIER(f[AXE_LX] == -32768);
+	}
+
+	// 20. Freins : un long freinage fort les fait chauffer, puis ils refroidissent en roulant
+	{
+		ModeleFreins f;
+		for (int i = 0; i < 100; ++i) f.mettreAJour(0.3f, 15.0f, 0.01f);   // freinage normal 1 s
+		VERIFIER(!f.chauds() && f.facteur() > 0.99f);
+		for (int i = 0; i < 800; ++i) f.mettreAJour(1.0f, 20.0f, 0.01f);   // 8 s à fond à 72 km/h
+		VERIFIER(f.chauds());
+		VERIFIER(f.facteur() < 1.0f && f.facteur() >= 0.55f);
+		for (int i = 0; i < 3000; ++i) f.mettreAJour(0.0f, 15.0f, 0.01f);  // 30 s sans freiner
+		VERIFIER(!f.chauds());
+		printf("Freins : chaleur %.2f, usure %.2f %% apres 9 s de freinage\n", f.chaleur(), f.usure());
+		VERIFIER(f.usure() > 0.0f && f.usure() < 5.0f);
+	}
+	// 21. Freins usés : paliers d'efficacité ; réparation ; usure coupée
+	{
+		ModeleFreins f;
+		f.user(35.0f); VERIFIER(f.facteurUsure() == 1.0f);
+		f.user(50.0f); VERIFIER(std::fabs(f.facteurUsure() - 0.85f) < 0.001f);
+		f.user(60.0f); VERIFIER(std::fabs(f.facteur() - 0.80f) < 0.001f);
+		f.user(80.0f); VERIFIER(std::fabs(f.facteurUsure() - 0.70f) < 0.001f);
+		f.user(85.0f); VERIFIER(std::fabs(f.facteur() - 0.65f) < 0.001f);
+		f.user(100.0f); VERIFIER(std::fabs(f.facteur() - 0.5f) < 0.001f);
+		f.reparer(); VERIFIER(f.facteur() == 1.0f && f.usure() == 0.0f);
+		f.reglages.multiplicateurUsure = 0.0f;
+		for (int i = 0; i < 1000; ++i) f.mettreAJour(1.0f, 20.0f, 0.01f);
+		VERIFIER(f.usure() == 0.0f);
+	}
+	// 22. Manette : le frein (LT) est réduit, l'accélérateur (RT) non
+	{
+		EtatCasse2 e{};
+		e.base = EtatCasse{1.0f, 0.0f, AXE_GAZ_RT, 1};
+		e.facteurFrein = 0.5f; e.axeFrein = AXE_FREIN_LT;
+		short axes[6] = {0, 0, 0, 0, 200, 255};
+		appliquerEffets2(axes, e);
+		VERIFIER(axes[AXE_LT] == 100 && axes[AXE_RT] == 255);
+		short axes2[6] = {0, -30000, 0, 0, 0, 0};
+		e.axeFrein = AXE_FREIN_LY_BAS;
+		appliquerEffets2(axes2, e);
+		VERIFIER(axes2[AXE_LY] == -15000);
+		e.base.actif = 0;
+		short axes3[6] = {0, 0, 0, 0, 200, 255};
+		appliquerEffets2(axes3, e);
+		VERIFIER(axes3[AXE_LT] == 200);
+	}
+
+	// 23. Frein sur bouton (RB) : passe 7 images sur 10 à 70 %, tout à 100 %, rien relâché
+	{
+		float accu = 0.0f; int n = 0;
+		for (int i = 0; i < 100; ++i) n += impulsionBouton(true, 0.7f, accu) ? 1 : 0;
+		VERIFIER(n >= 69 && n <= 71);
+		accu = 0.0f; n = 0;
+		for (int i = 0; i < 100; ++i) n += impulsionBouton(true, 1.0f, accu) ? 1 : 0;
+		VERIFIER(n == 100);
+		VERIFIER(!impulsionBouton(false, 0.7f, accu) && accu == 0.0f);
+		EtatCasse2 e{}; e.base = EtatCasse{1.0f, 0.0f, AXE_GAZ_RT, 1}; e.facteurFrein = 0.5f; e.axeFrein = AXE_FREIN_LT_RB;
+		short axes[6] = {0, 0, 0, 0, 200, 255};
+		appliquerEffets2(axes, e);
+		VERIFIER(axes[AXE_LT] == 100 && axes[AXE_RT] == 255);
+	}
+
+	// 24. Haut régime : usure entre 80 et 99 % du rupteur ; solidité « Fragile » x6
+	{
+		ModeleDegats m;
+		EntreeDegats e = roulage(13000 * 9 / 10);   // 90 % du rupteur (rupteur 13000)
+		for (int i = 0; i < 6000; ++i) m.mettreAJour(e);   // 60 s
+		const float normal = m.usureMoteur();
+		VERIFIER(normal > 0.5f && normal < 2.0f);
+		ModeleDegats f; f.reglages.multiplicateurMoteur = 6.0f;
+		for (int i = 0; i < 6000; ++i) f.mettreAJour(e);
+		VERIFIER(std::fabs(f.usureMoteur() - 6.0f * normal) < 0.05f);
+		ModeleDegats b;   // en dessous de 80 % : rien
+		EntreeDegats e2 = roulage(13000 * 3 / 4);
+		for (int i = 0; i < 6000; ++i) b.mettreAJour(e2);
+		VERIFIER(b.usureMoteur() == 0.0f);
+	}
+	// 25. Estimation : pilotage « attaque » (35 % du temps à 85-97 %, 3 % au rupteur)
+	{
+		const char* noms[4] = {"Fragile", "Normal", "Solide", "Tres solide"};
+		const float mult[4] = {6.0f, 1.0f, 0.5f, 0.25f};
+		for (int n = 0; n < 4; ++n) {
+			ModeleDegats m(7); m.reglages.multiplicateurMoteur = mult[n];
+			int pas = 0, a80 = -1;
+			while (pas < 100 * 60 * 180 && !m.moteurCasse()) {
+				const int phase = pas % 1000;   // cycle de 10 s
+				int rpm = 9000;
+				if (phase < 30) rpm = 12950;              // 3 % au rupteur
+				else if (phase < 380) rpm = 11200 + (phase % 100) * 14;   // 35 % entre 86 et 97 %
+				m.mettreAJour(roulage(rpm));
+				if (a80 < 0 && m.usureMoteur() >= 80.0f) a80 = pas;
+				++pas;
+			}
+			printf("Solidite %-11s : 80 %% apres %.0f min, casse apres %.0f min\n", noms[n], a80 / 6000.0f, pas / 6000.0f);
+		}
+	}
+
+	// 26. Embrayage (1.3) : un départ normal ne l'abîme pas, le faire patiner longtemps oui
+	{
+		ModeleEmbrayage emb;
+		for (int i = 0; i < 100; ++i) emb.mettreAJour(0.5f, 1.0f, 0.9f, true, 0.01f);   // 1 s de patinage complet
+		printf("Embrayage : chaleur %.3f apres un depart\n", emb.chaleur());
+		VERIFIER(emb.chaleur() > 0.05f && emb.chaleur() < 0.2f && emb.usure() < 0.5f);
+		for (int i = 0; i < 1000; ++i) emb.mettreAJour(0.0f, 1.0f, 0.9f, true, 0.01f);   // embrayé : il refroidit
+		VERIFIER(emb.chaleur() < 0.1f);
+		VERIFIER(emb.facteurGaz() == 1.0f);
+		ModeleEmbrayage abus;
+		int tChaud = -1;
+		for (int i = 0; i < 3000; ++i) { abus.mettreAJour(0.5f, 1.0f, 0.9f, true, 0.01f); if (tChaud < 0 && abus.chaud()) tChaud = i; }
+		printf("Embrayage maltraite 30 s : chaud apres %.1f s, usure %.1f %%\n", tChaud / 100.0f, abus.usure());
+		VERIFIER(tChaud > 300 && tChaud < 1500);
+		VERIFIER(abus.usure() > 5.0f && abus.usure() < 60.0f);
+		VERIFIER(abus.tempsPatinage() > 29.0f);
+		// Levier entièrement tiré ou relâché, point mort, roue en l'air : pas de patinage
+		ModeleEmbrayage rien;
+		for (int i = 0; i < 2000; ++i) { rien.mettreAJour(1.0f, 1.0f, 0.9f, true, 0.01f); rien.mettreAJour(0.5f, 1.0f, 0.9f, false, 0.01f); }
+		VERIFIER(rien.chaleur() == 0.0f && rien.tempsPatinage() == 0.0f);
+		// Usé : il patine et prend une part des gaz ; désactivé : rien
+		rien.user(35.0f); VERIFIER(rien.facteurGaz() == 1.0f);
+		rien.user(50.0f); VERIFIER(std::fabs(rien.facteurGaz() - 0.88f) < 1e-5f);
+		rien.user(65.0f); VERIFIER(std::fabs(rien.facteurGaz() - 0.79f) < 1e-5f);
+		rien.user(80.0f); VERIFIER(std::fabs(rien.facteurGaz() - 0.7f) < 1e-5f);
+		rien.user(85.0f); VERIFIER(std::fabs(rien.facteurGaz() - 0.6375f) < 1e-5f);
+		rien.user(100.0f); VERIFIER(std::fabs(rien.facteurGaz() - 0.45f) < 1e-5f);
+		ModeleEmbrayage off; off.reglages.multiplicateur = 0.0f; off.reglages.multiplicateurChauffe = 0.0f;
+		for (int i = 0; i < 3000; ++i) off.mettreAJour(0.5f, 1.0f, 0.9f, true, 0.01f);
+		VERIFIER(off.chaleur() == 0.0f && off.usure() == 0.0f);
+	}
+	// 26b. Embrayage Fragile (1.4) : nettement plus fragile que Normal
+	{
+		// 20 départs « à la cravache » (1 s de patinage complet), 30 s d'écart
+		auto departs = [](float mult, float chauffe) {
+			ModeleEmbrayage e; e.reglages.multiplicateur = mult; e.reglages.multiplicateurChauffe = chauffe;
+			for (int d = 0; d < 20; ++d) {
+				for (int i = 0; i < 100; ++i) e.mettreAJour(0.5f, 1.0f, 0.9f, true, 0.01f);
+				for (int i = 0; i < 3000; ++i) e.mettreAJour(0.0f, 0.6f, 0.7f, true, 0.01f);
+			}
+			return e.usure();
+		};
+		const float fragile = departs(15.0f, 2.5f), normal = departs(1.0f, 1.0f);
+		// Patiner 15 s d'affilée en Fragile
+		ModeleEmbrayage abus; abus.reglages.multiplicateur = 15.0f; abus.reglages.multiplicateurChauffe = 2.5f;
+		for (int i = 0; i < 1500; ++i) abus.mettreAJour(0.5f, 1.0f, 0.9f, true, 0.01f);
+		printf("Embrayage 20 departs : Fragile %.1f %%, Normal %.1f %% ; Fragile 15 s de patinage : %.1f %%\n", fragile, normal, abus.usure());
+		VERIFIER(fragile > 40.0f && fragile < 90.0f);
+		VERIFIER(normal > 2.0f && normal < 10.0f);
+		VERIFIER(abus.usure() > 40.0f);
+	}
+	// 26c. Fragile (1.4.2) : freins et embrayage à ~50 % après environ 10 min de pilotage normal
+	{
+		// Tour de 2 min : 8 freinages de 1,5 s à 70 % ; 12 sorties de virage avec 0,6 s d'embrayage à mi-course
+		auto minutes = [](bool freins, float seuil) {
+			ModeleFreins f; f.reglages.multiplicateurUsure = 8.0f; f.reglages.multiplicateurChauffe = 2.0f;
+			ModeleEmbrayage e; e.reglages.multiplicateur = 15.0f; e.reglages.multiplicateurChauffe = 2.5f;
+			if (!freins) for (int i = 0; i < 120; ++i) e.mettreAJour(0.5f, 1.0f, 0.9f, true, 0.01f);   // départ
+			for (int tour = 1; tour <= 30; ++tour) {
+				for (int s = 0; s < 12000; ++s) {
+					if (freins) { const int t = s % 1500; f.mettreAJour(t < 150 ? 0.7f : 0.0f, t < 150 ? 18.0f - t * 0.08f : 15.0f, 0.01f); }
+					else e.mettreAJour(s % 1000 < 60 ? 0.35f : 0.0f, 0.8f, 0.85f, true, 0.01f);
+				}
+				if ((freins ? f.usure() : e.usure()) >= seuil) return tour * 2;
+			}
+			return 999;
+		};
+		const int f50 = minutes(true, 50.0f), e50 = minutes(false, 50.0f);
+		printf("Fragile, pilotage normal : freins 50 %% en %d min, embrayage 50 %% en %d min\n", f50, e50);
+		VERIFIER(f50 >= 6 && f50 <= 14);
+		VERIFIER(e50 >= 6 && e50 <= 14);
+	}
+	// 26d. Pneus (1.5) : pilotage normal à 54 km/h, la roue arrière patine 25 % du temps (3 m/s d'écart)
+	{
+		auto minutes = [](float mult, int roue, float seuil) {
+			ModelePneu p; p.reglages.multiplicateur = mult;
+			for (int s = 1; s <= 200 * 60 * 100; ++s) {
+				const bool patine = roue == 1 && (s % 400) < 100;
+				p.mettreAJour(15.0f, patine ? 18.0f : 15.0f, true, 0.01f);
+				if (p.usure() >= seuil) return s / 6000.0f;
+			}
+			return 999.0f;
+		};
+		const float frAr = minutes(6.0f, 1, 50.0f), frAv = minutes(6.0f, 0, 50.0f), noAr = minutes(1.0f, 1, 50.0f);
+		printf("Pneus 50 %% : Fragile AR %.0f min, AV %.0f min ; Normal AR %.0f min\n", frAr, frAv, noAr);
+		VERIFIER(frAr >= 7.0f && frAr <= 14.0f);
+		VERIFIER(frAv > frAr);   // l'arrière (qui patine) s'use plus vite
+		VERIFIER(noAr >= 45.0f && noAr <= 90.0f);
+		// En l'air : pas d'usure ; adhérence et seuil de crevaison
+		ModelePneu p; p.mettreAJour(30.0f, 50.0f, false, 1.0f); VERIFIER(p.usure() == 0.0f);
+		VERIFIER(p.adherence() == 1.0f && p.seuilCrevaison() == 1.0f);
+		p.user(80.0f); VERIFIER(std::fabs(p.adherence() - 0.92f) < 1e-4f);
+		p.user(100.0f); VERIFIER(std::fabs(p.adherence() - 0.85f) < 1e-4f && std::fabs(p.seuilCrevaison() - 0.6f) < 1e-4f);
+		// Un pneu usé crève sur des chocs qu'un pneu neuf encaisse
+		auto crevaisons = [](float facteur) {
+			int n = 0;
+			ModeleDegats m; m.reglages.seuilAtterrissage = 7.0f; m.reglages.facteurSeuilPneu[1] = facteur;
+			for (int k = 0; k < 200; ++k) {
+				m.reparerPneu(1);
+				for (int i = 0; i < 50; ++i) m.mettreAJour(roulage());
+				EntreeDegats e = roulage(); e.roueAuSol[1] = 0;
+				for (int i = 0; i < 60; ++i) m.mettreAJour(e);
+				e = roulage(); e.vitesseSuspension[1] = 6.5f;
+				for (int i = 0; i < 30; ++i) m.mettreAJour(e);
+				if (m.pneuArriereCreve()) ++n;
+			}
+			return n;
+		};
+		const int neuf = crevaisons(1.0f), use = crevaisons(0.6f);
+		printf("Choc de 6,5 m/s (seuil 7) sur 200 sauts : %d crevaisons pneu neuf, %d pneu use\n", neuf, use);
+		VERIFIER(neuf == 0 && use > 10);
+	}
+	// 26e. Chaîne (1.5) : ~5 h en Normal, ~1 h en Fragile, saute à 80 %, casse à 100 %
+	{
+		auto heures = [](float mult) {
+			ModeleChaine c; c.reglages.multiplicateur = mult;
+			for (int s = 1; s <= 20 * 3600 * 10; ++s) {   // pas de 0,1 s
+				c.mettreAJour(true, (s % 10) < 6 ? 1.0f : 0.2f, (s % 40) < 10 ? 2.0f : 0.0f, 0.1f);
+				if (c.cassee()) return s / 36000.0f;
+			}
+			return 99.0f;
+		};
+		const float fr = heures(5.0f), no = heures(1.0f);
+		printf("Chaine cassee apres : Fragile %.1f h, Normal %.1f h\n", fr, no);
+		VERIFIER(fr > 0.8f && fr < 1.6f);
+		VERIFIER(no > 4.0f && no < 8.0f);
+		ModeleChaine c; c.user(85.0f);
+		int sauts = 0;
+		for (int i = 0; i < 6000; ++i) { c.mettreAJour(true, 1.0f, 0.0f, 0.01f); if (c.facteurGaz() == 0.0f) ++sauts; }
+		VERIFIER(sauts > 10 && sauts < 1500 && !c.cassee());
+		ModeleChaine neuve; for (int i = 0; i < 6000; ++i) { neuve.mettreAJour(true, 1.0f, 0.0f, 0.01f); VERIFIER(neuve.facteurGaz() == 1.0f); }
+		c.casser(); VERIFIER(c.facteurGaz() == 0.0f); c.reparer(); VERIFIER(c.facteurGaz() == 1.0f && c.usure() == 0.0f);
+		ModeleChaine off; off.reglages.multiplicateur = 0.0f; for (int i = 0; i < 1000; ++i) off.mettreAJour(true, 1.0f, 5.0f, 1.0f);
+		VERIFIER(off.usure() == 0.0f);
+	}
+	// 27. Type de moteur deviné à partir de la catégorie et du nom
+	{
+		struct Cas { const char* cat; const char* nom; int attendu; };
+		const Cas cas[] = {
+			{"MX1 OEM", "2023 Suzuki RM-Z450", MOTEUR_4T}, {"MX2 OEM", "2024 Yamaha YZ250F", MOTEUR_4T},
+			{"MX1 OEM", "2023 Honda CRF450R", MOTEUR_4T}, {"MX2 OEM", "2023 KTM 250 SX-F", MOTEUR_4T},
+			{"MX1 OEM", "2022 Kawasaki KX450", MOTEUR_4T}, {"MX2 OEM", "2023 Kawasaki KX250", MOTEUR_4T},
+			{"MX1 OEM", "2023 GasGas MC 450F", MOTEUR_4T}, {"MX2 OEM", "2023 Husqvarna FC 250", MOTEUR_4T},
+			{"125 OEM", "2023 KTM 125 SX", MOTEUR_2T}, {"MX2-2T", "2023 Yamaha YZ250", MOTEUR_2T},
+			{"MX1-2T", "2023 KTM 300 SX", MOTEUR_2T}, {"", "2004 Honda CR250R", MOTEUR_2T},
+			{"", "2005 Kawasaki KX250", MOTEUR_2T}, {"", "2023 Husqvarna TC 125", MOTEUR_2T},
+			{"MX1 4T", "Moto inconnue", MOTEUR_4T}, {"", "", MOTEUR_4T},
+		};
+		for (const Cas& c : cas) {
+			const int t = devinerTypeMoteur(c.cat, c.nom);
+			if (t != c.attendu) printf("  type faux pour %s / %s\n", c.cat, c.nom);
+			VERIFIER(t == c.attendu);
+		}
+		VERIFIER(profilDe(MOTEUR_2T).surregime > profilDe(MOTEUR_4T).surregime);
+		VERIFIER(profilDe(MOTEUR_4T).surchauffe > profilDe(MOTEUR_2T).surchauffe);
+	}
+	// 28. Profil et révision : multiplient bien l'usure ; compteurs du bilan
+	{
+		ModeleDegats a, b;
+		b.reglages.multRupteur = 1.3f; b.reglages.multRevision = 1.5f;
+		for (int i = 0; i < 1000; ++i) { a.mettreAJour(roulage(13000)); b.mettreAJour(roulage(13000)); }
+		VERIFIER(std::fabs(b.usureMoteur() / a.usureMoteur() - 1.95f) < 0.02f);
+		VERIFIER(std::fabs(a.tempsRupteur() - 10.0f) < 0.05f);
+		ModeleDegats s;
+		for (int i = 0; i < 350; ++i) s.mettreAJour(roulage(14000));   // 3,5 s en surrégime : 4 comptés
+		VERIFIER(s.nbSurregimes() == 4);
+		s.remettreCompteurs(); VERIFIER(s.nbSurregimes() == 0 && s.tempsRupteur() == 0.0f);
+		// Usure sauvegardée
+		ModeleDegats r; r.restaurer(73.5f, false, true);
+		VERIFIER(r.usureMoteur() == 73.5f && !r.pneuAvantCreve() && r.pneuArriereCreve());
+		r.restaurer(250.0f, false, false); VERIFIER(r.moteurCasse());
+	}
+	// 29. Puissance : baisse continue (jamais de saut) de 50 à 100 % d'usure
+	{
+		ModeleDegats m;
+		float precedent = 1.0f; bool continu = true;
+		for (int u = 0; u <= 990; ++u) {
+			m.restaurer(u / 10.0f, false, false);
+			const float f = m.facteurGaz();
+			if (f > precedent + 1e-6f || precedent - f > 0.01f) continu = false;
+			precedent = f;
+		}
+		VERIFIER(continu);
+		m.restaurer(50.0f, false, false); VERIFIER(m.facteurGaz() == 1.0f);
+		m.restaurer(54.0f, false, false); VERIFIER(m.facteurGaz() > 0.93f && m.facteurGaz() < 0.94f);
+		m.restaurer(80.0f, false, false); VERIFIER(m.facteurGaz() == 0.75f);
+		m.reglages.gazMoteurFatigue = 0.90f;
+		VERIFIER(m.facteurGaz() == 0.90f);
+		m.reglages.gazMoteurFatigue = 0.75f;
+		m.restaurer(99.0f, false, false); VERIFIER(m.facteurGaz() < 0.62f);
+	}
+	// 30. Traductions : tableau trié (recherche par dichotomie) et chaque texte retrouvé
+	{
+		const int n = static_cast<int>(sizeof(TRADUCTIONS) / sizeof(TRADUCTIONS[0]));
+		bool trie = true, trouve = true;
+		for (int i = 1; i < n; ++i) if (std::strcmp(TRADUCTIONS[i - 1].fr, TRADUCTIONS[i].fr) >= 0) trie = false;
+		for (int i = 0; i < n; ++i)
+			for (int l = LANGUE_ES; l < NB_LANGUES; ++l)
+				if (traduire(l, TRADUCTIONS[i].fr, "?") != TRADUCTIONS[i].autres[l - LANGUE_ES]) trouve = false;
+		VERIFIER(trie && trouve);
+		VERIFIER(std::strcmp(traduire(LANGUE_FR, "Moteur", "Engine"), "Moteur") == 0);
+		VERIFIER(std::strcmp(traduire(LANGUE_EN, "Moteur", "Engine"), "Engine") == 0);
+		VERIFIER(std::strcmp(traduire(LANGUE_DE, "Moteur", "Engine"), "Motor") == 0);
+		VERIFIER(std::strcmp(traduire(LANGUE_IT, "texte inconnu", "unknown"), "unknown") == 0);
+		VERIFIER(langueDeWindows(0x0C) == LANGUE_FR && langueDeWindows(0x16) == LANGUE_PT && langueDeWindows(0x11) == LANGUE_EN);
+	}
+
+	// 31. (2.1) Radiateur, guidon, lunettes
+	{
+		ModeleChocs c;
+		// Chute lente : rien ; aucune casse si les chutes sont désactivées
+		VERIFIER(c.surChute(3.0f) == 0 && !c.radiateurPerce() && !c.guidonTordu() && c.nbTaches() == 0);
+		c.reglages.multiplicateur = 0.0f;
+		for (int i = 0; i < 50; ++i) c.surChute(30.0f);
+		VERIFIER(!c.radiateurPerce() && !c.guidonTordu() && c.nbTaches() > 0);   // la boue reste possible
+		// Chutes rapides : radiateur et guidon finissent par prendre (chances 25 % / 35 % x 2)
+		ModeleChocs d; int radiateur = 0, guidon = 0;
+		for (int i = 0; i < 200; ++i) { const int r = d.surChute(20.0f); if (r & 1) ++radiateur; if (r & 2) ++guidon; d.reparerRadiateurs(); d.reparerGuidon(); }
+		VERIFIER(radiateur > 40 && radiateur < 110 && guidon > 60 && guidon < 150);
+		// Guidon : borné, et toujours du même côté une fois tordu
+		ModeleChocs g; g.tordre(0.03f);
+		for (int i = 0; i < 100; ++i) g.surChute(30.0f);
+		VERIFIER(g.guidon() > 0.0f && g.guidon() <= ModeleChocs::GUIDON_MAX + 1e-6f);
+		// Radiateur vide, pleine charge, Normal : ~0,35 %/s ; rien si intact
+		ModeleChocs r;
+		VERIFIER(r.usureMoteur(1.0f, 1.0f, 1.0f, 1.0f) == 0.0f && r.vapeur(1.0f) == 0.0f);
+		r.percer(0, 60.0f); r.percer(1, 60.0f);   // les deux côtés : les fuites s'ajoutent (bornées à 100)
+		VERIFIER(r.fuite() == 100.0f && r.fuite(0) == 60.0f && r.radiateurPerce(1));
+		VERIFIER(std::fabs(r.usureMoteur(1.0f, 1.0f, 1.0f, 1.0f) - 0.35f) < 1e-4f);
+		VERIFIER(r.usureMoteur(0.0f, 1.0f, 1.0f, 1.0f) < r.usureMoteur(1.0f, 1.0f, 1.0f, 1.0f));
+		VERIFIER(r.vapeur(1.0f) > 0.9f);
+		r.reparerRadiateur(1); VERIFIER(r.fuite() == 60.0f && !r.radiateurPerce(1) && r.radiateurPerce(0));
+		// Chutes : un côté à la fois le plus souvent, les deux sur certaines très grosses chutes
+		ModeleChocs cotes; int gauche = 0, droite = 0, deux = 0;
+		for (int i = 0; i < 400; ++i) {
+			if (cotes.surChute(40.0f) & 1) {
+				const bool g = cotes.radiateurPerce(0), dr = cotes.radiateurPerce(1);
+				gauche += g && !dr; droite += dr && !g; deux += g && dr;
+			}
+			cotes.reparerRadiateurs();
+		}
+		printf("Radiateurs sur 400 chutes a 144 km/h : gauche %d, droit %d, les deux %d\n", gauche, droite, deux);
+		VERIFIER(gauche > 40 && droite > 40 && deux > 10 && deux < gauche + droite);
+		// Fuite à 50 % sur le modèle moteur : usure externe appliquée et casse détectée
+		ModeleDegats m; m.restaurer(99.9f, false, false);
+		EntreeDegats e = roulage(); e.usureExterne = 0.5f;
+		VERIFIER((m.mettreAJour(e) & EVT_MOTEUR_CASSE) && m.moteurCasse());
+		// Lunettes : tear-off enlève la boue, pas les fissures ; le stand enlève tout
+		ModeleChocs l; int fissures = 0;
+		for (int i = 0; i < 20 && fissures == 0; ++i) { l.surChute(40.0f); fissures = l.nbFissures(); }
+		VERIFIER(l.nbTaches() > 0 && fissures > 0 && l.nbTaches() <= ModeleChocs::MAX_TACHES);
+		VERIFIER(l.couverture() > 0.0f && l.couverture() <= 1.0f);
+		l.tearOff(); VERIFIER(l.nbTaches() == 0 && l.nbFissures() == fissures);
+		l.nouvellesLunettes(); VERIFIER(l.nbFissures() == 0);
+		// Lunettes désactivées : jamais de boue ; roulage seulement au réglage 2
+		ModeleChocs o; o.reglages.lunettes = 0; o.surChute(40.0f); VERIFIER(o.nbTaches() == 0);
+		ModeleChocs q; q.reglages.lunettes = 1;
+		for (int i = 0; i < 60000; ++i) q.rouler(20.0f, true, 0.01f);
+		VERIFIER(q.nbTaches() == 0);
+		q.reglages.lunettes = 2;
+		for (int i = 0; i < 60000; ++i) q.rouler(20.0f, true, 0.01f);   // 10 min
+		VERIFIER(q.nbTaches() >= 3 && q.nbTaches() <= 12);
+		// Restauration bornée
+		ModeleChocs s; s.restaurer(250.0f, 30.0f, -1.0f);
+		VERIFIER(s.fuite(0) == 100.0f && s.fuite(1) == 30.0f && s.fuite() == 100.0f && s.guidon() == -ModeleChocs::GUIDON_MAX);
+	}
+	// 32. (2.1) Pont : lecture cohérente, refus d'un bloc invalide
+	{
+		MXED_Bridge src{}, dst{};
+		src.magic = MXED_BRIDGE_MAGIC; src.version = MXED_BRIDGE_VERSION; src.size = sizeof(src);
+		src.engineWear = 42.0f; src.crashCount = 3;
+		VERIFIER(mxed_bridge_read(&src, &dst) && dst.engineWear == 42.0f && dst.crashCount == 3);
+		src.sequence = 1;   // écriture en cours
+		VERIFIER(!mxed_bridge_read(&src, &dst));
+		src.sequence = 2; src.magic = 0;
+		VERIFIER(!mxed_bridge_read(&src, &dst));
+		VERIFIER(sizeof(MXED_Bridge) % 4 == 0 && sizeof(MXED_Bridge) < 512);
+	}
+
+	// --- Bêta 3.1 : filtre à air
+	{
+		ModeleFiltre f;
+		VERIFIER(f.facteurGaz() == 1.0f && f.usureMoteur(1.0f, 1.0f, 1.0f) == 0.0f);
+		for (int i = 0; i < 3600 * 10; ++i) f.mettreAJour(15.0f, 0.5f, 0.0f, true, 0.1f);   // 1 h de roulage moyen
+		VERIFIER(f.encrassement() > 15.0f && f.encrassement() < 40.0f);
+		ModeleFiltre g;
+		for (int i = 0; i < 3600 * 10; ++i) g.mettreAJour(15.0f, 1.0f, 6.0f, true, 0.1f);   // 1 h pleins gaz, ça patine
+		VERIFIER(g.encrassement() > f.encrassement() * 2.0f);
+		g.restaurer(40.0f); VERIFIER(g.facteurGaz() == 1.0f);
+		g.restaurer(100.0f); VERIFIER(std::fabs(g.facteurGaz() - 0.9f) < 1e-4f && g.usureMoteur(1.0f, 1.0f, 1.0f) > 0.0f);
+		g.restaurer(70.0f); VERIFIER(g.usureMoteur(1.0f, 1.0f, 1.0f) == 0.0f);
+		g.nettoyer(); VERIFIER(g.encrassement() == 0.0f);
+		ModeleFiltre arrete; arrete.mettreAJour(0.5f, 1.0f, 5.0f, true, 100.0f); VERIFIER(arrete.encrassement() == 0.0f);
+		ModeleFiltre off; off.reglages.multiplicateur = 0.0f; off.mettreAJour(20.0f, 1.0f, 5.0f, true, 1000.0f); VERIFIER(off.encrassement() == 0.0f);
+		off.restaurer(std::nanf("")); VERIFIER(off.encrassement() == 0.0f);
+		off.restaurer(500.0f); VERIFIER(off.encrassement() == 100.0f);
+	}
+	// --- Bêta 3.1 : joints de fourche
+	{
+		ModeleJoints j;
+		j.reception(5.0f); VERIFIER(j.usure() == 0.0f);          // réception normale
+		j.reception(11.0f); VERIFIER(std::fabs(j.usure() - 4.0f) < 1e-4f);
+		VERIFIER(!j.fuient() && j.facteurSeuilAvant() == 1.0f);
+		j.restaurer(60.0f); VERIFIER(j.fuient() && j.facteurSeuilAvant() == 1.0f);
+		j.restaurer(100.0f); VERIFIER(std::fabs(j.facteurSeuilAvant() - 0.7f) < 1e-4f);
+		ModeleJoints h;
+		for (int i = 0; i < 8 * 3600; ++i) h.mettreAJour(true, 1.0f);
+		VERIFIER(h.usure() > 99.0f);
+		ModeleJoints arret; arret.mettreAJour(false, 1000.0f); VERIFIER(arret.usure() == 0.0f);
+		j.reparer(); VERIFIER(j.usure() == 0.0f);
+		j.reception(std::nanf("")); VERIFIER(j.usure() == 0.0f);
+	}
+	// --- Bêta 3.1 : primes selon la place
+	{
+		VERIFIER(gainPlace(1, 10) == 300 && gainPlace(2, 10) == 200 && gainPlace(3, 10) == 150);
+		VERIFIER(gainPlace(10, 10) == 50 && gainPlace(11, 20) == 0);
+		VERIFIER(gainPlace(1, 1) == 0);            // seul en piste : pas de prime
+		VERIFIER(gainPlace(0, 10) == 0 && gainPlace(5, 4) == 0);
+	}
+	// Bêta 3.1 : le pont garde sa taille (320 octets) et ses champs d'origine
+	{
+		VERIFIER(sizeof(MXED_Bridge) == 320);
+		VERIFIER(offsetof(MXED_Bridge, bikeName) == 156 && offsetof(MXED_Bridge, airFilterClog) == 256);
+	}
+
+	// --- Bêta 3.2 : gravité des chutes
+	{
+		VERIFIER(graviteChute(3.0f) == CHUTE_AUCUNE && graviteChute(8.0f) == CHUTE_LEGERE);
+		VERIFIER(graviteChute(15.0f) == CHUTE_GROSSE && graviteChute(25.0f) == CHUTE_TRES_GROSSE);
+		VERIFIER(graviteChute(std::nanf("")) == CHUTE_AUCUNE);
+	}
+	// --- Bêta 3.2 : roues
+	{
+		ModeleRoues r;
+		r.reception(0, 7.0f); VERIFIER(r.voile(0) == 0.0f);                    // sous le seuil
+		r.reception(0, 12.0f); VERIFIER(r.voile(0) > 10.0f && r.rayons(0) > 7.0f && r.voilee(0));
+		VERIFIER(r.facteurFrein() < 1.0f && r.facteurGaz() == 1.0f);
+		VERIFIER(r.vibration(0, 20.0f) > 0.05f && r.vibration(0, 0.0f) == 0.0f);
+		ModeleRoues renf; renf.renfort[0] = 0.6f; renf.reception(0, 12.0f);
+		VERIFIER(renf.voile(0) < r.voile(0));                                 // renforcée : moins voilée
+		r.chute(1, 1.0f); VERIFIER(r.voile(1) >= 48.0f && r.facteurGaz() < 0.97f);
+		{ ModeleRoues p; p.chute(0, 0.1f); VERIFIER(!p.voilee(0)); }   // 3.8 : petite chute : jante pas voilée
+		ModeleRoues u;
+		for (int i = 0; i < 12 * 3600; ++i) u.rouler(15.0f, 1.0f);           // ~12 h
+		VERIFIER(u.jeu(0) && u.jeu(1) && u.roulement(0) > 95.0f);
+		ModeleRoues off; off.reglages.multiplicateur = 0.0f; off.reception(0, 20.0f); off.rouler(20.0f, 1000.0f);
+		VERIFIER(off.voile(0) == 0.0f && off.roulement(0) == 0.0f);
+		r.reparerJante(0); VERIFIER(r.voile(0) == 0.0f && r.rayons(0) == 0.0f);
+		r.restaurer(1, std::nanf(""), 500.0f, -3.0f); VERIFIER(r.voile(1) == 0.0f && r.rayons(1) == 100.0f && r.roulement(1) == 0.0f);
+		// battement de direction : borné et nul à l'arrêt
+		ModeleRoues b; b.chute(0, 1.0f); float maxi = 0.0f;
+		for (int i = 0; i < 200; ++i) { b.rouler(15.0f, 0.01f); maxi = std::max(maxi, std::fabs(b.battementDirection(15.0f))); }
+		VERIFIER(maxi > 0.003f && maxi <= 0.016f && b.battementDirection(0.0f) == 0.0f);
+	}
+	// --- Bêta 3.2 : refroidissement
+	{
+		ModeleRefroidissement c;
+		for (int i = 0; i < 600; ++i) c.mettreAJour(0.0f, true, 1.0f, 0.1f);
+		VERIFIER(c.niveau() == 100.0f && !c.estimee() && c.temperature(90.0f) == 90.0f);
+		for (int i = 0; i < 600; ++i) c.mettreAJour(100.0f, true, 1.0f, 0.1f);  // 60 s pleine charge, fuite 100 %
+		VERIFIER(c.niveau() < 50.0f && c.bas());
+		for (int i = 0; i < 1200; ++i) c.mettreAJour(100.0f, true, 1.0f, 0.1f);
+		VERIFIER(c.niveau() == 0.0f && c.temperature(90.0f) > 120.0f && c.estimee());
+		// 3.3.1 : réservoir vide = -30 % même sans alarme, et jusqu'à -20 % de plus au-dessus de l'alarme
+		VERIFIER(std::fabs(c.facteurGaz(100.0f, 115.0f) - 0.70f) < 1e-4f);
+		VERIFIER(c.facteurGaz(c.temperature(90.0f), 115.0f) < 0.70f && c.facteurGaz(c.temperature(90.0f), 115.0f) >= 0.56f);
+		VERIFIER(c.facteurGaz(100.0f, 0.0f) <= 0.70f);                                   // alarme inconnue : 110 °C
+		VERIFIER(c.usureMoteur(true, 0.5f, 1.0f, 1.0f) > 0.1f && c.usureMoteur(false, 1.0f, 1.0f, 1.0f) == 0.0f);
+		{ ModeleRefroidissement plein; VERIFIER(plein.facteurGaz(100.0f, 115.0f) == 1.0f && plein.usureMoteur(true, 1.0f, 1.0f, 1.0f) == 0.0f); }
+		{ ModeleRefroidissement ralenti; ralenti.restaurer(0.0f); for (int i = 0; i < 1200; ++i) ralenti.mettreAJour(0.0f, true, 0.0f, 0.1f);
+		  VERIFIER(ralenti.supplement() > 35.0f); }                                         // vide, au ralenti : chauffe quand même
+		const float avant = c.niveau();
+		c.mettreAJour(100.0f, false, 0.0f, 10.0f); VERIFIER(c.niveau() == avant);      // moteur coupé : ne se vide plus
+		for (int i = 0; i < 600; ++i) c.mettreAJour(100.0f, false, 0.0f, 0.1f);
+		VERIFIER(c.supplement() < 2.0f);                                                 // refroidit à l'arrêt
+		c.appoint(); VERIFIER(c.niveau() == 100.0f);
+		c.restaurer(std::nanf("")); VERIFIER(c.niveau() == 100.0f);
+	}
+	// --- Bêta 3.2 : échappement, estimations, saison
+	{
+		ModeleEchappement e;
+		VERIFIER(e.facteurGaz() == 1.0f && !e.petarade(1.0f, 0.0f, 0.9f, 0.0f));
+		e.chute(1.0f); VERIFIER(e.cabosse() >= 69.0f && e.abime() && e.facteurGaz() < 0.90f && e.rale(0.9f, 0.6f) && !e.rale(0.3f, 0.6f));
+		VERIFIER(e.petarade(1.0f, 0.0f, 0.9f, 0.1f) && !e.petarade(0.3f, 0.0f, 0.9f, 0.1f) && !e.petarade(1.0f, 0.0f, 0.3f, 0.1f));
+		ModeleEchappement r; r.renfort = 0.6f; r.chute(1.0f); VERIFIER(r.cabosse() < e.cabosse());
+		e.reparer(); VERIFIER(e.cabosse() == 0.0f);
+		VERIFIER(std::fabs(tempFreinsEstimee(0.5f) - 280.0f) < 0.1f && tempEmbrayageEstimee(0.0f) == 50.0f);
+		EstimationPneus p;
+		for (int i = 0; i < 3000; ++i) p.mettreAJour(0, 25.0f, 0.0f, 0.1f);
+		VERIFIER(p.pression(0, false) > 0.97f && p.pression(1, false) == 0.90f && p.pression(0, true) == 0.0f);
+		EstimationAmortisseur a; for (int i = 0; i < 3000; ++i) a.mettreAJour(2.0f, 0.1f);
+		VERIFIER(a.chaud() && a.temperature() > 100.0f);
+		Saison s; s.budget = 1000; s.depenses = 1200; VERIFIER(s.depasse() && s.reste() == -200);
+		s.nouvelle(); VERIFIER(s.numero == 2 && s.depenses == 0 && s.budget == 1000);
+		VERIFIER(offsetof(MXED_Bridge, rimBend) == 272 && sizeof(MXED_Bridge) == 320);
+	}
+
+	// --- Bêta 3.4 : carburant
+	{
+		SuiviCarburant c;
+		VERIFIER(c.lire(7.5f, 7.5f, false, 0.01f) == 0.0f);                 // première lecture : pas un plein
+		float niveau = 7.5f;
+		for (int i = 0; i < 50000; ++i) { niveau -= 6.0f / 3600.0f * 0.1f; c.lire(niveau, 7.5f, true, 0.1f); if (niveau < 0.5f) break; }
+		VERIFIER(std::fabs(c.consommation() - 6.0f) < 0.1f && c.autonomie() > 0.0f);
+		VERIFIER(c.alerte() == 3 || c.alerte() == 2);
+		VERIFIER(std::fabs(c.lire(7.0f, 7.5f, false, 0.01f) - (7.0f - niveau)) < 1e-3f);   // plein détecté
+		VERIFIER(c.alerte() == 0);
+		VERIFIER(c.lire(6.99f, 7.5f, true, 0.01f) == 0.0f && c.lire(std::nanf(""), 7.5f, true, 0.01f) == 0.0f);
+		{   // 3.8 : une lecture fausse isolée (0 L puis le niveau réel) ne compte pas comme un plein
+			SuiviCarburant g; g.lire(5.0f, 7.5f, false, 0.01f);
+			VERIFIER(g.lire(0.0f, 7.5f, false, 0.01f) == 0.0f && g.dernier() == 5.0f);
+			VERIFIER(g.lire(5.0f, 7.5f, false, 0.01f) == 0.0f);
+			for (int i = 0; i < 3; ++i) VERIFIER(g.lire(0.0f, 7.5f, false, 0.01f) == 0.0f);   // retour au stand : quelques images à 0
+			VERIFIER(g.lire(5.0f, 7.5f, true, 0.01f) == 0.0f);
+			// réservoir vraiment réduit au garage (3 L), puis plein à 7 L : 4 L payés, pas 2 + 4
+			for (int i = 0; i < SuiviCarburant::CONFIRMATION_BAISSE; ++i) VERIFIER(g.lire(3.0f, 7.5f, false, 0.01f) == 0.0f);
+			VERIFIER(g.dernier() == 3.0f && std::fabs(g.lire(7.0f, 7.5f, false, 0.01f) - 4.0f) < 1e-3f);
+			// redémarrage : niveau restauré après le plein -> le même plein n'est pas refacturé
+			SuiviCarburant r; r.restaurer(g.dernier(), 0.0f); VERIFIER(r.lire(7.0f, 7.5f, false, 0.01f) == 0.0f);
+		}
+		SuiviCarburant sec; for (int i = 0; i < 2000; ++i) sec.lire(5.0f, 7.5f, true, 0.1f);   // le jeu ne consomme pas
+		VERIFIER(!sec.jeuConsomme() && sec.alerte() == 0);
+		float stock = 2.0f; int credits = 100;
+		PaiementPlein p = payerPlein(5.0f, stock, credits, 8);
+		VERIFIER(p.duStock == 2.0f && stock == 0.0f && p.cout == 24 && credits == 76 && p.dette == 0);
+		credits = 5; p = payerPlein(3.0f, stock, credits, 8);
+		VERIFIER(p.cout == 5 && credits == 0 && p.dette == 19);
+		credits = 50; p = payerPlein(-1.0f, stock, credits, 8); VERIFIER(p.cout == 0 && credits == 50);
+		HuileMoteur4T h; VERIFIER(!h.aFaire() && h.usureMoteur(1.0f, 1.0f, 1.0f) == 0.0f);
+		for (int i = 0; i < 3600; ++i) h.rouler(5.0f / 3600.0f, 1.0f);             // 5 h pleine charge = 6,5 h équivalent
+		VERIFIER(h.aFaire() && h.usureMoteur(1.0f, 1.0f, 1.0f) > 0.0f);
+		h.vidanger(); VERIFIER(h.usure() == 0.0f);
+		VERIFIER(offsetof(MXED_Bridge, fuelRangeMinutes) == 292 && sizeof(MXED_Bridge) == 320);
+	}
+
+	if (g_echecs == 0) printf("TOUS LES TESTS PASSENT\n");
+	return g_echecs == 0 ? 0 : 1;
+}

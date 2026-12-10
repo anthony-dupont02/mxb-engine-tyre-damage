@@ -1,0 +1,41 @@
+﻿MXB Engine & Tyre Damage 3.0 Bêta 3.7 (Claude) — cross6200
+Base : Bêta 3.6. Rien n'a été retiré.
+
+1. SETUPPILOT MX EN 6 LANGUES
+   - Panneau en piste, menu SUSPENSIONS, fiche de réglage, conseils,
+     messages et rapport de test : en français, anglais, espagnol,
+     italien, allemand et portugais (avant : espagnol, italien, allemand
+     et portugais affichaient l'anglais).
+   - SetupPilot suit la langue choisie dans le mod (onglet RÉGLAGES).
+     Utilisé seul, son fichier accepte langue = fr, en, es, it, de ou pt
+     (« auto » prend la langue de Windows).
+   - Après un changement de langue en cours de route, le panneau passe à
+     la nouvelle langue en 2 s environ ; une fiche déjà affichée garde
+     l'ancienne jusqu'au test suivant.
+   - Petites lignes du panneau qui ont peu de place : sans accent
+     (ex. « Spruenge », « Proximo teste »), comme en français.
+   - Correctif : les colonnes AV / AR du panneau restaient en français
+     en anglais.
+
+2. OUTILS
+   - outils/traductions_lab_textes.py : les textes traduits (à corriger
+     ici si une traduction ne plaît pas).
+   - outils/traductions_lab.py : refabrique src/setuppilot/traductions_lab.h
+     et refuse de le faire s'il manque un texte ou si un %d / %s diffère.
+
+TESTS EXÉCUTÉS
+- Compilation Windows x64 des deux plugins, sans avertissement.
+- tests, test_stp, test_alpha2, test_alpha3, test_equilibre : passent.
+- Écrans simulés : panneau SetupPilot et menu SUSPENSIONS dans les
+  6 langues, fiche de réglage en EN/ES/IT/DE/PT : 0 texte qui déborde ou
+  se chevauche. 255 textes SetupPilot couverts, formats vérifiés.
+
+3.7.1 — TOUCHE 5 POUR LA FICHE DE RÉGLAGE
+   - En piste, la touche 5 (rangée du haut ou pavé numérique) affiche la
+     fiche de réglage ; 5 à nouveau (ou Échap) la cache.
+   - Rappel dans le menu : SUSPENSIONS > Fiche de réglage : « Voir (5) ».
+   - Autre touche : dans le fichier de réglages de SetupPilot, section
+     [options], touche_fiche = code de la touche (53 = 5 ; 0 = aucune).
+   - Test simulé : 5 ouvre, 5 ferme, idem avec le 5 du pavé.
+
+PAS INSTALLÉ DANS LE JEU, PAS D'ESSAI EN JEU.

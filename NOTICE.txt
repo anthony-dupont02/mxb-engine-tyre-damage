@@ -1,0 +1,22 @@
+MXB Engine & Tyre Damage, including SetupPilot MX
+Copyright (C) 2026 cross6200
+
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the Free
+Software Foundation, version 3 (GPL-3.0-only). It is distributed WITHOUT
+ANY WARRANTY. Full text below.
+Source code: https://github.com/anthony-dupont02/mxb-engine-tyre-damage
+
+Third-party parts keep their own licences: see
+plugins\mxb_engine_damage_data\THIRD_PARTY_LICENCES.txt (MXBMRP3 API
+header: MIT; Roboto Mono: SIL OFL 1.1; Enter Sansman: freeware;
+Font Awesome icons: CC BY 4.0;
+MinGW-w64 / GCC runtime: GCC Runtime Library Exception, MIT, BSD).
+The bridge header pont_bridge\mxb_engine_damage_bridge.h is under the MIT
+licence (written in the file), so any plugin can use it.
+
+Logiciel libre sous GNU GPL v3 : tu peux l utiliser, l etudier, le
+partager et le modifier ; les versions modifiees doivent rester sous
+GPL v3 avec le credit a cross6200.
+
+======================================================================

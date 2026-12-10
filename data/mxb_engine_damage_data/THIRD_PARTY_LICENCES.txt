@@ -1,0 +1,170 @@
+﻿Licences des éléments repris pour MXB Engine & Tyre Damage / Third-party licences
+============================================
+
+Le widget et le menu de mxb_casse reprennent le style de MXBMRP3
+(palette, proportions), ses polices et ses icônes.
+
+## MXBMRP3
+
+MIT License
+
+Copyright (c) 2025-2026 thomas4f
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+## Roboto Mono
+
+**Project:** https://fonts.google.com/specimen/Roboto+Mono
+**Designer:** Christian Robertson
+**Used for:** UI font
+
+```
+SIL Open Font License, Version 1.1
+
+Copyright 2015 The Roboto Mono Project Authors
+(https://github.com/googlefonts/robotomono)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is available with a FAQ at: https://openfontlicense.org
+```
+
+---
+
+## Enter Sansman
+
+**Project:** https://web.archive.org/web/20110518042909fw_/http://digitalgraphiclabs.com/fonts.html
+**Designer:** Digital Graphics Labs
+**Used for:** UI font
+
+```
+THIS SOFTWARE IS BEING DISTRIBUTED AS FREEWARE. IT MAY BE
+FREELY USED, COPIED AND DISTRIBUTED, AS LONG AS IT IS NOT SOLD,
+AND ALL ORIGINAL FILES ARE INCLUDED, INCLUDING THIS LICENSE.
+THE USER IS NOT PERMITTED TO CHARGE FOR DISTRIBUTING THIS SOFTWARE
+(EITHER FOR PROFIT OR MERELY TO RECOVER MEDIA AND DISTRIBUTION
+COSTS) WHETHER AS A STAND-ALONE PRODUCT, OR AS PART OF A
+COMPILATION OR ANTHOLOGY, WITHOUT EXPLICIT PRIOR WRITTEN PERMISSION
+OF THE CREATOR.  BY USING THIS SOFTWARE, THE USER AGREES TO
+THESE TERMS AND THE TERMS OF THE DISCLAIMER BELOW:
+
+DISCLAIMER:
+BECAUSE THIS SOFTWARE IS LICENSED FREE OF CHARGE, THERE IS NO
+WARRANTY FOR THE SOFTWARE, TO THE EXTENT PERMITTED BY
+APPLICABLE LAW. EXCEPT WHEN OTHERWISE STATED IN WRITING, THE
+COPYRIGHT HOLDERS AND/OR OTHER PARTIES PROVIDE THE SOFTWARE "AS
+IS," WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESSED OR IMPLIED,
+INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE. THE
+ENTIRE RISK AS TO THE QUALITY AND PERFORMANCE OF THE SOFTWARE
+RESTS WITH THE USER. SHOULD THE SOFTWARE PROVE DEFECTIVE, THE USER
+ASSUMES THE COST OF ALL NECESSARY SERVICING, REPAIR OR CORRECTION.
+
+IN NO EVENT, UNLESS REQUIRED BY APPLICABLE LAW OR AGREED TO IN
+WRITING, WILL ANY COPYRIGHT HOLDER, OR ANY OTHER PARTY WHO MAY
+MODIFY AND/OR REDISTRIBUTE THE SOFTWARE AS PERMITTED ABOVE, BE
+LIABLE TO THE USER FOR DAMAGES, INCLUDING ANY GENERAL, SPECIAL,
+PUNITIVE, INCIDENTAL OR CONSEQUENTIAL DAMAGES ARISING OUT OF THE
+USE OR INABILITY TO USE THE PROGRAM (INCLUDING BUT NOT LIMITED
+TO LOSS OF DATA OR DATA BEING RENDERED INACCURATE OR LOSSES
+SUSTAINED BY THE USER OR THIRD PARTIES OR A FAILURE OF THE
+SOFTWARE TO OPERATE WITH ANY OTHER PROGRAMS), EVEN IF SUCH HOLDER
+OR OTHER PARTY HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
+```
+
+---
+
+## Font Awesome
+
+**Project:** https://fontawesome.com
+**Author:** Fonticons, Inc.
+**Used for:** Icon graphics (in-game rider markers from v4; in-game UI icons and web overlay SVG icons from v7 Free)
+
+```
+Icons - CC BY 4.0 License
+https://creativecommons.org/licenses/by/4.0/
+
+Fonts - SIL OFL 1.1 License
+https://openfontlicense.org
+
+Code - MIT License
+https://opensource.org/licenses/MIT
+
+Copyright 2024 Fonticons, Inc.
+```
+
+---
+
+---
+
+## Compiler runtime (MinGW-w64 / GCC) — linked into both plugins
+
+The two plugins (mxb_engine_damage.dlo / .dli) are built with MinGW-w64 GCC 13
+and statically linked with its runtime libraries, so that no DLL needs to be
+installed. These libraries are not written by cross6200:
+
+- libgcc and libstdc++ (GCC runtime and C++ standard library)
+  Project: https://gcc.gnu.org — GPL-3.0 with the GCC Runtime Library Exception
+  3.1, which allows distributing programs linked with them under any licence.
+- MinGW-w64 CRT startup code and winpthreads (threads library)
+  Project: https://www.mingw-w64.org
+  winpthreads: Copyright (c) 2011-2016 mingw-w64 project (MIT / expat licence);
+  pthread.h: Copyright (c) 2010 Lockless Inc. (BSD 3-clause licence).
+
+```
+MIT (expat) licence - winpthreads
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+```
+BSD 3-clause licence - pthread.h, Copyright (c) 2010 Lockless Inc.
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+* Redistributions of source code must retain the above copyright notice,
+  this list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+* Neither the name of Lockless Inc. nor the names of its contributors may be
+  used to endorse or promote products derived from this software without
+  specific prior written permission.
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```

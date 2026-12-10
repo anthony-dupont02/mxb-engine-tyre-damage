@@ -1,0 +1,74 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write        # create the GitHub release (tags only)
+      id-token: write        # build provenance attestation
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the compilers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake g++ python3 \
+            g++-mingw-w64-x86-64-posix gcc-mingw-w64-x86-64-posix binutils-mingw-w64-x86-64
+          x86_64-w64-mingw32-g++-posix --version | head -1
+          dpkg -l | grep mingw-w64 | awk '{print $2, $3}'
+
+      - name: Version
+        id: v
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            V="${GITHUB_REF_NAME#v}"; V="${V//-rc/ RC}"; V="${V//-/ }"
+          else
+            V="dev"
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Translations, tests, plugins, zip
+        run: scripts/compiler.sh "${{ steps.v.outputs.version }}"
+
+      - name: Hashes
+        run: |
+          cd build-win && sha256sum mxb_engine_damage.dlo mxb_engine_damage.dli | tee ../dist/plugins.sha256
+          cd ../dist && sha256sum *.zip | tee -a plugins.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mxb-engine-tyre-damage
+          path: |
+            dist/*.zip
+            dist/plugins.sha256
+            build-win/mxb_engine_damage.dlo
+            build-win/mxb_engine_damage.dli
+
+      - name: Build provenance attestation
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/*.zip
+            build-win/mxb_engine_damage.dlo
+            build-win/mxb_engine_damage.dli
+
+      - name: GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/plugins.sha256 \
+            --title "MXB Engine & Tyre Damage ${{ steps.v.outputs.version }}" \
+            --notes "Built by GitHub Actions from tag $GITHUB_REF_NAME (commit $GITHUB_SHA). SHA-256 in plugins.sha256. Verify: gh attestation verify <file> --repo $GITHUB_REPOSITORY" \
+            ${{ contains(github.ref_name, 'rc') && '--prerelease' || '' }}

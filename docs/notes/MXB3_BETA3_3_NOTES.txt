@@ -1,0 +1,108 @@
+﻿MXB Engine & Tyre Damage 3.0 Bêta 3.3 (Claude) — cross6200
+Base : Bêta 3.2 (sauvegardée avant modification). Rien n'a été retiré.
+Licence et auteur inchangés (LICENCE.txt, cross6200).
+
+CORRECTIF (après ton essai : liquide à 0 % et pot à 100 % sans effet)
+- Liquide : sous 30 %, le moteur est bridé directement (jusqu'à -30 % à
+  0 %), même si la température n'a pas atteint l'alarme. Sous 10 %, le
+  moteur s'use (casse si on insiste). Sans liquide, il chauffe aussi au
+  ralenti (+60 °C max au lieu de +40). Alarme inconnue : 110 °C.
+- Échappement : perte de puissance jusqu'à -15 % (au lieu de -8 %).
+  Pétarades plus fréquentes au lâcher de gaz (aussi en coups de gaz à
+  l'arrêt) dès 30 %. À partir de 60 % : nouveau son « pot crevé »
+  (pot_perce.wav) quand on accélère fort. Le son moteur du jeu lui-même
+  ne peut pas être modifié par un plugin.
+- Les sons du mod doivent être activés (onglet EFFETS : Sons, et « Son
+  du pot abîmé »). INSTALLER V3 ajoute pot_perce.wav s'il manque.
+
+1. MÉCANIQUE SELON LA MOTO
+   - Cylindrée devinée par le nom de la moto (sinon la catégorie MX1/MX2).
+     85-150 cm3 : pneus et chaîne x0,85, embrayage et freins x0,9.
+     250-300 cm3 : référence. 350-500 cm3 : pneus x1,2, chaîne et
+     embrayage x1,15, freins x1,1. Inconnue : x1. Affichée dans le Bilan.
+   - Style mécanique de la sortie (Bilan) : note 0-100 à partir du temps
+     au rupteur, des surrégimes, des freins chauds, de l'embrayage patiné
+     et des réceptions dures (doux / normal / dur pour la moto).
+
+2. ENTRETIEN PRÉVENTIF
+   - Les pièces qui approchent du seuil de l'atelier sont « à prévoir » :
+     pneus, plaquettes, embrayage dès 20 %, chaîne et filtre dès 35 %,
+     joints dès 45 %, roulements dès 55 %, révision moteur à 80 % de
+     l'intervalle.
+   - Message au départ (une fois par moto, si les alertes sont activées)
+     et ligne « Entretien à prévoir » dans le Bilan.
+
+3. DÉGÂTS PROGRESSIFS ET TEMPÉRATURES
+   - Une jante voilée à plus de 30 % s'aggrave en roulant ; un roulement
+     à plus de 85 % finit par marquer la jante.
+   - Au-delà de l'alarme de température + 5 °C, le liquide bout et
+     s'échappe, même sans radiateur percé (le moteur chauffe encore plus).
+
+4. CRÉDITS ÉQUILIBRÉS
+   - Banc d'essai apercu/test_equilibre.cpp : une heure de roulage simulée
+     (125, 250, 450 ; pilotage normal et abusif), prix de l'atelier.
+   - Avant : l'entretien normal coûtait 17-21 % des gains (trop facile).
+   - Gains par km 10 -> 6, par tour 20 -> 12 (course +100 et primes de
+     place inchangées). Résultat : entretien normal 28-34 % des gains ;
+     pilotage abusif (rupteur en permanence) 114-116 % : à perte.
+   - Le portefeuille existant n'est pas modifié.
+
+5. STATISTIQUES PAR MOTO (onglet HISTORIQUE, « CETTE MOTO »)
+   - Heures, km, chutes, crevaisons, casses moteur, entretiens, dépenses.
+     Nouvelles clés s33_* dans le fichier des motos (0 si absentes).
+
+6. SETUPPILOT MX
+   - Panneau : « Répare fourche/jante avant de régler » quand les joints
+     fuient ou qu'une jante est voilée.
+   - Rapport : liste de la mécanique abîmée pendant l'essai (joints,
+     jantes, amortisseur très chaud, roulement) qui peut fausser les
+     mesures.
+   - Un ancien dossier mxb_garage est maintenant COPIÉ (plus déplacé)
+     dans suspension_lab : MXB Garage, s'il est encore installé, garde
+     ses données.
+
+7. HUD, MENU, PERFORMANCES
+   - Onglet HISTORIQUE : section « CETTE MOTO », 4 dernières chutes et
+     4 dernières dépenses (place pour la fiche).
+   - Mesure (banc, PC de test) : HUD complet 7 µs par image, menu
+     Historique 24 µs : bien en dessous d'une image à 60 i/s (16 600 µs).
+     Pas d'optimisation lourde nécessaire.
+
+8. TEXTES ET TRADUCTIONS
+   - Nouveau contrôle outils/verifier_textes.py : mêmes %d/%s entre
+     français et anglais, et entre le français et les 4 autres langues ;
+     tout en CP1252 (police du jeu) ; pas d'espace en double. 366 paires
+     et 395 textes traduits : OK.
+
+9. SAUVEGARDES
+   - Testé : fichier de moto au format 2.1.1 (clés 2.1 seules), 3.1
+     (filtre, joints), 3.2 (roues, liquide, pot, renforts) et valeurs
+     absurdes (nan, 1e30, négatifs) : chargées, bornées, sans plantage.
+
+10. DOCUMENTATION
+   - SECURITE_SECURITY.txt : version 3.3 ; corrige « pas d'advapi32 » (le
+     .dlo importe une seule fonction d'advapi32 pour protéger le pont, aucune
+     fonction de registre) ; sons ajoutés par l'installateur ; copie du
+     dossier MXB Garage ; contenu du fichier des motos.
+   - LISEZMOI.txt : renvoi vers les notes, le CHANGELOG et les empreintes.
+   - build\Release\SHA256SUMS.txt : empreintes des deux plugins.
+
+TESTS EXÉCUTÉS (Linux, MinGW)
+- Compilation Windows x64 des deux plugins (.dlo et .dli), sans
+  avertissement.
+- tests, test_stp, test_alpha2, test_alpha3 (dont sauvegardes 2.1.1 / 3.1
+  / 3.2, préventif, stats par moto, style, ébullition), test_equilibre
+  (crédits et coût d'affichage) : passent.
+- Écrans simulés 6 langues (HUD, Atelier, Historique, Bilan, HUD, Effets,
+  CASSE) : 0 texte qui déborde ou se chevauche.
+- verifier_textes.py : OK.
+
+NON INSTALLÉ DANS LE JEU (comme demandé). PAS D'ESSAI EN JEU.
+
+RESTE À FAIRE / LIMITES
+- SetupPilot MX n'existe qu'en français et en anglais (les 4 autres
+  langues affichent ses textes en anglais) : c'était déjà le cas.
+- harnais.exe (test Windows) n'a pas pu être lancé ici (pas de Windows).
+- Les seuils et les gains sont calibrés sur un roulage simulé : à ajuster
+  après tes essais réels.
+- Le jeu ne permet pas au plugin de changer la physique des suspensions.

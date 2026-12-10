@@ -1,0 +1,92 @@
+﻿MXB Engine & Tyre Damage 3.0 Bêta 3.2 (Claude) — cross6200
+Base : Bêta 3.1. Rien n'a été retiré. Voir LICENCE.txt.
+
+NOUVEAU — MÉCANIQUE
+1. Roues
+   - Jante voilée : gros choc à la réception (au-dessus de 8 m/s de
+     suspension) ou grosse chute. Les rayons s'abîment aussi ; des rayons
+     très abîmés laissent la jante se voiler peu à peu.
+   - Jante avant voilée : la direction « bat » à chaque tour de roue,
+     freinage avant un peu moins efficace, vibrations.
+   - Jante arrière voilée : un peu moins de motricité, vibrations.
+   - Roulements : s'usent en roulant (Normal : environ 12 h). À partir de
+     70 % la roue a du jeu (vibrations, un peu moins de freinage/motricité).
+   - Réglage à part « Voile des roues » dans l'onglet CASSE : Fragile,
+     Normale, Solide, Très solide ou Désactivée (plus aucun voile, rayon
+     ni roulement). Il règle l'usure des roulements, la casse aux
+     réceptions et le risque de jante voilée en chute.
+2. Refroidissement
+   - Un radiateur percé vide le liquide quand le moteur tourne.
+   - Sous 70 % de liquide, le moteur chauffe plus que ce qu'indique le
+     jeu : c'est une température ESTIMÉE (affichée avec « ~ »).
+   - Au-dessus de l'alarme du jeu : perte de puissance (jusqu'à -20 %),
+     usure de surchauffe, et casse moteur si on continue à rouler.
+   - Remplace l'usure directe « radiateur percé » de la 2.1.
+   - Atelier : « Liquide de refroidissement » (15 cr) pour un appoint ;
+     un radiateur neuf est livré rempli.
+3. Échappement
+   - Peut se cabosser dans une grosse chute : jusqu'à -8 % de puissance.
+   - À partir de 40 % : pétarades au lâcher de gaz (son ajouté par le mod,
+     le son moteur du jeu n'est pas modifié). Réglage « Son du pot abîmé »
+     dans l'onglet EFFETS.
+4. Chutes selon la violence
+   - Moins de 22 km/h : rien. Chute légère (22-43 km/h) : guidon parfois
+     un peu tordu. Grosse chute (43-72 km/h) : radiateur, guidon, jante
+     avant, pot possibles. Très grosse chute (plus de 72 km/h) : plusieurs
+     pièces, dont les deux jantes.
+
+NOUVEAU — ATELIER
+5. Cinq pièces de plus : Jante avant (120 cr), Jante arrière (140),
+   Roulements de roue (60), Échappement (110), Liquide (15).
+6. Pièces standard ou renforcées (ligne en haut de l'atelier).
+   Renforcée : 60 % plus chère ; elle s'use 40 % moins vite (pneus, freins,
+   embrayage, chaîne, filtre, joints, roulements, piston/moteur) ou
+   s'abîme 40 % moins dans une chute (radiateurs, guidon, jantes, pot).
+   Retenu par moto. Une réparation complète ne remplace pas une pièce
+   renforcée par une standard.
+7. Nouvel onglet HISTORIQUE :
+   - Saison : dépensé, gagné, solde ; budget réglable (message si dépassé) ;
+     « Nouvelle saison » remet les totaux à zéro.
+   - Les 5 dernières chutes (vitesse, pièces touchées) et les 5 dernières
+     dépenses de l'atelier (10 gardées dans le fichier des motos).
+
+NOUVEAU — HUD
+8. Panneau Moteur : lignes JANTE, ROULEMENT, ÉCHAPPEMENT, LIQUIDE quand
+   elles sont utiles, et un bloc « Températures et liquide » (onglet HUD,
+   activé par défaut) :
+   - MOT/EAU reste dans le panneau PILOTAGE (pas en double), avec « ~ »
+     quand le manque de liquide fait monter la température (estimation).
+   - FREIN/EMBR, PNEUS bar, AMORTISSEUR : ESTIMATIONS du mod (« ~ »). Le
+     jeu ne donne ni la température des freins, ni la pression des pneus.
+   - LIQUIDE : niveau simulé.
+9. Alertes : liquide bas, jante voilée ; bip quand une casse devient
+   imminente (réglage « Bip casse imminente », onglet EFFETS).
+
+AUTRE
+- Pont : rimBend[2], coolantLevel, exhaustDamage, engineTempEstimated
+  (pris dans la zone réservée, taille et version inchangées).
+- Ctrl+F3 (touches de test) : en plus, jante avant +40 %, pot +50 %,
+  liquide à 40 %.
+- INSTALLER V3 : remplace toujours les deux binaires, et ajoute
+  maintenant les sons du plugin qui manquent (echappement.wav) dans
+  plugins\mxb_engine_damage_data\sounds. Rien d'autre n'est touché.
+
+NON FAIT (limites du jeu)
+- Talonnages plus fréquents, amortisseur moins efficace : le plugin ne
+  peut pas changer la physique des suspensions de MX Bikes.
+- Son moteur modifié : seul un son du mod est ajouté par-dessus.
+- Temps de réparation par pièce : la « Durée de réparation » existante
+  (onglet CASSE) reste la même pour toutes les pièces.
+
+TESTS RÉELLEMENT EXÉCUTÉS (Linux, MinGW)
+- Compilation Windows x64 sans avertissement.
+- tests (modèles roues, refroidissement, pot, estimations, saison, pont),
+  test_stp, test_alpha2, test_alpha3 (chutes par gravité, surchauffe sans
+  liquide jusqu'à la casse, pièces renforcées et sauvegarde par moto,
+  historique, budget, menu dans la fenêtre) : passent.
+- Écrans simulés dans les 6 langues (panneau Moteur avec détails, Atelier,
+  Historique, Bilan, HUD, Effets) : 0 texte qui déborde ou se chevauche.
+
+LIMITES
+- Pas d'essai en jeu de mon côté. Les réglages (seuils, durées, prix)
+  sont des premiers réglages à ajuster après tes essais.

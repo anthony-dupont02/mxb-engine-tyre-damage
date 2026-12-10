@@ -1,0 +1,122 @@
+﻿MXB Engine & Tyre Damage 3.0 RC5 - par cross6200
+=================================================
+
+Un plugin pour MX Bikes : le moteur s'use, les pneus s'usent et crèvent,
+les freins et l'embrayage chauffent, la chaîne finit par casser, les
+chutes laissent des traces, et la moto perd vraiment de la puissance.
+SetupPilot MX (analyseur de suspensions) est inclus.
+Marche hors ligne et en ligne (seulement sur TA moto), avec ou sans
+MXBMRP3. En français, anglais, espagnol, italien, allemand et portugais.
+
+RC5 = version candidate : tout est prêt, les derniers retours de piste
+seront corrigés avant la 3.0 finale.
+
+INSTALLATION
+1. Ferme MX Bikes et décompresse le zip.
+2. Double-clic sur INSTALL.bat : il trouve ton dossier MX Bikes, montre
+   ce qu'il va faire et attend ton accord (Y/N). Il ne supprime rien.
+   Il demande d'abord s'il faut ajouter le plugin manette OPTIONNEL
+   (perte de puissance sur gaz, frein et direction) : Non par défaut.
+Mise à jour depuis la 2.x : lance simplement INSTALL.bat, tes réglages,
+l'usure de tes motos et tes crédits sont gardés.
+À la main : copie mxb_engine_damage.dlo et mxb_engine_damage_data dans
+"MX Bikes\plugins". Plugin manette optionnel : copie aussi
+mxb_engine_damage.dli et renomme le "xinput64.dli" du jeu en
+"xinput64.dli.off".
+Désinstallation : UNINSTALL.bat (remet la manette d'origine du jeu, puis
+propose de retirer aussi tes réglages, rapports et réglages _auto).
+
+POUR COMMENCER
+- Ctrl+F8 ouvre le menu. Onglet CASSE : choisis un préréglage (Arcade,
+  Simulation ou Hardcore), puis change chaque réglage si tu veux.
+- Ctrl+F12 répare (ou au stand, selon le réglage "Réparation").
+- Touche 5 : fiche de réglage SetupPilot en piste (modifiable).
+- Toutes les touches se changent dans l'onglet COMMANDES.
+
+NOUVEAU EN 3.0
+- Panneau tout-en-un : barre de régime, vitesse, rapport, températures,
+  carrière et état de la moto dans un seul panneau (ou panneaux séparés,
+  au choix). Ombre des textes pour rester lisible sans fond.
+- Quand les gaz sont limités, le panneau dit pourquoi ("Liquide à 0 %",
+  "Pneu avant crevé", "Filtre encrassé à 90 %"...) et le BILAN dit quoi
+  faire ("Atelier : appoint de liquide").
+- Nouvelles pièces et pannes :
+  . filtre à air qui s'encrasse (sable, boue, patinage) ;
+  . joints de fourche qui fuient après des réceptions dures ;
+  . jantes voilées et rayons abîmés (gros chocs, chutes rapides),
+    roulements qui prennent du jeu ;
+  . échappement cabossé (moins de puissance, pétarades) ;
+  . liquide de refroidissement : radiateur percé = le liquide baisse,
+    le moteur chauffe et s'use, il peut bouillir.
+- Usure selon la cylindrée de la moto, entretien préventif (le mod
+  prévient au départ quand une pièce arrive en fin de vie), pièces
+  renforcées à l'atelier (plus chères, plus solides).
+- Carburant : nouvel onglet CARBURANT. La consommation reste celle du
+  jeu ; le mod estime l'autonomie, prévient (25 / 10 / 5 %) et fait payer
+  les pleins (stock de l'atelier, crédits, ou à crédit). Huile 2 temps
+  (mélange 1:40) et vidange 4 temps.
+- Saison et HISTORIQUE : budget, dépenses, chutes, passages à l'atelier,
+  statistiques et carnet d'entretien par moto.
+- Durée de réparation "Selon les pièces" : chaque pièce a son temps.
+- Course : prime selon ta place à l'arrivée.
+- SetupPilot MX dans les 6 langues. Il prévient quand l'état de la moto
+  (fourche qui fuit, jante voilée, gaz ou frein bridés) a pu fausser une
+  comparaison de réglages ("(!) Comparaison peu fiable", tour marqué *).
+- Sons : échappement abîmé, pot percé, bip de danger.
+
+CE QUE FAIT LE MOD (RAPPEL)
+- Moteur : usure au rupteur, à haut régime en charge, en surrégime, en
+  surchauffe et en chute ; 2 ou 4 temps deviné tout seul ; perte de
+  puissance progressive, ratés, fumée, casse ; révision à faire.
+- Pneus : usure (plus en glissant), crevaisons sur gros chocs et chutes.
+- Freins et embrayage : chauffent, s'usent, patinent.
+- Chaîne : s'use, saute à 80 %, casse à 100 %.
+- Chutes : radiateurs percés, guidon tordu, boue sur les lunettes
+  (Ctrl+F5 ou un bouton de manette = tear-off).
+- Atelier (option "Économie") : crédits gagnés en roulant, pièces
+  payantes, mode course (réparation au stand seulement).
+- Bilan de la sortie, carrière, trophées, objectifs.
+- Vibrations de la manette, sons, fumée.
+
+BON À SAVOIR
+- La perte de puissance est OPTIONNELLE (INSTALL.bat la propose, Non par
+  défaut) et marche avec les manettes type Xbox (XInput) : le plugin
+  optionnel mxb_engine_damage.dli prend la place du xinput64.dli du jeu et
+  marche pareil, avec la casse en plus. Sans lui (ou au clavier, ou avec
+  une autre manette), la casse, le panneau, l'atelier et le bilan
+  marchent, mais tes commandes ne sont jamais modifiées.
+- Règle "Frein manette" (COMMANDES) sur les commandes avec lesquelles tu
+  freines. Par défaut : LT arrière + RB avant.
+- Un autre mod qui remplace aussi xinput64.dli ne peut pas tourner en
+  même temps.
+- En ligne (sur un serveur, même seul, ou avec d'autres pilotes) : la
+  casse est seulement AFFICHÉE ; gaz, frein et direction ne sont pas
+  touchés et le bouton tear-off n'est pas caché au jeu. Pour qu'elle
+  agisse aussi en ligne, sur ta moto seulement : EFFETS > "En ligne :
+  casse sur les commandes" = Oui, si le serveur l'autorise.
+- SetupPilot MX : les réglages "_auto" sont désactivés par défaut
+  (onglet SUSPENSIONS pour les activer).
+- Fichiers dans Documents\PiBoSo\MX Bikes : mxb_engine_damage.ini
+  (réglages), mxb_engine_damage_motos.ini (usure, crédits, saison),
+  mxb_engine_damage.log (journal, à joindre en cas de bug),
+  suspension_lab\ (SetupPilot MX).
+- SetupPilot MX : l'analyseur "SetupPilot MX - Analyseur.html" est copié
+  sur le Bureau (page hors ligne pour lire tes rapports).
+
+CRÉDITS
+Panneau et menu au style de MXBMRP3 de thomas4f (licence MIT).
+Polices : Roboto Mono (SIL OFL 1.1), Enter Sansman (freeware, Digital
+Graphics Labs). Icônes : Font Awesome (CC BY 4.0).
+Sons et texture de fumée : créations originales pour ce mod.
+Compilé avec MinGW-w64 / GCC (bibliothèques d'exécution libgcc,
+libstdc++ et winpthreads, liées dans les plugins).
+Voir plugins\mxb_engine_damage_data\THIRD_PARTY_LICENCES.txt
+
+SÉCURITÉ : SECURITE_SECURITY.txt dit exactement ce que fait le mod sur ton
+PC (pas d'Internet, pas de registre, fichiers écrits...). SHA256SUMS.txt
+donne l'empreinte de chaque fichier. Historique : CHANGELOG.txt.
+
+LICENCE : GNU GPL v3 (LICENCE.txt). Logiciel libre : tu peux l'utiliser,
+l'étudier, le partager et le modifier ; les versions modifiées doivent
+rester sous GPL v3 et garder le crédit à cross6200. Code source complet et
+compilations automatiques : https://github.com/anthony-dupont02/mxb-engine-tyre-damage

@@ -1,0 +1,47 @@
+﻿MXB Engine & Tyre Damage 3.0 Alpha 4
+Auteur : cross6200. Voir LICENCE.txt et THIRD_PARTY.md.
+
+Carrière
+- Débutant à 15 km (250 crédits), Amateur à 50 km (1 000), Confirmé à 150 km
+  (2 500), Professionnel à 300 km (5 000), Légende MX à 600 km (10 000).
+- Par défaut, 750 crédits pour 5 h de pilotage, 500 pour un entretien
+  préventif et 1 000 pour un roulage de 30 min sans incident.
+- Le pilotage est chronométré en piste, moteur en marche et moto en
+  mouvement, hors chute. Le défi repart à zéro à la prochaine sortie, en
+  cas de chute, de surchauffe, de mesure thermique indisponible, de casse
+  moteur ou chaîne, ou de crevaison. Un arrêt valide suspend le compteur.
+- Une révision piston/moteur est préventive si le moteur fonctionne encore
+  et a consommé entre 50 % et 100 % de son intervalle de révision.
+- Un versement par objectif et par moto. L'onglet Trophées conserve le
+  montant réellement versé. Les crédits rejoignent le portefeuille
+  existant, même si les achats sont désactivés. Un versement attend si le
+  plafond du portefeuille ne permet pas de le créditer intégralement.
+- Dans Objectifs, choisir le palier ou le défi puis modifier sa cible et
+  son gain avec les flèches. Maj accélère le réglage. Ces réglages
+  s'appliquent à toutes les motos et ne réinitialisent aucun versement.
+- La barre s'affiche dans Carrière et dans le HUD Pilotage. Dans Objectifs,
+  régler la durée des notifications du HUD de 0 (désactivées) à 10 s.
+- Les distances Alpha 3 sont reprises depuis la sauvegarde par nom sur
+  la première moto correspondante. Les nouvelles données de carrière
+  utilisent l'identifiant PiBoSo, avec le nom comme repli s'il manque.
+  Les anciennes heures moteur sont conservées. Les compteurs A4 de
+  pilotage, d'entretien préventif et de défi repartent de zéro.
+
+Mécanique et interface
+- Mode thermique progressif : facteur proportionnel à l'écart de
+  température au-dessus de l'alarme, plafonné à 3, avec usure thermique
+  appliquée moteur tournant. Cette option conserve son réglage existant.
+- Le français reste la langue par défaut. L'anglais, l'espagnol, l'italien,
+  l'allemand et le portugais restent disponibles.
+
+Distribution
+- Les binaires x64 sont livrés dans build/Release avec les sources,
+  les ressources, les tests et l'installateur V3 d'origine. V3 met à jour
+  une installation existante du plugin. Les anciens installateurs et
+  les sauvegardes locales ne font pas partie de cette distribution.
+- Reconstruction : cmake -S . -B build -A x64 -DMXB_TESTS=ON
+  puis cmake --build build --config Release.
+- Tests : ctest --test-dir build -C Release --output-on-failure
+  avec MX Bikes fermé. Les tests exécutent les binaires via un harnais
+  local simulant les appels de MX Bikes et vérifient la géométrie des
+  écrans avec un moteur d'affichage simulé.

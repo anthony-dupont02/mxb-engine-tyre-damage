@@ -1,0 +1,51 @@
+﻿MXB Engine & Tyre Damage 3.0 RC5 - di cross6200
+================================================
+
+Plugin per MX Bikes: il motore si usura, le gomme si consumano e si
+forano, freni e frizione si scaldano, la catena alla fine si rompe, le
+cadute lasciano danni e la moto perde davvero potenza. SetupPilot MX
+(analisi sospensioni) incluso. Offline e online (solo la TUA moto), con o
+senza MXBMRP3. RC5 = versione candidata.
+
+INSTALLAZIONE
+1. Chiudi MX Bikes ed estrai lo zip.
+2. Doppio clic su INSTALL.bat: trova la cartella del gioco, mostra cosa
+   farà e aspetta la tua risposta (Y/N). Non cancella niente.
+   Prima chiede se aggiungere il plugin controller OPZIONALE (perdita di
+   potenza su gas, freno e sterzo): No di default.
+Aggiornamento dalla 2.x: avvia INSTALL.bat, impostazioni, usura e crediti
+restano. Disinstallazione: UNINSTALL.bat.
+
+IN GIOCO
+- Ctrl+F8: menu. Scheda DANNI: scegli un preset (Arcade, Simulazione,
+  Hardcore), poi ogni opzione.
+- Ctrl+F12: riparare. Tasto 5: scheda setup di SetupPilot in pista.
+  Tutti i tasti si cambiano nella scheda COMANDI.
+
+NOVITÀ 3.0
+- Pannello tutto in uno (giri, velocità, marcia, temperature, carriera,
+  stato). Se il gas è limitato, il pannello dice la causa ("Liquido al
+  0 %", "Gomma anteriore forata"...) e il RIEPILOGO cosa fare.
+- Nuovi pezzi: filtro aria, paraolio forcella, cerchi e raggi, cuscinetti,
+  scarico, liquido di raffreddamento (può bollire).
+- Usura secondo la cilindrata, avvisi di manutenzione, pezzi rinforzati.
+- CARBURANTE: autonomia, avvisi, rifornimenti pagati; olio 2T, cambio
+  olio 4T.
+- Stagione e STORICO, libretto di manutenzione per moto, tempo di
+  riparazione per pezzo, premio secondo la posizione.
+- SetupPilot MX in 6 lingue; avvisa quando i danni possono aver falsato
+  un confronto di setup.
+
+BUONO A SAPERSI
+- La perdita di potenza funziona con controller tipo Xbox (XInput). Con
+  tastiera o altri controller, danni e pannello funzionano comunque.
+- Imposta "Freno controller" (COMANDI) sui tasti con cui freni (di
+  default: LT posteriore + RB anteriore).
+- Online: appena c'è un altro pilota nell'evento, i danni sono solo
+  MOSTRATI. Per farli agire online (solo la tua moto): EFFETTI > "Online:
+  danni sui comandi" = Sì, se il server lo permette.
+
+Più dettagli (in inglese): README_EN.txt. Sicurezza: SECURITE_SECURITY.txt.
+Licenza: GNU GPL v3 (LICENCE.txt): software libero, puoi usarlo,
+studiarlo, condividerlo e modificarlo; le versioni modificate restano
+sotto GPL v3 con il credito a cross6200. Codice sorgente: https://github.com/anthony-dupont02/mxb-engine-tyre-damage

@@ -1,0 +1,249 @@
+3.0 RC5 (Claude) — cross6200
+- Code source public (GNU GPL v3), compilation reproductible par GitHub
+  Actions (tag -> release + attestation de provenance).
+- Plugin manette optionnel : INSTALL.bat demande, Non par défaut ; Bilan :
+  « Manette (effets) : Non détectée (optionnelle) ».
+- UNINSTALL.bat : propose aussi de supprimer mxb_engine_damage_backup et
+  la copie xinput64.dli.off restante.
+
+3.0 RC4 (Claude) — cross6200
+- En ligne détecté aussi par le nom de serveur (même seul) ; tear-off pas
+  caché en ligne ; _auto désactivés par
+  défaut ; kit V3 : empreintes vérifiées avant copie.
+
+3.0 RC3 (Claude) — cross6200
+- En ligne (autres pilotes) : casse seulement affichée par défaut ; réglage
+  EFFETS > « En ligne : casse sur les commandes ».
+- Désinstallation plus complète (version publique), crédits du runtime
+  MinGW-w64 / GCC, direction qui tire documentée.
+
+3.0 RC2 (Claude) — cross6200
+- Roue avant moins fragile : le choc d'une réception suivie d'une chute
+  ne voile plus la jante en plus de la chute ; petites chutes sans voile.
+
+3.0 RC1 — version candidate (Claude) — cross6200
+- Carburant : plus de plein facturé deux fois (lecture fausse ignorée,
+  niveau enregistré dès le plein payé).
+- RESTAURER.bat retire aussi les sons ajoutés par l'installation.
+- Cause du bridage des gaz en clair dans le panneau et le Bilan, avec
+  l'intervention qui corrige.
+- SetupPilot : comparaisons faussées par les dégâts ou le bridage
+  signalées (« (!) », tours marqués « * »), sans bloquer le réglage.
+- Touche de la fiche de réglage dans COMMANDES, avec contrôle des doublons.
+
+3.0 Bêta 3.7.1 (Claude) — cross6200
+- Touche 5 : affiche / cache la fiche de réglage SetupPilot en piste.
+
+3.0 Bêta 3.7 (Claude) — cross6200
+- SetupPilot MX en 6 langues (panneau, menu, fiche, conseils, rapport) ;
+  il suit la langue du mod.
+- Correctif : colonnes AV / AR du panneau SetupPilot traduites.
+
+3.0 Bêta 3.6 (Claude) — cross6200
+- Ombre des textes du HUD (auto quand le fond est léger).
+- Durée de réparation « Selon les pièces ».
+- Carnet d'entretien : échéances de révision et de vidange par moto.
+
+3.0 Bêta 3.5 (Claude) — cross6200
+- HUD tout-en-un : barre de régime segmentée, vitesse, rapport,
+  températures, carrière et état de la moto dans un seul panneau ;
+  plus de panneau Alertes en double. « Panneaux séparés » reste au choix.
+- 3.5.1 : estimations freins / embrayage / pneus / amortisseur retirées
+  du panneau (restent liquide et essence).
+
+3.0 Bêta 3.4 (Claude) — cross6200
+- Ravitaillement : nouvel onglet CARBURANT. Le mod lit le niveau du jeu,
+  estime conso et autonomie, compte les pleins faits dans le jeu et les
+  paie (stock de l'atelier, crédits, puis à crédit).
+- Huile 2T (mélange 1:40) et vidange 4T ; alertes 25 / 10 / 5 % ;
+  historique des pleins ; carburant dans le budget de saison.
+
+3.0 Bêta 3.3 (Claude) — cross6200
+- Usure selon la cylindrée ; style mécanique de la sortie dans le Bilan.
+- Entretien préventif : message au départ et ligne dans le Bilan.
+- Dégâts progressifs (jante, roulement) ; le liquide bout au-delà de
+  l'alarme de température.
+- Crédits rééquilibrés (6 par km, 12 par tour) d'après un banc d'essai.
+- Statistiques par moto dans l'onglet HISTORIQUE.
+- SetupPilot : avertit quand fourche, jante ou amortisseur faussent les
+  mesures ; copie (sans déplacer) un ancien dossier MXB Garage.
+- Correctif : liquide à 0 % = moteur bridé (-30 %) et usé même sous
+  l'alarme ; pot cabossé -15 % ; pétarades plus fréquentes et son de
+  pot crevé à partir de 60 %.
+- Contrôle automatique des textes des 6 langues ; tests de migration des
+  sauvegardes 2.1.1, 3.1 et 3.2 ; documentation de sécurité corrigée.
+
+3.0 Bêta 3.2 (Claude) — cross6200
+- Roues : jante voilée, rayons, roulements avec du jeu.
+- Refroidissement : niveau de liquide, température estimée, surchauffe
+  jusqu'à la casse ; échappement cabossé avec pétarades.
+- Dégâts de chute selon la vitesse ; historique des chutes et dépenses.
+- Atelier : 5 pièces de plus, pièces renforcées, budget de saison,
+  onglet HISTORIQUE.
+- HUD : températures, pression des pneus et amortisseur estimés (« ~ »),
+  liquide, bip de casse imminente.
+
+3.0 Bêta 3.1 (Claude) — cross6200
+- Filtre à air qui s'encrasse (puissance, usure moteur) et joints de
+  fourche qui fuient (crevaison avant) ; pièces d'atelier et réglage.
+- Primes en crédits selon la place en manche 1 et 2.
+- Panneaux HUD et SetupPilot cachés sous le menu ; Alertes sous Pilotage.
+- SetupPilot : les réglages _auto sont de nouveau créés quand la moto
+  est usée ; seuls les incidents (raté, crevaison, chaîne) excluent un essai.
+
+3.0 Bêta 3 — cross6200
+- SetupPilot propose un tour B compatible et privilégie un autre
+  enregistrement sur le même circuit.
+- Export CSV du comparatif par portion, avec chronos, incidents
+  et minima des commandes pour A et B.
+
+3.0 Bêta 2 — cross6200
+- SetupPilot enregistre les coefficients mécaniques dans la télémétrie.
+  Le comparateur repère les portions où gaz ou frein avant passent
+  sous 80 % et affiche leurs minima pour chacun des deux tours.
+
+3.0 Bêta 1 — cross6200
+- Atelier : plan d'entretien, budget et pièces marquées d'un astérisque.
+- SetupPilot : comparaison de tours complets par position sur la piste.
+- Bilan : durée et derniers épisodes sous 80 % des gaz et du frein avant.
+
+3.0 Alpha 10 — cross6200
+- Comparateur SetupPilot : classement et chrono par moto et piste,
+  filtre des essais classés et tri chronologique.
+- Les noms et conseils contenant des guillemets ou des points-virgules
+  sont écrits et relus sans décaler les colonnes du CSV.
+
+3.0 Alpha 9 — cross6200
+- Le comparateur HTML laisse visibles les essais exclus pour
+  bridage et les retire du classement et du chrono de référence.
+- SetupPilot exclut par défaut de l'auto-réglage les essais avec
+  au moins 2 s de gaz ou frein avant sous 80 % à cause des dégâts.
+  Le rapport reste disponible et l'option se règle dans Suspensions.
+- SetupPilot indique dans le rapport les minima de gaz et de frein
+  avant lorsque les dégâts ont réduit les commandes pendant l'essai.
+- SetupPilot ignore les paquets de télémétrie incomplets.
+
+3.0 Alpha 8 — cross6200
+- Rétablit les réglages 2.1.1 de partage local en lecture seule
+  (désactivé par défaut) et de dégâts sur les commandes.
+- Réintègre l'analyseur HTML autonome SetupPilot et les exemples du pont.
+- L'Atelier indique la pièce à traiter en priorité et son prix
+  lorsque l'économie est activée.
+
+3.0 Alpha 7 — cross6200
+- La perte de freinage par usure et la perte de transmission de
+  l'embrayage sont progressives à partir de 35 % d'usure. Les valeurs
+  de référence à 50, 80 et 100 % sont conservées.
+- Bilan garde les minima de gaz et de frein avant observés pendant
+  la sortie, y compris si l'effet disparaît avant le retour au stand.
+
+3.0 Alpha 6 — cross6200
+- Le HUD Alertes affiche les surchauffes du moteur, du frein et
+  de l'embrayage tant que le seuil reste dépassé.
+- Bilan affiche l'efficacité du frein avant et identifie la cause
+  principale de la baisse : chauffe, plaquettes ou pneu avant.
+- Bilan identifie la pièce qui contribue le plus au bridage des gaz :
+  moteur, embrayage, chaîne ou pneus.
+
+3.0 Alpha 5 DEV — cross6200
+- Trophées sépare les objectifs en cours des gains reçus et date les
+  nouveaux versements. Les gains importés restent visibles.
+- Pilotage affiche le pourcentage de gaz disponible quand le plugin
+  limite effectivement la commande.
+- Carrière indique quand s'ouvre la fenêtre d'entretien préventif
+  et le temps restant lorsque la révision est éligible.
+- La réduction des gaz devient plus sensible au-delà de 50 % d'usure
+  moteur. Le réglage gaz_fatigue sauvegardé reste prioritaire.
+- Pilotage affiche le prochain objectif, sa progression et ses crédits.
+  Le réglage Détails objectif HUD permet de revenir à une barre compacte.
+- Option par moto pour afficher le rapport dans le panneau Pilotage.
+  Le compteur de vitesse reste visible lorsque le rapport est masqué.
+- Le chronomètre de carrière ignore les paquets de télémétrie invalides,
+  répétés ou en retard. Le premier paquet après une reprise recale
+  l'horloge sans créditer le temps de pause.
+- Tests de reprise après échec d'écriture du solde ou du marqueur
+  de versement. Le portefeuille ne crédite la récompense qu'une fois.
+
+3.0 Alpha 4 (8 décembre 2026) — cross6200
+- Carrière par moto, cinq grades avec versements uniques, trophées et défis.
+- Objectifs et gains réglables, barre de progression et notifications du HUD.
+- Reprise des distances Alpha 3 et conservation des six langues.
+- Surchauffe progressive affinée et tests Windows intégrés à CTest.
+- Voir MXB3_ALPHA4_NOTES.txt pour les règles et la distribution.
+
+3.0 DEV 0 (prototype interface)
+- Première étape de refonte de l'interface MXB 3.0.
+- HUD en trois panneaux motocross : état mécanique, données de pilotage et alertes.
+- Panneaux télémétrie et alertes déplaçables séparément à la souris.
+- Positions HUD sauvegardées par moto dans mxb_engine_damage_motos.ini.
+- Thèmes Racing, Factory, Stealth, MX Blue, Sunset et Custom.
+- Détection automatique de la langue Windows par défaut, choix manuel conservé.
+- Voir MXB3_INTERFACE_NOTES.md pour les limites et vérifications de ce prototype.
+
+MXB Engine & Tyre Damage - HISTORIQUE DES VERSIONS / CHANGELOG
+par / by cross6200
+==============================================================
+
+2.1.0 (decembre 2026)
+- Radiateur gauche ou droit perce sur une chute rapide : le moteur chauffe
+  et s'use, vapeur a l'ecran. Pieces Radiateur gauche / droit (80 cr).
+- Atelier sans economie : reparer une seule piece, gratuitement.
+- Guidon tordu sur une chute rapide : la moto tire d'un cote. Piece Guidon
+  (40 cr).
+- Boue et fissures sur les lunettes apres une chute, touche tear-off
+  (Ctrl+F5 ou un bouton de manette au choix), lunettes neuves au stand. Reglage "Boue sur les lunettes".
+- Pont en lecture seule pour les autres plugins (dossier pont_bridge).
+- Touche de test Ctrl+F4 : grosse chute.
+
+2.0.1 (decembre 2026)
+- Licence : l'analyse de securite est maintenant autorisee (antivirus,
+  VirusTotal, examen du plugin). Modifier, republier et vendre restent
+  interdits.
+- Nouveau fichier SECURITE_SECURITY.txt : ce que fait le mod sur le PC.
+- Nouveau fichier SHA256SUMS.txt : empreintes de tous les fichiers.
+- Cet historique complet des versions.
+
+2.0.0
+- SetupPilot MX (analyse des suspensions) inclus dans le mod : un seul
+  plugin, un seul menu (onglet SUSPENSIONS), une seule installation. Ses
+  donnees (suspension_lab) sont reprises. La touche F2 n'est plus utilisee.
+
+1.5.0
+- Usure des pneus avec jauge (distance et patinage) ; un pneu use accroche
+  moins et creve plus facilement ; la crevaison reste possible.
+- Chaine qui s'use avec les heures de roulage, saute puis casse
+  (reglage "Solidite chaine").
+- Atelier : pneus uses, kit chaine. Touches de test Ctrl+F6 et Ctrl+F7.
+
+1.4.2
+- Freins et embrayage beaucoup plus fragiles en niveau Fragile.
+
+1.4.1
+- Reglage "Reparation" : touche + stand, touche rapide ou stand seulement.
+- Avec l'economie, Ctrl+F12 achete et pose d'un coup les pieces
+  necessaires.
+
+1.4.0
+- Atelier : pieces payees avec des credits gagnes en roulant
+  (option "Economie").
+- Embrayage plus fragile en Fragile.
+
+1.3.0
+- 6 langues (FR, EN, ES, IT, DE, PT), prereglages Arcade / Simulation /
+  Hardcore, menu en onglets.
+- Usure gardee pour chaque moto, heures de roulage et revision moteur.
+- Embrayage (chauffe, usure, jauge), profil moteur 2 temps / 4 temps,
+  perte de puissance progressive, alertes avant la casse, bilan de manche.
+
+1.1 a 1.2.3
+- Freins : chauffe, usure, jauge de chauffe et niveaux de solidite ;
+  frein manette LT (arriere) et RB (avant).
+- Vibrations de la manette, sons, fumee moteur a partir de 80 %.
+- Mode realiste : mode course, duree de reparation.
+- Reequilibrages (usure moteur en Fragile, seuils de crevaison) et
+  corrections avant publication (installateur, affichage).
+
+1.0
+- Premiere version autonome : usure et casse moteur, crevaisons, widget
+  deplacable et menu au style MXBMRP3, reparation au stand ou avec une
+  touche, francais et anglais.

@@ -1,0 +1,100 @@
+cmake_minimum_required(VERSION 3.21)
+
+# Runtime Visual C++ lié en statique (/MT) : aucune DLL externe nécessaire.
+cmake_policy(SET CMP0091 NEW)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+project(mxb_casse LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+  message(FATAL_ERROR "MX Bikes est 64 bits : configurer avec  cmake -A x64")
+endif()
+
+# --- Plugin de sortie : calcule les dégâts et affiche le HUD -> mxb_casse.dlo
+add_library(mxb_casse SHARED
+  src/casse.cpp
+  src/degats.cpp
+  src/degats.h
+  src/embrayage.h
+  src/freins.h
+  src/profil_moteur.h
+  src/traductions.h
+  src/etat_partage.h
+  src/mxb_api.h
+  src/usure.h
+  # SetupPilot MX (analyse des suspensions), compilé en mode intégré
+  src/setuppilot/lab.c
+  src/setuppilot/analysis.c
+  src/setuppilot/stp.c
+)
+target_compile_definitions(mxb_casse PRIVATE LAB_EMBEDDED NOMINMAX)
+set_target_properties(mxb_casse PROPERTIES OUTPUT_NAME "mxb_engine_damage" SUFFIX ".dlo" PREFIX "")
+# casse.cpp est en UTF-8 ; le jeu affiche du CP1252.
+if(MSVC)
+  set_source_files_properties(src/casse.cpp PROPERTIES COMPILE_OPTIONS "/execution-charset:windows-1252")
+else()
+  set_source_files_properties(src/casse.cpp PROPERTIES COMPILE_OPTIONS "-finput-charset=UTF-8;-fexec-charset=CP1252")
+endif()
+
+# --- Plugin d'entrée : manette virtuelle qui applique les dégâts -> mxb_casse.dli
+add_library(mxb_casse_manette SHARED
+  src/manette.cpp
+  src/effets_manette.h
+  src/etat_partage.h
+  src/input_api.h
+)
+set_target_properties(mxb_casse_manette PROPERTIES
+  OUTPUT_NAME "mxb_engine_damage"
+  ARCHIVE_OUTPUT_NAME "mxb_casse_manette"
+  SUFFIX ".dli"
+  PREFIX ""
+)
+target_link_libraries(mxb_casse_manette PRIVATE shell32)
+target_link_libraries(mxb_casse PRIVATE winmm advapi32)
+
+if(MSVC)
+  # SetupPilot utilise les fonctions C standard avec des longueurs bornées.
+  set_source_files_properties(src/setuppilot/lab.c PROPERTIES COMPILE_DEFINITIONS _CRT_SECURE_NO_WARNINGS)
+  target_compile_options(mxb_casse PRIVATE /source-charset:utf-8 /W4 /permissive- $<$<COMPILE_LANGUAGE:CXX>:/EHsc>)
+  target_compile_definitions(mxb_casse_manette PRIVATE NOMINMAX)
+  target_compile_options(mxb_casse_manette PRIVATE /utf-8 /W4 /permissive- /EHsc)
+endif()
+
+# --- Tests de la logique (sans le jeu) : cmake -DMXB_TESTS=ON
+option(MXB_TESTS "Compiler les tests de la logique" OFF)
+if(MXB_TESTS)
+  add_executable(tests tests/tests.cpp src/degats.cpp)
+  target_include_directories(tests PRIVATE src)
+  enable_testing()
+  add_test(NAME mecanique COMMAND tests)
+
+  add_executable(test_stp tests/setuppilot_t_stp.c src/setuppilot/stp.c)
+  target_include_directories(test_stp PRIVATE src/setuppilot)
+  if(NOT MSVC)
+    target_link_libraries(test_stp PRIVATE m)
+  endif()
+  add_test(NAME setuppilot_stp COMMAND test_stp)
+
+  add_executable(harnais tests/harnais.cpp)
+  target_include_directories(harnais PRIVATE src)
+  add_dependencies(harnais mxb_casse mxb_casse_manette)
+  add_custom_command(TARGET harnais POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+    "${PROJECT_SOURCE_DIR}/data/mxb_engine_damage_data" "$<TARGET_FILE_DIR:harnais>/mxb_engine_damage_data")
+  add_test(NAME plugins_x64 COMMAND harnais)
+  set_tests_properties(plugins_x64 PROPERTIES WORKING_DIRECTORY "$<TARGET_FILE_DIR:harnais>")
+
+  foreach(cas alpha2 alpha3 equilibre)   # 3.3 : banc d'équilibrage des crédits
+    add_executable(test_${cas} apercu/test_${cas}.cpp src/degats.cpp)
+    target_include_directories(test_${cas} PRIVATE apercu/shim)
+    if(MSVC)
+      target_compile_options(test_${cas} PRIVATE /source-charset:utf-8 /execution-charset:windows-1252)
+    else()
+      target_compile_options(test_${cas} PRIVATE -finput-charset=UTF-8 -fexec-charset=CP1252)
+    endif()
+    add_test(NAME apercu_${cas} COMMAND test_${cas})
+  endforeach()
+endif()

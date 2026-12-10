@@ -1,0 +1,118 @@
+﻿MXB Engine & Tyre Damage 3.0 RC4 (version candidate, Bêta 3.8) — cross6200
+Base : Bêta 3.7.1. Rien n'a été retiré.
+
+1. ÉCONOMIE ET RETOUR ARRIÈRE
+   - Un plein n'est plus jamais facturé deux fois :
+     . une lecture fausse du réservoir (0 L un instant au retour au stand
+       ou au changement de session) est ignorée ; une vraie baisse (moins
+       d'essence choisie au garage) n'est prise qu'après 0,5 s stable ;
+     . le niveau du réservoir est enregistré tout de suite après chaque
+       plein payé : après un plantage ou un redémarrage, le même plein
+       n'est pas refacturé.
+   - RESTAURER.bat (V3) retire aussi les sons que l'installation avait
+     ajoutés (liste et empreintes dans manifest.json). Un son modifié
+     depuis est laissé en place. Les sauvegardes d'avant la RC1 n'ont pas
+     cette liste : seuls les deux binaires sont remis.
+
+2. PANNES PLUS COMPRÉHENSIBLES
+   - Quand les gaz sont limités, le panneau ajoute une ligne avec la cause
+     en clair : « Liquide à 0 % », « Pneu avant crevé », « Filtre encrassé
+     à 90 % », « Jante AR voilée à 60 % »... (le pourcentage GAZ reste
+     affiché à côté de la vitesse).
+   - BILAN : « Cause principale du bridage » donne la cause et les gaz
+     (« Liquide à 0 % · gaz 70 % ») ; nouvelle ligne « Pour corriger »
+     (ex. « Atelier : appoint de liquide »).
+
+3. SETUPPILOT : RÉGLAGE OU DÉGÂTS ?
+   - Chaque comparaison d'essais retient l'état de la moto (joints de
+     fourche, jantes, roulements, amortisseur chaud, gaz ou frein bridés).
+   - Si l'un des deux essais a roulé abîmé ou bridé : ligne orange
+     « (!) Comparaison peu fiable : ... pendant l'essai / la référence »
+     sur la fiche et dans le rapport ; le tour concerné est marqué « * ».
+   - Un essai brouillé qui paraît moins bon ne bloque plus ce changement :
+     SetupPilot pourra le retenter sur une moto saine.
+
+4. TOUCHE DE LA FICHE DANS COMMANDES
+   - Onglet COMMANDES : « Touche fiche de réglage » (5 par défaut, le 5 du
+     pavé numérique marche aussi). Clique puis appuie sur la touche voulue
+     (avec Ctrl / Maj / Alt si tu veux) ; Suppr = aucune touche.
+   - Doublons vérifiés avec les touches de réparation, du menu et du
+     tear-off : « DÉJÀ PRISE : ... ».
+   - Le réglage « touche_fiche » du fichier de SetupPilot (3.7.1) n'est
+     plus utilisé dans le mod : c'est ce menu qui compte.
+
+TESTS EXÉCUTÉS
+- Compilation Windows x64 des deux plugins, sans avertissement.
+- tests (+ lecture fausse du réservoir, réservoir réduit puis plein,
+  redémarrage), test_stp, test_alpha2, test_alpha3 (+ image à 0 L,
+  arrêt brutal juste après un plein), test_equilibre : passent.
+  Le test d'arrêt brutal échoue bien si la correction est retirée.
+- Écrans simulés 6 langues : panneau avec la cause, BILAN, COMMANDES,
+  fiche avec l'avertissement : 0 texte qui déborde ou se chevauche.
+- MXB-Gestion.ps1 : relu, mais PAS exécuté ici (pas de Windows).
+  À essayer : INSTALLER puis RESTAURER sur une copie du jeu.
+
+RC2 — ROUE AVANT MOINS FRAGILE
+   - Un choc de réception suivi d'une chute (dans la demi-seconde) ne
+     touche plus la jante ni la fourche : c'est la chute qui compte,
+     selon la vitesse. Avant, le choc de l'impact s'ajoutait à la chute.
+   - Chute à moins de 43 km/h : jamais de voile (inchangé). Au-dessus,
+     la base du voile passe de 15 % à 4 % : une chute vers 45-55 km/h
+     donne au plus un léger voile, sans message « JANTE VOILÉE » tant
+     qu'elle n'est pas vraiment voilée (10 %).
+   - Réceptions très dures sans chute : un peu moins de voile par choc
+     (3,5 % au lieu de 5 % par m/s au-dessus du seuil).
+   - Le réglage « Voile des roues » (Léger, Solide...) agit toujours.
+   - Tests : 40 chutes à 47 km/h sans voile ; choc + chute = jante
+     intacte ; même choc sans chute = jante voilée.
+
+RC3 — MISE EN RÈGLE (fiche MXB Facts)
+   - En ligne : dès qu'un autre pilote est dans l'épreuve (liste des
+     pilotes donnée par le jeu), la casse n'agit plus sur gaz / frein /
+     direction : elle est seulement affichée (message « EN LIGNE : CASSE
+     AFFICHÉE SEULEMENT »). Nouveau réglage EFFETS > « En ligne : casse
+     sur les commandes » (Non par défaut) pour la garder en ligne.
+     Limite : seul sur un serveur, le mod ne peut pas savoir qu'il est en
+     ligne (« Casse sur gaz / frein / direction » reste l'interrupteur).
+   - Le plugin gère aussi RaceRemoveEntry et RaceDeinit (pilote qui part,
+     fin de l'épreuve).
+   - Version publique : UNINSTALL.bat propose (Y/N) de retirer aussi les
+     réglages, l'usure, les journaux, suspension_lab, les réglages _auto
+     (listés avant) et l'analyseur du Bureau ; il ne supprime plus
+     l'ancien xinput64.dli si un nouveau est revenu.
+   - Crédits : runtime MinGW-w64 / GCC (libgcc, libstdc++, winpthreads)
+     ajouté dans THIRD_PARTY_LICENCES.txt et les LISEZMOI.
+   - SECURITE : la direction qui tire (jusqu'à 30 % du stick) est écrite.
+   - Test : seul = casse active ; autre pilote = commandes intactes ;
+     réglage Oui = casse active ; pilote parti / fin d'épreuve = active.
+
+RC4 — FUSION AVEC LA PROPOSITION « RC3 MXB FACTS » (ChatGPT)
+   Repris de cette proposition :
+   - Session en ligne détectée aussi par le nom de serveur (EventInit,
+     m_szServerName) : même seul sur un serveur, la casse est seulement
+     affichée (sauf « En ligne : casse sur les commandes » = Oui).
+   - Bouton tear-off de la manette caché au jeu seulement quand la casse
+     agit sur les commandes (donc pas en ligne par défaut).
+   - SetupPilot : réglages _auto désactivés par défaut (choix déjà
+     enregistrés gardés).
+   - Kit V3 (MXB-Gestion.ps1) : SHA-256 des deux binaires vérifiés avant
+     copie, dossiers liés refusés.
+   - Historique des chutes : concaténation plus sûre.
+   Non repris (volontairement) :
+   - Casse sur les commandes désactivée aussi HORS LIGNE et limitée aux
+     essais : le mod perdrait sa fonction principale en solo et en course
+     hors ligne ; MXB Facts ne vise que le jeu en ligne.
+   - Vibrations coupées avec la casse : elles ne concernent que ta manette.
+   - Télémétrie brute (CSV) désactivée : elle reste dans le dossier du mod
+     et sert à l'analyseur.
+   - Archive avec les sources pour MXB Facts : les sources restent privées.
+   - XInput chargé seulement depuis System32 (LoadLibraryExA) : essayé,
+     mais ce plugin de manette a alors été signalé par 1 moteur sur
+     VirusTotal (DeepInstinct, apprentissage automatique : faux positif).
+     Retiré : la RC4 livre le plugin de manette de la RC3, identique au
+     code près, 0 détection sur VirusTotal.
+   - Binaires Visual Studio de la proposition : non utilisés (seulement
+     examinés) ; la RC4 est compilée ici et testée.
+
+PAS INSTALLÉ DANS LE JEU, PAS D'ESSAI EN JEU.
+À VALIDER EN PISTE AVANT LA VERSION FINALE (voir aussi la 3.7.1).

@@ -1,0 +1,20 @@
+﻿MXB Engine & Tyre Damage 3.0 Alpha 10 — cross6200
+Archive complète pour essais et mise à jour en une installation.
+
+SetupPilot
+- Le comparateur HTML calcule le meilleur chrono et le meilleur compromis
+  pour chaque combinaison moto / piste. Il identifie le meilleur essai
+  de chaque groupe en vert. Les colonnes Moto et Piste sont visibles.
+- Les essais écartés pour bridage ou durée insuffisante restent visibles
+  en gris. La case Essais classés uniquement permet de les masquer.
+- Le tri par date tient compte du jour, du mois, de l'année et de l'heure.
+- Les champs CSV contenant des séparateurs ou des guillemets sont
+  correctement écrits et relus. Les anciens CSV restent lisibles.
+
+L'Alpha 10 reprend la carrière, les réglages HUD, les diagnostics
+mécaniques, l'atelier et les réglages de compatibilité de l'Alpha 9.
+L'installateur V3 met à jour une installation existante et sauvegarde
+les deux anciens binaires. Extraire le ZIP avant d'utiliser INSTALLER.bat.
+
+Validation : Release x64 Visual Studio/CMake, cinq tests CTest et un
+test Node du comparateur réussis. L'essai en piste reste à confirmer.

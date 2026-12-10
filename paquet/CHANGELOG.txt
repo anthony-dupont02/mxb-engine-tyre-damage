@@ -1,0 +1,137 @@
+﻿MXB Engine & Tyre Damage - HISTORIQUE DES VERSIONS / CHANGELOG
+par / by cross6200
+==============================================================
+
+3.0 RC5 (decembre 2026) - version candidate / release candidate
+FR
+- Code source public sous licence GNU GPL v3 ; plugins compiles par
+  GitHub Actions avec attestation de provenance.
+- Plugin manette (perte de puissance) OPTIONNEL : INSTALL.bat demande,
+  Non par defaut. Sans lui, les commandes ne sont jamais modifiees.
+- UNINSTALL.bat propose aussi de supprimer le dossier des anciennes
+  versions et la copie xinput64.dli.off restante.
+- En ligne (nom de serveur, meme seul, ou autres pilotes) : la casse est
+  seulement affichee (gaz, frein, direction intacts, bouton tear-off non
+  cache). Reglage EFFETS > "En ligne : casse sur les commandes" (Non par
+  defaut).
+- SetupPilot MX : reglages _auto desactives par defaut.
+- UNINSTALL.bat propose de retirer aussi reglages, journaux, donnees de
+  SetupPilot MX, reglages _auto et l'analyseur du Bureau.
+- Panneau tout-en-un (regime, vitesse, rapport, temperatures, carriere,
+  etat de la moto) ; ombre des textes.
+- Cause du bridage des gaz en clair dans le panneau ; le BILAN dit quoi
+  reparer.
+- Nouvelles pieces : filtre a air, joints de fourche, jantes et rayons,
+  roulements, echappement, liquide de refroidissement.
+- Usure selon la cylindree, entretien preventif, pieces renforcees.
+- Onglet CARBURANT : autonomie, alertes, pleins payes, huile 2T,
+  vidange 4T. Un plein n'est jamais facture deux fois.
+- Saison, HISTORIQUE, carnet d'entretien par moto, temps de reparation
+  selon les pieces, prime selon la place en course.
+- SetupPilot MX en 6 langues ; comparaisons faussees par les degats
+  signalees ; touche 5 = fiche de reglage (modifiable dans COMMANDES).
+- Roue avant moins fragile en chute.
+- Credits : runtime MinGW-w64 / GCC ajoute.
+EN
+- Full source code public under the GNU GPL v3; plugins built by GitHub
+  Actions with build provenance attestation.
+- Controller plugin (power loss) is OPTIONAL: INSTALL.bat asks, No by
+  default. Without it, inputs are never changed.
+- UNINSTALL.bat also offers to delete the old-versions folder and the
+  leftover xinput64.dli.off copy.
+- Online (server name, even alone, or other riders): damage is only shown
+  (throttle, brake, steering untouched, tear-off button not hidden).
+  Setting EFFECTS > "Online: damage on controls" (No by default).
+- SetupPilot MX: _auto setups off by default.
+- UNINSTALL.bat offers to also remove settings, logs, SetupPilot MX data,
+  _auto setups and the Desktop analyzer.
+- All-in-one panel; text shadow. Throttle-limit cause shown in plain
+  words; the SUMMARY tells what to repair.
+- New parts: air filter, fork seals, rims and spokes, wheel bearings,
+  exhaust, coolant. Wear by engine size, preventive maintenance,
+  reinforced parts.
+- FUEL tab: range, warnings, paid refuels, 2T oil, 4T oil change. A
+  refuel is never charged twice.
+- Season, HISTORY, per-bike service book, per-part repair time, prize
+  money by position.
+- SetupPilot MX in 6 languages; setup comparisons skewed by damage are
+  flagged; key 5 = setup sheet (change it in CONTROLS).
+- Front wheel less fragile in crashes.
+- Credits: MinGW-w64 / GCC runtime added.
+
+2.1.1 (decembre 2026) - transparence (suite a la fiche MXB Facts)
+- INSTALL.bat affiche ce qu'il va faire et attend Y/N. Plus aucune
+  suppression : anciennes versions deplacees dans
+  MX Bikes\mxb_engine_damage_backup ; xinput64.dli toujours garde
+  (.off, ou .off2... si .off existe deja). UNINSTALL.bat demande aussi.
+- Le dossier Documents\...\mxb_garage n'est plus renomme au demarrage ;
+  INSTALL.bat propose de copier ses donnees.
+- Pont desactive par defaut, reglage "Partage avec d'autres plugins" ;
+  en lecture seule pour les autres programmes (droits Windows).
+- Reglage "Casse sur gaz / frein / direction" : Non = casse affichee
+  seulement.
+- SECURITE_SECURITY.txt et LISEZMOI corriges (installation, en ligne).
+
+2.1.0 (decembre 2026)
+- Radiateur gauche ou droit perce sur une chute rapide : le moteur chauffe
+  et s'use, vapeur a l'ecran. Pieces Radiateur gauche / droit (80 cr).
+- Atelier sans economie : reparer une seule piece, gratuitement.
+- Guidon tordu sur une chute rapide : la moto tire d'un cote. Piece Guidon
+  (40 cr).
+- Boue et fissures sur les lunettes apres une chute, touche tear-off
+  (Ctrl+F5 ou un bouton de manette au choix), lunettes neuves au stand. Reglage "Boue sur les lunettes".
+- Pont en lecture seule pour les autres plugins (dossier pont_bridge).
+- Touche de test Ctrl+F4 : grosse chute.
+
+2.0.1 (decembre 2026)
+- Licence : l'analyse de securite est maintenant autorisee (antivirus,
+  VirusTotal, examen du plugin). Modifier, republier et vendre restent
+  interdits.
+- Nouveau fichier SECURITE_SECURITY.txt : ce que fait le mod sur le PC.
+- Nouveau fichier SHA256SUMS.txt : empreintes de tous les fichiers.
+- Cet historique complet des versions.
+
+2.0.0
+- SetupPilot MX (analyse des suspensions) inclus dans le mod : un seul
+  plugin, un seul menu (onglet SUSPENSIONS), une seule installation. Ses
+  donnees (suspension_lab) sont reprises. La touche F2 n'est plus utilisee.
+
+1.5.0
+- Usure des pneus avec jauge (distance et patinage) ; un pneu use accroche
+  moins et creve plus facilement ; la crevaison reste possible.
+- Chaine qui s'use avec les heures de roulage, saute puis casse
+  (reglage "Solidite chaine").
+- Atelier : pneus uses, kit chaine. Touches de test Ctrl+F6 et Ctrl+F7.
+
+1.4.2
+- Freins et embrayage beaucoup plus fragiles en niveau Fragile.
+
+1.4.1
+- Reglage "Reparation" : touche + stand, touche rapide ou stand seulement.
+- Avec l'economie, Ctrl+F12 achete et pose d'un coup les pieces
+  necessaires.
+
+1.4.0
+- Atelier : pieces payees avec des credits gagnes en roulant
+  (option "Economie").
+- Embrayage plus fragile en Fragile.
+
+1.3.0
+- 6 langues (FR, EN, ES, IT, DE, PT), prereglages Arcade / Simulation /
+  Hardcore, menu en onglets.
+- Usure gardee pour chaque moto, heures de roulage et revision moteur.
+- Embrayage (chauffe, usure, jauge), profil moteur 2 temps / 4 temps,
+  perte de puissance progressive, alertes avant la casse, bilan de manche.
+
+1.1 a 1.2.3
+- Freins : chauffe, usure, jauge de chauffe et niveaux de solidite ;
+  frein manette LT (arriere) et RB (avant).
+- Vibrations de la manette, sons, fumee moteur a partir de 80 %.
+- Mode realiste : mode course, duree de reparation.
+- Reequilibrages (usure moteur en Fragile, seuils de crevaison) et
+  corrections avant publication (installateur, affichage).
+
+1.0
+- Premiere version autonome : usure et casse moteur, crevaisons, widget
+  deplacable et menu au style MXBMRP3, reparation au stand ou avec une
+  touche, francais et anglais.

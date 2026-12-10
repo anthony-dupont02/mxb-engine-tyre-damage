@@ -1,0 +1,71 @@
+﻿MXB Engine & Tyre Damage 3.0 Bêta 3.1 (Claude) — cross6200
+Base : MXB_Beta3_dev (Bêta 3). Rien n'a été retiré. Voir LICENCE.txt.
+
+NOUVEAU
+1. Filtre à air
+   - S'encrasse en roulant : plus vite à pleins gaz et quand la roue
+     arrière patine (projections). Normal : environ 3 h de roulage.
+   - Au-delà de 40 % : perte de puissance progressive (jusqu'à -10 % à 100 %).
+     Le Bilan l'affiche comme « Cause principale du bridage : FILTRE À AIR ».
+   - Au-delà de 70 % : un peu d'usure moteur en plus (poussière).
+   - Message à 50 %, ligne FILTRE dans le panneau Moteur à partir de 40 %,
+     alerte à partir de 70 %.
+2. Joints de fourche
+   - S'usent avec les heures (Normal : environ 8 h) et à chaque réception
+     dure de la roue avant (au-dessus de 6 m/s).
+   - À partir de 60 % ils fuient : message, ligne FOURCHE FUIT, alerte,
+     et le pneu avant crève plus facilement (seuil jusqu'à -30 % à 100 %).
+3. Atelier : deux pièces de plus, Filtre à air (30 cr) et Joints de
+   fourche (90 cr). Réparation gratuite pièce par pièce comme les autres.
+   Le plan d'entretien les propose (filtre ≥ 50 %, joints ≥ 60 %).
+4. Onglet CASSE : nouveau réglage « Filtre et joints fourche »
+   (Fragile, Normale, Solide, Très solide, Désactivée). Les préréglages
+   le mettent au même niveau que la chaîne. Fichier ini : [entretien] niveau.
+5. Primes selon la place en course (manche 1 et manche 2)
+   - 1er 300, 2e 200, 3e 150, 4e-5e 100, 6e-10e 50 crédits
+     (à partir de 2 pilotes classés, non-partants exclus).
+   - Abandon ou disqualification : pas de prime. Un seul versement par
+     manche ; relancer la manche permet un nouveau classement.
+   - Économie désactivée : la place s'affiche, sans crédits.
+   - Notre pilote est retrouvé par son nom (celui du profil MX Bikes).
+   - Ligne « Dernière course » dans le Bilan.
+6. Sauvegarde par moto : clés « filtre » et « joints ».
+7. Pont (Local\MXB_Engine_Damage_Bridge_v1) : 4 champs pris dans la zone
+   réservée (airFilterClog, forkSealWear, lastRacePlace,
+   lastRaceEntrants). Taille (320 octets) et version inchangées.
+8. Touche de test Ctrl+F3 (touches de test activées, hors mode course) :
+   filtre +40 % et joints +40 %.
+
+CORRIGÉ (relevé dans la Bêta 2/3)
+- SetupPilot : les réglages _auto n'étaient plus créés dès que la moto
+  était un peu usée. Depuis l'Alpha 9, un essai était exclu de
+  l'auto-réglage après 2 s de gaz ou frein avant sous 80 %, et ce calcul
+  comptait l'usure (plaquettes à partir d'environ 60 %, pneus, embrayage)
+  pendant tout l'essai, même sans freiner. Désormais seuls les vrais
+  incidents excluent un essai : raté moteur, moteur cassé, crevaison,
+  chaîne cassée ou qui saute (au moins 2 s). Le rapport garde les minima
+  des commandes et ajoute une ligne « Incidents ». L'option « filtrer »
+  de l'onglet Suspensions marche comme avant.
+- Menu ouvert : les panneaux HUD et SetupPilot qui passaient au travers
+  du menu ne sont plus dessinés tant que le menu les recouvre.
+- La carte ALERTES ne passe plus sous PILOTAGE quand PILOTAGE grandit
+  (barre de carrière, notification) : elle se place juste en dessous.
+  Sa hauteur suit le nombre réel d'alertes.
+- Allemand : guillemets „…“ (absents de la police du jeu) remplacés.
+
+TESTS RÉELLEMENT EXÉCUTÉS (Linux, MinGW)
+- Compilation Windows x64 (MinGW, -O2 -Wall -Wextra) : sans avertissement.
+- tests : TOUS LES TESTS PASSENT (dont filtre, joints, primes, pont 320 o).
+- test_stp, test_alpha2, test_alpha3 : passent ; test_alpha3 contient en plus
+  le classement de manche (prime, double versement, abandon, relance,
+  économie off, pilote inconnu) et filtre/joints (réglage, atelier,
+  sauvegarde, préréglages).
+- Écrans simulés dans les 6 langues (panneaux, Atelier, Bilan, CASSE,
+  Tableau de bord) : 0 texte qui déborde ou se chevauche.
+
+LIMITES
+- Pas d'essai en jeu de mon côté. À vérifier hors ligne : course contre
+  l'IA (2 manches) pour la prime, Ctrl+F3 pour le filtre et les joints.
+- Les binaires de build\Release sont compilés avec MinGW. COMPILER.bat
+  (Visual Studio) les remplace si tu recompiles chez toi.
+- harnais.exe (test Windows) non exécuté ici.

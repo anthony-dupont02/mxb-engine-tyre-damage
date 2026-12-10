@@ -1,0 +1,7 @@
+build*/
+dist/
+__pycache__/
+*.pyc
+apercu/*.txt
+!apercu/LISEZMOI.txt
+apercu/*.png

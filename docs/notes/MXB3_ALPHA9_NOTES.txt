@@ -1,0 +1,22 @@
+MXB Engine & Tyre Damage 3.0 Alpha 9 — cross6200
+Archive complète pour mettre à jour l'Alpha 8 en une installation.
+
+SetupPilot
+- Le rapport indique les minima de gaz et de frein avant observés
+  en roulant lorsque les effets mécaniques sur les commandes sont actifs.
+- Par défaut, un essai est exclu de l'auto-réglage si les dégâts
+  maintiennent les gaz ou le frein avant sous 80 % pendant au moins
+  deux secondes cumulées. Le rapport et le score restent consultables.
+  La référence précédente et le réglage candidat sont conservés.
+- Le réglage Suspensions > Exclure les essais avec bridage permet
+  d'utiliser à nouveau ces essais dans l'auto-réglage.
+- Le comparateur HTML grise les essais exclus et les retire du calcul
+  du meilleur compromis et du meilleur chrono. Les anciens CSV restent
+  lisibles. Seuls les nouveaux rapports marquent les exclusions.
+- Les paquets incomplets sont ignorés par SetupPilot.
+
+Installation : extraire le ZIP, fermer MX Bikes et utiliser INSTALLER.bat
+(installateur V3) depuis le dossier extrait. Licence et sources incluses.
+Release x64, cinq tests automatisés réussis hors jeu. Le harnais vérifie
+le rapport et le comportement de l'auto-réglage avec et sans le filtre.
+Le test Node apercu/test_analyseur.cjs vérifie le classement du comparateur.

@@ -1,0 +1,30 @@
+﻿MXB Engine & Tyre Damage 3.0 Alpha 8 — cross6200
+Version complète pour essais. Une seule installation depuis ce ZIP.
+
+Cette version inclut la carrière par moto, les cinq grades, les gains
+uniques et leur historique, les défis réglables, le HUD Pilotage,
+les alertes thermiques, les diagnostics et les minima par sortie.
+L'Atelier indique la pièce prioritaire et son prix avec l'économie.
+
+Compatibilité avec la 2.1.1
+- Effets > Casse sur gaz / frein / direction : désactiver pour que
+  l'usure calculée ne réduise plus les commandes. L'usure, les
+  diagnostics, les alertes et la carrière restent calculés.
+- Effets > Partage avec d'autres plugins : pont local en lecture seule,
+  désactivé par défaut. Les choix enregistrés sous effets_commandes et
+  pont dans la section general sont relus.
+- SetupPilot MX - Analyseur.html : analyseur autonome hors ligne repris
+  de la 2.1.1. Les fichiers d'intégration sont dans pont_bridge.
+
+Installation V3
+Extraire le ZIP et fermer MX Bikes. Pour mettre à jour une installation
+existante, lancer INSTALLER.bat depuis le dossier extrait. Le script
+sauvegarde les deux anciens binaires avant le remplacement. Il ne
+modifie pas les autres plugins. RESTAURER.bat restaure les binaires
+sauvegardés. La licence, les ressources et les sources sont incluses.
+
+Validation
+Release x64 avec Visual Studio et CMake. Les cinq tests CTest passent.
+Le harnais vérifie les deux modes des commandes, le pont désactivé par
+défaut et l'accès en lecture sans vue d'écriture. La compatibilité en
+jeu de cette version reste à vérifier.

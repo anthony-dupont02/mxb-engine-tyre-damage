@@ -1,0 +1,58 @@
+﻿MXB Engine & Tyre Damage 3.0 Bêta 3.4 (Claude) — cross6200
+Base : Bêta 3.3 (sauvegardée avant modification). Rien n'a été retiré.
+
+RAVITAILLEMENT (nouvel onglet CARBURANT)
+Principe : la consommation reste celle de MX Bikes. Le mod LIT le niveau
+du réservoir donné par le jeu (API officielle : m_fFuel, m_fMaxFuel) et ne
+modifie jamais le réservoir. Le plein se fait dans le jeu ; quand le
+niveau remonte (plein, ou réservoir remis au départ d'une session), le
+mod compte les litres ajoutés et les paie. Le dernier niveau connu est
+gardé par moto : pas de double comptage en revenant sur la piste.
+
+- Consommation (L/h) et autonomie (min) estimées en roulant, gardées par
+  moto. Si le jeu ne consomme pas (option du jeu), le mod l'indique et ne
+  facture rien.
+- Paiement d'un plein (économie activée) : stock de l'atelier d'abord,
+  puis crédits ; s'il manque des crédits, le reste est « à crédit » et
+  remboursé automatiquement sur les prochains gains.
+- Prix au litre réglable : 0, 2, 4, 6, 8 (défaut), 10, 12, 15, 20 cr/L.
+- Stock de l'atelier : achat par 5 L.
+- 2 temps : huile du mélange 1:40 prise au stock d'huile 2T (achat
+  1 L = 20 cr, de quoi faire 40 L), sinon achetée au moment du plein.
+- 4 temps : vidange moteur toutes les 6 h environ (plus vite à forte
+  charge), 35 cr. En retard, le moteur s'use un peu plus. Suit le réglage
+  « Filtre et joints fourche » (Désactivé : pas de vidange).
+- Alertes : 25 % prévoir un ravitaillement, 10 % réserve, 5 % panne sèche
+  imminente (bip si « Bip casse imminente » est activé). Ligne ESSENCE
+  (litres et minutes) dans le bloc « Températures et liquide », carte
+  ALERTES, VIDANGE À FAIRE.
+- Historique des 6 derniers pleins (4 affichés), carburant et huile de
+  la saison (compris dans le budget de saison), litres par moto.
+- « Gestion du carburant » : Oui / Non (Non = pleins comptés, rien payé,
+  pas d'alerte).
+- Pont : fuelRangeMinutes, fuelPerHour, engineOilLife (zone réservée,
+  taille et version inchangées).
+
+AUTRES
+- Panneau SetupPilot : texte sans accent (« Repare fourche/jante avant de
+  regler ») pour être lisible quelle que soit la police.
+
+TESTS EXÉCUTÉS (Linux, MinGW)
+- Compilation Windows x64 des deux plugins (.dlo, .dli), sans avertissement.
+- tests (suivi du carburant, plein, paiement stock/crédits/dette, jeu
+  sans consommation, vidange 4T, taille du pont) ; test_alpha3 (une heure
+  de roulage avec le niveau du jeu qui baisse, plein détecté et payé,
+  dette remboursée par les gains, sauvegarde par moto sans faux plein,
+  huile 2T, boutons de l'onglet, menu dans la fenêtre, gestion désactivée) ;
+  test_stp, test_alpha2, test_equilibre : passent.
+- Écrans simulés 6 langues (onglet CARBURANT 4T et 2T, panneau Moteur) :
+  0 texte qui déborde ou se chevauche. verifier_textes.py : OK.
+
+PAS INSTALLÉ DANS LE JEU, PAS D'ESSAI EN JEU.
+
+LIMITES
+- Le mod ne peut pas remplir le réservoir ni empêcher un plein : il le
+  constate et le facture. Sans crédits, le plein passe « à crédit ».
+- Le comportement exact du réservoir au départ d'une session dépend des
+  options du jeu (quantité du réglage, consommation activée ou non) : à
+  vérifier en jeu.

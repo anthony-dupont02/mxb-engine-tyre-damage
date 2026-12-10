@@ -1,0 +1,74 @@
+#pragma once
+#include <cstdio>
+#include <cstring>
+#ifndef _MSC_VER
+#include <strings.h>
+#endif
+#include <cstdint>
+#ifndef _MSC_VER
+#define __declspec(x)
+#endif
+#define MAX_PATH 260
+typedef unsigned long DWORD; typedef unsigned long long ULONGLONG; typedef unsigned int UINT; typedef long LONG;
+typedef void* HWND; typedef void* HMODULE; typedef void* HANDLE;
+struct POINT { long x, y; }; struct RECT { long left, top, right, bottom; };
+struct SYSTEMTIME { int wHour, wMinute, wSecond, wYear, wMonth, wDay; };
+struct SRWLOCK { int x; };
+#define SRWLOCK_INIT {0}
+inline void AcquireSRWLockExclusive(SRWLOCK*) {} inline void ReleaseSRWLockExclusive(SRWLOCK*) {}
+inline void AcquireSRWLockShared(SRWLOCK*) {} inline void ReleaseSRWLockShared(SRWLOCK*) {}
+extern ULONGLONG g_fakeTick; inline ULONGLONG GetTickCount64() { return g_fakeTick; }
+inline void GetLocalTime(SYSTEMTIME* s) { *s = {0, 0, 0, 2026, 12, 8}; }
+#ifdef MXB_SHIM_INI_TEST
+#include <map>
+#include <string>
+#include <cstdlib>
+inline std::map<std::string,std::string> mxb_test_ini;
+inline std::string iniKey(const char* section, const char* key, const char* path) { return std::string(path)+"|"+section+"|"+key; }
+inline std::string mxb_test_ini_ecriture_en_echec;
+inline int WritePrivateProfileStringA(const char* section, const char* key, const char* value, const char* path) {
+    const auto adresse = iniKey(section, key, path);
+    if (adresse == mxb_test_ini_ecriture_en_echec) return 0;
+    mxb_test_ini[adresse] = value;
+    return 1;
+}
+inline UINT GetPrivateProfileIntA(const char* section,const char* key,int d,const char* path) { auto i=mxb_test_ini.find(iniKey(section,key,path)); return i==mxb_test_ini.end()?UINT(d):UINT(std::strtoul(i->second.c_str(),nullptr,0)); }
+inline DWORD GetPrivateProfileStringA(const char* section,const char* key,const char* d,char* b,DWORD n,const char* path) { auto i=mxb_test_ini.find(iniKey(section,key,path)); snprintf(b,n,"%s",i==mxb_test_ini.end()?d:i->second.c_str()); return strlen(b); }
+#else
+inline int WritePrivateProfileStringA(const char*, const char*, const char*, const char*) { return 1; }
+inline UINT GetPrivateProfileIntA(const char*, const char*, int d, const char*) { return d; }
+inline DWORD GetPrivateProfileStringA(const char*, const char*, const char* d, char* b, DWORD n, const char*) { snprintf(b, n, "%s", d); return 0; }
+#endif
+#ifndef _MSC_VER
+inline int _stricmp(const char* a, const char* b) { return strcasecmp(a, b); }
+#endif
+inline HWND GetForegroundWindow() { return (HWND)1; }
+inline DWORD GetCurrentProcessId() { return 1; }
+inline DWORD GetWindowThreadProcessId(HWND, DWORD* p) { *p = 1; return 1; }
+extern bool g_keys[256]; inline short GetAsyncKeyState(int vk) { return g_keys[vk] ? (short)0x8000 : 0; }
+inline UINT MapVirtualKeyA(UINT vk, UINT) { return vk; }
+inline int GetKeyNameTextA(LONG lp, char* b, int n) { int vk = (lp >> 16) & 0xFF; if (vk >= 0x70 && vk <= 0x7B) return snprintf(b, n, "F%d", vk - 0x6F); return snprintf(b, n, "K%d", vk); }
+extern float g_mx, g_my; inline int GetCursorPos(POINT* p) { p->x = (long)(g_mx * 1920); p->y = (long)(g_my * 1080); return 1; }
+inline int ScreenToClient(HWND, POINT*) { return 1; }
+inline int GetClientRect(HWND, RECT* r) { r->left = r->top = 0; r->right = 1920; r->bottom = 1080; return 1; }
+using PSECURITY_DESCRIPTOR = void*;
+struct SECURITY_ATTRIBUTES { DWORD nLength; void* lpSecurityDescriptor; int bInheritHandle; };
+#define FALSE 0
+#define ERROR_ALREADY_EXISTS 183
+inline void* LocalFree(void*) { return nullptr; }
+#define INVALID_HANDLE_VALUE ((HANDLE)(intptr_t)-1)
+#define PAGE_READWRITE 4
+#define FILE_MAP_WRITE 2
+inline HANDLE CreateFileMappingA(HANDLE, void*, DWORD, DWORD, DWORD, const char*) { return (HANDLE)1; }
+inline void* MapViewOfFile(HANDLE, DWORD, DWORD, DWORD, size_t) { static unsigned char mem[4096]{}; return mem; }
+inline int UnmapViewOfFile(void*) { return 1; }
+inline int CloseHandle(HANDLE) { return 1; }
+inline DWORD GetLastError() { return 0; }
+inline void MemoryBarrier() {}
+inline int shim_fopen_s(FILE** f, const char*, const char*) { *f = nullptr; return 1; }
+#define fopen_s shim_fopen_s
+#define MAPVK_VK_TO_VSC 0
+enum { VK_LBUTTON=1, VK_RBUTTON=2, VK_MBUTTON=4, VK_XBUTTON1=5, VK_XBUTTON2=6, VK_RETURN=0x0D, VK_SHIFT=0x10, VK_CONTROL=0x11, VK_MENU=0x12, VK_ESCAPE=0x1B, VK_NUMPAD5=0x65,
+ VK_PRIOR=0x21, VK_NEXT, VK_END, VK_HOME, VK_LEFT, VK_UP, VK_RIGHT, VK_DOWN, VK_INSERT=0x2D, VK_DELETE=0x2E, VK_LWIN=0x5B, VK_RWIN=0x5C,
+ VK_DIVIDE=0x6F, VK_F3=0x72, VK_F4=0x73, VK_F5=0x74, VK_F6=0x75, VK_F7=0x76, VK_F8=0x77, VK_F9, VK_F10, VK_F11, VK_F12, VK_NUMLOCK=0x90, VK_LSHIFT=0xA0, VK_RMENU=0xA5 };
+#include "../shim_extra.h"

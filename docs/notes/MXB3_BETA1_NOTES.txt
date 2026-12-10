@@ -1,0 +1,38 @@
+﻿MXB Engine & Tyre Damage 3.0 Bêta 1 — cross6200
+Archive complète pour essais. Mise à jour en une seule installation.
+
+Atelier
+- Les pièces à prévoir portent un astérisque. Le total estime le nombre
+  de pièces et le budget si l'économie est activée. La priorité indique
+  quoi traiter en premier. Les pièces commandées ou en cours de pose
+  sortent du plan.
+- Le piston peut être sélectionné dans sa fenêtre d'entretien préventif
+  même si le moteur affiche 0 % d'usure. Le plan ne lance aucun achat.
+
+SetupPilot
+- Dans l'analyseur HTML, charger la télémétrie puis choisir les tours
+  A et B du même circuit. Le graphique indique l'écart B − A par
+  position sur le circuit, en pourcentage de la ligne centrale.
+  Un écart positif signifie que B prend du retard.
+- Le tableau indique le gain ou la perte par quart de circuit, et le
+  nombre de talonnages et de patinages pour chaque tour.
+- La comparaison demande deux tours complets enregistrés avec cette
+  bêta et un circuit qui fournit la position. Le premier passage
+  enregistré sert de point de départ. Un tour avec chute, interruption
+  ou recul important est ignoré. Les anciens CSV restent lisibles
+  dans les autres vues.
+
+Bilan
+- Les lignes de gaz et frein avant sous 80 % affichent leur durée
+  cumulée, le nombre d'épisodes et les trois derniers épisodes.
+  Un épisode est noté minute:seconde/durée en secondes. Les valeurs
+  concernent les commandes modifiées par le plugin pendant la sortie.
+- La pause clôt un épisode actif, et la sortie suivante remet ces
+  compteurs à zéro.
+
+Installation
+Extraire le ZIP, fermer MX Bikes et utiliser INSTALLER.bat (V3) depuis
+le dossier extrait pour mettre à jour une installation existante.
+Sources, ressources, binaires x64, licence et tests inclus.
+Les cinq tests CTest et le test de l'analyseur HTML passent hors jeu.
+La validation en piste et en multijoueur de cette bêta reste à faire.

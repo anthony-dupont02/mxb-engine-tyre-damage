@@ -1,0 +1,36 @@
+﻿MXB Engine & Tyre Damage 3.0 Bêta 3.5 (Claude) — cross6200
+Base : Bêta 3.4. Rien n'a été retiré.
+
+HUD TOUT-EN-UN (d'après ta maquette)
+- Un seul panneau regroupe le pilotage et l'état de la moto :
+  - barre de régime en 30 segments (couleur du thème, jaune près du
+    rupteur, rouge au-delà ; zone rouge sombre quand elle est éteinte),
+    graduations 0 / régime actuel / régime maxi ;
+  - vitesse en grand (KM/H, avec « GAZ xx % » quand la moto est bridée),
+    rapport encadré, températures MOTEUR (vert) et EAU (bleu), en orange
+    près de l'alarme et en rouge au-dessus (« ~ » = estimation du mod) ;
+  - objectif de carrière et sa barre ;
+  - puis tout le panneau Moteur (moteur, pneus, pièces abîmées, freins,
+    embrayage, températures estimées, liquide, essence, réparation).
+- Le panneau ALERTES n'est plus affiché à part : chaque problème a déjà sa
+  ligne dans le panneau, et le cadre clignote en rouge quand une casse est
+  imminente. Plus d'information en double.
+- Réglage « Disposition du HUD » (onglet HUD) : Tout-en-un (défaut) ou
+  Panneaux séparés (l'ancien affichage, inchangé).
+- Le panneau unique se déplace à la souris (menu ouvert) ; sa position est
+  gardée (mxb_engine_damage.ini, [interface] unique_x / unique_y).
+
+CORRECTIF 3.5.1 (après ton essai)
+- Retirés du panneau : températures estimées des freins, de l'embrayage,
+  de l'amortisseur et pression des pneus (peu utiles). Restent LIQUIDE et
+  ESSENCE ; le réglage s'appelle maintenant « Liquide et essence ». Les
+  freins et l'embrayage chauds restent signalés sur leur propre ligne.
+
+TESTS EXÉCUTÉS
+- Compilation Windows x64 des deux plugins, sans avertissement.
+- tests, test_stp, test_alpha2, test_alpha3 (+ panneau unique : 3 tailles,
+  deux dispositions, collé au coin de l'écran sans en sortir), test_equilibre.
+- Écrans simulés 6 langues : 0 texte qui déborde ou se chevauche.
+  verifier_textes.py : OK.
+
+PAS INSTALLÉ DANS LE JEU, PAS D'ESSAI EN JEU.

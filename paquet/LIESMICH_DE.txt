@@ -1,0 +1,51 @@
+﻿MXB Engine & Tyre Damage 3.0 RC5 - von cross6200
+=================================================
+
+Plugin für MX Bikes: Motor verschleißt, Reifen nutzen sich ab und gehen
+platt, Bremsen und Kupplung werden heiß, die Kette reißt irgendwann,
+Stürze hinterlassen Schäden, und das Bike verliert wirklich Leistung.
+SetupPilot MX (Fahrwerksanalyse) ist enthalten. Offline und online (nur
+DEIN Bike), mit oder ohne MXBMRP3. RC5 = Release Candidate.
+
+INSTALLATION
+1. MX Bikes schließen und das Zip entpacken.
+2. Doppelklick auf INSTALL.bat: findet den Spielordner, zeigt, was es tun
+   wird, und wartet auf deine Antwort (Y/N). Es löscht nichts.
+   Zuerst fragt es nach dem OPTIONALEN Controller-Plugin (Leistungsverlust
+   bei Gas, Bremse und Lenkung): standardmäßig Nein.
+Update von 2.x: einfach INSTALL.bat starten, Einstellungen, Verschleiß
+und Credits bleiben erhalten. Deinstallation: UNINSTALL.bat.
+
+IM SPIEL
+- Ctrl+F8: Menü. Reiter SCHÄDEN: Voreinstellung (Arcade, Simulation,
+  Hardcore), danach jede Option einzeln.
+- Ctrl+F12: Reparatur. Taste 5: Setup-Blatt von SetupPilot auf der
+  Strecke. Alle Tasten im Reiter STEUERUNG änderbar.
+
+NEU IN 3.0
+- Alles-in-einem-Anzeige (Drehzahl, Tempo, Gang, Temperaturen, Karriere,
+  Zustand). Bei Gasbegrenzung steht die Ursache da ("Kühlmittel 0 %",
+  "Vorderreifen platt"...), die BILANZ sagt, was zu tun ist.
+- Neue Teile: Luftfilter, Gabeldichtungen, Felgen und Speichen,
+  Radlager, Auspuff, Kühlmittel (kann kochen).
+- Verschleiß nach Hubraum, Wartungshinweise, verstärkte Teile.
+- KRAFTSTOFF: Reichweite, Warnungen, Tanken wird bezahlt; 2T-Öl, 4T-Ölwechsel.
+- Saison und VERLAUF, Wartungsbuch pro Bike, Reparaturzeit pro Teil,
+  Preisgeld nach Platzierung.
+- SetupPilot MX in 6 Sprachen; warnt, wenn Schäden einen Setup-Vergleich
+  verfälscht haben könnten.
+
+GUT ZU WISSEN
+- Leistungsverlust mit Xbox-Controllern (XInput). Mit Tastatur oder
+  anderen Controllern laufen Schäden und Anzeige trotzdem.
+- "Controller-Bremse" (STEUERUNG) auf deine Bremstasten stellen
+  (Standard: LT hinten + RB vorne).
+- Online: sobald ein anderer Fahrer im Event ist, werden Schäden nur
+  ANGEZEIGT. Damit sie online wirken (nur dein Bike): EFFEKTE > "Online:
+  Schäden an der Steuerung" = Ja, wenn der Server es erlaubt.
+
+Mehr Details (auf Englisch): README_EN.txt. Sicherheit:
+SECURITE_SECURITY.txt. Lizenz: GNU GPL v3 (LICENCE.txt):
+freie Software, du darfst sie nutzen, untersuchen, weitergeben und ändern;
+geänderte Versionen bleiben unter GPL v3 mit Nennung von cross6200.
+Quellcode: https://github.com/anthony-dupont02/mxb-engine-tyre-damage

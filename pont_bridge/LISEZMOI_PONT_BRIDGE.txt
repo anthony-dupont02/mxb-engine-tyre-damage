@@ -1,0 +1,45 @@
+MXB Engine & Tyre Damage 2.1 - LE PONT / THE BRIDGE
+====================================================
+
+FRANCAIS
+A activer d'abord : menu (Ctrl+F8) > EFFETS > "Partage avec d'autres
+plugins" = Oui (desactive par defaut depuis 2.1.1). Les autres programmes
+peuvent seulement le LIRE.
+Pendant que tu roules, le mod partage l'etat de ta moto (usures, pannes,
+chutes, reparations, boue sur les lunettes...) dans un petit bloc de
+memoire en lecture seule : "Local\MXB_Engine_Damage_Bridge_v1".
+D'autres plugins peuvent le lire pour reagir a la casse : casse visuelle,
+ragdoll, overlay de stream, tableau de bord...
+- mxb_engine_damage_bridge.h : la description du bloc et une fonction de
+  lecture. Libre d'utilisation (licence MIT).
+- exemple_lecture.c : un petit programme qui affiche l'etat chaque seconde.
+Rien ne sort du PC. Les compteurs (chutes, crevaisons, reparations...)
+ne font que monter : compare-les a ta lecture precedente pour savoir
+qu'un evenement vient d'arriver.
+
+ENGLISH
+Turn it on first: menu (Ctrl+F8) > EFFECTS > "Share with other plugins"
+= Yes (off by default since 2.1.1). Other programs can only READ it.
+While you ride, the mod shares your bike's state (wear, failures, crashes,
+repairs, mud on the goggles...) in a small read-only memory block:
+"Local\MXB_Engine_Damage_Bridge_v1".
+Other plugins can read it to react to the damage: visual damage, ragdoll,
+stream overlay, dashboard...
+- mxb_engine_damage_bridge.h: the block layout and a read function. Free
+  to use (MIT licence).
+- exemple_lecture.c: a small program that prints the state every second.
+Nothing leaves the PC. The counters (crashes, flats, repairs...) only go
+up: compare them with your previous read to know that something happened.
+
+BETA 3.1
+Nouveaux champs (pris dans la zone reservee, taille et version inchangees) :
+airFilterClog (filtre a air, 0-100 %), forkSealWear (joints de fourche,
+0-100 %, fuite a partir de 60), lastRacePlace et lastRaceEntrants (place
+et nombre de classes de la derniere manche).
+New fields (taken from the reserved area, same size and version):
+airFilterClog, forkSealWear, lastRacePlace, lastRaceEntrants.
+
+BETA 3.2
+rimBend[2] (jantes voilees 0-100 %), coolantLevel (liquide 0-100 %),
+exhaustDamage (pot 0-100 %), engineTempEstimated (temperature du jeu +
+manque de liquide, estimation). Taille et version inchangees.

@@ -1,0 +1,6 @@
+Aperçu du widget et du menu sans lancer le jeu (toutes les langues).
+Depuis ce dossier :
+  g++ -std=c++17 -fexec-charset=CP1252 -Ishim -o driver driver.cpp ../src/degats.cpp
+  ./driver                 -> un fichier .txt par écran
+  python3 verifier.py      -> textes qui débordent ou se chevauchent
+  python3 render.py menu0_fr widget_de   -> images .png (Pillow)

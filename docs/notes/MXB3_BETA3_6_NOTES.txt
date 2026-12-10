@@ -1,0 +1,33 @@
+﻿MXB Engine & Tyre Damage 3.0 Bêta 3.6 (Claude) — cross6200
+Base : Bêta 3.5.1. Rien n'a été retiré.
+
+1. LISIBILITÉ DU HUD
+   - Nouvelle « Ombre des textes » (onglet HUD) : Auto (défaut : quand
+     « Opacité du fond » est sous 50 %), Oui ou Non. Une ombre sombre
+     décalée sous chaque texte du panneau : lisible même sans fond sur un
+     décor clair (ciel, sable).
+
+2. TEMPS DE RÉPARATION SELON LES PIÈCES
+   - « Durée de réparation » (onglet CASSE) a une 5e valeur : « Selon les
+     pièces ». Chaque pièce a son temps (filtre 3 s, plaquettes 6 s, pneu
+     8-10 s, chaîne 10 s, joints 15 s, embrayage 15 s, piston 30 s,
+     moteur 60 s...). Réparation complète : seulement les pièces abîmées.
+     Entre 5 s et 2 min, à l'arrêt.
+
+3. CARNET D'ENTRETIEN (onglet HISTORIQUE, « CETTE MOTO »)
+   - Révision moteur : dans combien d'heures (orange à moins de 20 %,
+     rouge quand elle est à faire).
+   - 4 temps : vidange dans combien d'heures environ.
+
+TESTS EXÉCUTÉS
+- Compilation Windows x64 des deux plugins, sans avertissement.
+- tests, test_stp, test_alpha2, test_alpha3 (+ temps par pièce, ombre
+  auto / oui / non, réglages), test_equilibre : passent.
+- Écrans simulés 6 langues (HUD sans fond, CASSE, HUD, HISTORIQUE) :
+  0 texte qui déborde ou se chevauche. verifier_textes.py : OK.
+
+PAS INSTALLÉ DANS LE JEU, PAS D'ESSAI EN JEU.
+
+TOUJOURS À FAIRE
+- SetupPilot MX reste en français et anglais seulement (ses textes
+  s'affichent en anglais en ES/IT/DE/PT).

@@ -1,0 +1,40 @@
+﻿MXB Engine & Tyre Damage 3.0 Alpha 6 — cross6200
+
+Cette version regroupe les changements de l'Alpha 5 et de l'Alpha 6.
+Les sauvegardes et réglages existants sont repris. Français par défaut,
+avec anglais, espagnol, italien, allemand et portugais.
+
+Installation de test
+Extraire le ZIP dans un nouveau dossier et fermer MX Bikes. Lancer
+INSTALLER.bat (installateur V3) depuis ce dossier. Vérifier le chemin
+avant de confirmer. L'installateur sauvegarde les deux anciens binaires
+du plugin. Il met à jour une installation existante.
+
+Parcours d'essai en une installation
+1. Ouvrir le menu en piste (Ctrl+F8 par défaut) et vérifier le bandeau
+   « 3.0 ALPHA 6 - cross6200 ».
+2. HUD : activer Pilotage et Alertes. Basculer le rapport engagé.
+   Vérifier que la vitesse reste visible, puis changer de moto pour
+   contrôler que le réglage de rapport est lié à la moto.
+3. Objectifs et Carrière : vérifier le nom du prochain objectif, le
+   montant, la barre et le mode compact. Les paliers par défaut sont
+   15 / 50 / 150 / 300 / 600 km, avec 250 / 1 000 / 2 500 / 5 000 /
+   10 000 crédits. Vérifier la notification au franchissement, puis
+   recharger la même moto pour confirmer que le gain reste unique.
+4. Trophées : vérifier le montant et la date du versement. Les gains
+   antérieurs à l'historique daté restent visibles sans date.
+   Carrière indique aussi la fenêtre d'entretien préventif. Un
+   changement de piston entre 50 % et 100 % de l'intervalle de
+   révision compte pour ce défi si le moteur fonctionne encore.
+5. Mécanique : au-delà de 50 % d'usure moteur, observer la réduction
+   à la gâchette. Pilotage indique les gaz disponibles. Bilan indique
+   la cause principale du bridage et de la perte de frein avant.
+6. Alertes : vérifier qu'un avertissement de chauffe apparaît lorsque
+   le moteur, le frein ou l'embrayage dépasse son seuil, puis disparaît
+   après refroidissement. Désactiver puis réactiver « Alertes avant
+   la casse » dans Effets pour contrôler ces avertissements.
+
+Le DLO et le DLI ont été compilés en Release x64 avec Visual Studio et
+CMake. Les cinq tests CTest passent hors jeu, chargement des binaires
+compris. Le comportement complet en piste et en multijoueur reste à
+valider. Licence et crédits dans LICENCE.txt et THIRD_PARTY.md.

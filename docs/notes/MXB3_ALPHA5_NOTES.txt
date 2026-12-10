@@ -1,0 +1,26 @@
+MXB Engine & Tyre Damage 3.0 Alpha 5 DEV — cross6200
+
+Depuis l'Alpha 4
+- Trophées sépare les objectifs en cours des gains reçus. Les nouveaux
+  versements sont datés et les anciens montants restent visibles.
+- Pilotage indique le pourcentage de gaz disponible lors d'un bridage.
+- Le rapport engagé est réglable par moto dans HUD > Rapport dans Pilotage.
+- Pilotage affiche le prochain objectif, sa progression et ses crédits.
+  Objectifs > Détails objectif HUD active ou masque le nom et le montant.
+- Carrière indique quand l'entretien préventif devient éligible et le temps
+  restant avant la fin de la fenêtre. Elle va de 50 % à 100 % de l'intervalle
+  de révision du moteur.
+- Les gaz se réduisent plus rapidement à partir de 50 % d'usure moteur.
+  Avec les valeurs par défaut, il reste environ 94 % des gaz à 54 % d'usure
+  et 75 % à 80 % d'usure, avant la coupure complète à la casse.
+- L'horloge de carrière ignore les paquets invalides, répétés et en retard.
+  La reprise après une pause recale le chronomètre.
+
+Pour les essais
+- Extraire le ZIP. Les binaires x64 sont déjà dans build/Release.
+- Fermer MX Bikes, exécuter INSTALLER.bat (installateur V3) depuis le dossier
+  extrait et vérifier le chemin du jeu avant de confirmer. V3 met à jour
+  une installation existante et sauvegarde les deux anciens binaires.
+- Le ressenti du bridage et le HUD en conditions réelles restent à valider.
+  Les cinq tests CTest passent hors jeu, chargement des binaires compris.
+- Licence et crédits dans LICENCE.txt et THIRD_PARTY.md.

@@ -1,0 +1,17 @@
+﻿MXB Engine & Tyre Damage 3.0 Bêta 2 — cross6200
+
+Depuis la Bêta 1
+- SetupPilot enregistre les coefficients mécaniques de gaz et de
+  frein avant associés aux commandes déjà envoyées au jeu.
+- La comparaison des tours indique les minima de gaz et de frein
+  avant pour A et B sur chaque quart du circuit. Les bandes orange
+  (A) et rouges (B) repèrent les passages où l'un des deux est sous
+  80 %. Le graphique d'écart reste calculé à partir du chrono.
+- Les CSV Bêta 1 restent utilisables. Le comparateur affiche un
+  tiret lorsqu'une mesure mécanique n'existe pas dans le fichier.
+
+La carrière, le HUD, le plan d'entretien et les diagnostics sont
+inclus. Pour mettre à jour une installation existante, extraire le
+ZIP, fermer MX Bikes et utiliser INSTALLER.bat (installateur V3).
+Compilation Release x64, cinq tests CTest et un test HTML réussis
+hors jeu. Validation en piste à faire pour cette version.
