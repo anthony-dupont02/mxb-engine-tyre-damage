@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+  release:
+    types: [published]
   pull_request:
 
 permissions:
@@ -68,6 +70,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.zip dist/plugins.sha256 --clobber
+            exit 0
+          fi
           gh release create "$GITHUB_REF_NAME" dist/*.zip dist/plugins.sha256 \
             --title "MXB Engine & Tyre Damage ${{ steps.v.outputs.version }}" \
             --notes "Built by GitHub Actions from tag $GITHUB_REF_NAME (commit $GITHUB_SHA). SHA-256 in plugins.sha256. Verify: gh attestation verify <file> --repo $GITHUB_REPOSITORY" \
