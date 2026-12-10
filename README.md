@@ -34,6 +34,10 @@ scripts/compiler.sh "3.0 RC5"
 sha256sum build-win/mxb_engine_damage.dlo build-win/mxb_engine_damage.dli
 ```
 
+The plugins and every file inside the release zip are byte-identical to a local build of the same
+commit (`SOURCE_DATE_EPOCH` = commit time). The zip container itself can differ by a few bytes,
+because the deflate output depends on the zlib version of the machine.
+
 To check a downloaded file was built here:
 `gh attestation verify mxb_engine_damage.dlo --repo anthony-dupont02/mxb-engine-tyre-damage`
 
