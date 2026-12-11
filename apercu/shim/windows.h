@@ -41,6 +41,16 @@ inline DWORD GetPrivateProfileStringA(const char*, const char*, const char* d, c
 #endif
 #ifndef _MSC_VER
 inline int _stricmp(const char* a, const char* b) { return strcasecmp(a, b); }
+inline int _strnicmp(const char* a, const char* b, size_t n) { return strncasecmp(a, b, n); }
+// 3.0 RC6 : lecture partagée d'un fichier (rapport de bug) : FILE* déguisé en HANDLE
+#define GENERIC_READ 0x80000000u
+#define FILE_SHARE_READ 1
+#define FILE_SHARE_WRITE 2
+#define FILE_SHARE_DELETE 4
+#define OPEN_EXISTING 3
+#define FILE_ATTRIBUTE_NORMAL 0x80
+inline HANDLE CreateFileA(const char* chemin, unsigned, unsigned, void*, unsigned, unsigned, void*) { FILE* f = fopen(chemin, "rb"); return f ? (HANDLE)f : (HANDLE)(intptr_t)-1; }
+inline int ReadFile(HANDLE h, void* buf, DWORD n, DWORD* lu, void*) { *lu = (DWORD)fread(buf, 1, n, (FILE*)h); return 1; }
 #endif
 inline HWND GetForegroundWindow() { return (HWND)1; }
 inline DWORD GetCurrentProcessId() { return 1; }

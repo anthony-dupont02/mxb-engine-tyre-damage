@@ -27,6 +27,7 @@ int main() {
             changerOnglet(o);
             g_bilan.temps = 1234; g_bilan.distance = 23456; g_bilan.usureMoteur = 45.5f; g_bilan.receptionsDures = 123; g_bilan.chocMax = 12.3f;
             g_bilan.crevaisons = 2; g_bilan.chutes = 12; g_bilan.tempsRupteur = 123; g_bilan.surregimes = 12;
+            g_bilan.nCourbe = 28; for (int k = 0; k < 28; ++k) { g_bilan.courbe[k] = 0.2f + 0.1f * (k % 7) + (k == 9 ? 2.0f : 0.0f); g_bilan.cause[k] = k == 9 ? 2 : (k % 5 == 0 ? 1 : 0); }   // 3.0 RC6
             dump("menu" + std::to_string(o) + "_" + c + ".txt");
         }
         // Atelier avec l'économie : pièces dans tous les états

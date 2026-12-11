@@ -263,9 +263,29 @@ struct Saison
 {
 	int numero = 1, depenses = 0, gains = 0, budget = 0;   // budget 0 = sans limite
 	int carburant = 0;                                     // 3.4 : dont carburant et huile (compris dans depenses)
+	// 3.0 RC6 : championnat. manches = nombre de manches prévues (0 = pas de championnat)
+	int manches = 0, courues = 0, points = 0, victoires = 0, podiums = 0;
 	bool depasse() const { return budget > 0 && depenses > budget; }
 	int  reste() const { return budget > 0 ? budget - depenses : 0; }
-	void nouvelle() { ++numero; depenses = 0; gains = 0; carburant = 0; }
+	bool championnatEnCours() const { return manches > 0 && courues < manches; }
+	bool championnatFini() const { return manches > 0 && courues >= manches; }
+	// Points de MXGP / AMA : 25, 22, 20, 18, 16, 15 ... 1 (20e) ; 0 au-delà ou en cas d'abandon
+	static int pointsPlace(int place)
+	{
+		static const int P[20] = {25, 22, 20, 18, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1};
+		return place >= 1 && place <= 20 ? P[place - 1] : 0;
+	}
+	// Compte une manche terminée (place 0 = abandon). Retourne les points marqués, ou -1 si pas de championnat en cours.
+	int compterManche(int place)
+	{
+		if (!championnatEnCours()) return -1;
+		const int pts = pointsPlace(place);
+		++courues; points += pts;
+		if (place == 1) ++victoires;
+		if (place >= 1 && place <= 3) ++podiums;
+		return pts;
+	}
+	void nouvelle() { ++numero; depenses = 0; gains = 0; carburant = 0; courues = 0; points = 0; victoires = 0; podiums = 0; }
 };
 
 // --- 3.3 : entretien préventif -----------------------------------------------

@@ -39,6 +39,7 @@
 #include "entretien.h"   // Bêta 3.1 : filtre à air, joints de fourche, gains par place
 #include "mecanique.h"   // Bêta 3.2 : roues, refroidissement, échappement, estimations HUD
 #include "carburant.h"   // Bêta 3.4 : ravitaillement, huile 2T / vidange 4T
+#include "terrain.h"   // 3.0 RC6 : sable, boue, sol dur, supercross
 #include "pont.h"    // 2.1 : état partagé avec les autres plugins
 #include "setuppilot/lab.h"   // SetupPilot MX (analyse des suspensions), intégré (2.0)
 #include "traductions.h"
@@ -87,6 +88,7 @@ namespace
 
 	// Noms des fichiers (dossier plugins et dossier de sauvegarde du jeu)
 	#define NOM_PLUGIN "mxb_engine_damage"
+	#define VERSION_MOD "3.0 RC6"
 
 	// --- Polices et sprites (chemins relatifs au dossier plugins) ----------------
 	enum { POLICE_TITRE = 1, POLICE_NORMALE = 2, POLICE_GRASSE = 3 };
@@ -191,11 +193,16 @@ namespace
 	              PIECE_JANTE_AV = 12, PIECE_JANTE_AR = 13, PIECE_ROULEMENTS = 14, PIECE_ECHAPPEMENT = 15, PIECE_LIQUIDE = 16;
 	// Bêta 3.2 : pièces renforcées (60 % plus chères, s'usent et s'abîment 40 % moins)
 	constexpr float RENFORT = 0.6f, SURCOUT_RENFORT = 1.6f;
+	// 3.0 RC6 : pièces d'occasion (moitié prix, s'usent et s'abîment 50 % plus vite). Qualité : 0 standard, 1 renforcée, 2 occasion
+	constexpr float OCCASION = 1.5f, PRIX_OCCASION = 0.5f;
+	enum { QUALITE_STANDARD = 0, QUALITE_RENFORCEE = 1, QUALITE_OCCASION = 2 };
 	int g_renforts = 0;            // pièces renforcées posées sur la moto (par moto)
+	int g_occasions = 0;           // 3.0 RC6 : pièces d'occasion posées (par moto)
+	int g_occasionsCommandes = 0;  // 3.0 RC6 : pièces d'occasion achetées, pas encore posées
 	int g_cylindree = 0;           // Bêta 3.3 : cylindrée devinée (0 = inconnue)
 	bool g_prevoirSignale = false; // Bêta 3.3 : message « à prévoir » déjà montré pour cette moto
 	int g_renfortsCommandes = 0;   // pièces renforcées achetées, pas encore posées
-	float facteurRenfort(int bit) { return (g_renforts & bit) ? RENFORT : 1.0f; }
+	float facteurRenfort(int bit) { return (g_renforts & bit) ? RENFORT : (g_occasions & bit) ? OCCASION : 1.0f; }
 	// Bêta 3.1 : usure du filtre à air et des joints de fourche (Fragile ... Désactivée)
 	const float MULT_ENTRETIEN[5] = {6.0f, 1.0f, 0.5f, 0.25f, 0.0f};
 	const char* const NOMS_PIECES[2][NB_PIECES] = {
@@ -395,6 +402,43 @@ namespace
 		float chocMax = 0.0f, tempsRupteur = 0.0f, tempsFreinsChauds = 0.0f, tempsPatinage = 0.0f;
 		int   creditsGagnes = 0;
 		float usurePneus[2] = {0.0f, 0.0f}, usureChaine = 0.0f;
+		// 3.0 RC6 : courbe d'usure du moteur pendant la sortie, une barre par tranche de temps.
+		// Cause de la tranche : 0 normale, 1 surrégime ou rupteur, 2 chute (la plus grave l'emporte).
+		static constexpr int NB_COURBE = 40;
+		float courbe[NB_COURBE] = {};
+		unsigned char cause[NB_COURBE] = {};
+		int nCourbe = 0;
+		float dureeTranche = 30.0f, tTranche = 0.0f, usureTranche = 0.0f, rupteurDebut = 0.0f;
+		int chutesDebut = 0, surregimesDebut = 0;
+		void avancerCourbe(float usure, float dt)
+		{
+			if (!(dt > 0.0f)) return;
+			usureTranche += std::max(0.0f, usure);
+			tTranche += dt;
+			if (tTranche >= dureeTranche) fermerTranche();
+		}
+		unsigned char causeEnCours() const
+		{
+			if (chutes > chutesDebut) return 2;
+			if (surregimes > surregimesDebut || tempsRupteur - rupteurDebut > 0.2f * std::max(1.0f, tTranche)) return 1;
+			return 0;
+		}
+		void fermerTranche()
+		{
+			if (nCourbe >= NB_COURBE) {   // plein : deux tranches deviennent une, la durée double
+				for (int i = 0; i < NB_COURBE / 2; ++i) {
+					courbe[i] = courbe[2 * i] + courbe[2 * i + 1];
+					cause[i] = std::max(cause[2 * i], cause[2 * i + 1]);
+				}
+				nCourbe = NB_COURBE / 2;
+				dureeTranche *= 2.0f;
+			}
+			courbe[nCourbe] = usureTranche;
+			cause[nCourbe] = causeEnCours();
+			++nCourbe;
+			tTranche = 0.0f; usureTranche = 0.0f;
+			rupteurDebut = tempsRupteur; chutesDebut = chutes; surregimesDebut = surregimes;
+		}
 	} g_bilan;
 	ULONGLONG g_finPanneauBilan = 0;   // panneau affiché en fin de course
 	int   g_chutePrecedente = 0;
@@ -446,7 +490,12 @@ namespace
 	// Lus aussi par le fil de la manette (MxbCasse_Boutons) : valeurs atomiques.
 	std::atomic<bool> g_surServeur{false};
 	std::atomic<int>  g_nbAutresPilotes{0};
-	bool g_avertiEnLigne = false;   // message « en ligne » déjà montré pour cette épreuve
+	bool g_avertiEnLigne = false;
+	// 3.0 RC6 : terrain de la piste. Choix par piste dans [terrains] : 0 = auto (d'après le nom), 1 + Terrain sinon.
+	int g_terrainChoix = 0, g_terrain = TERRAIN_NORMAL;
+	FacteursTerrain g_fTerrain;
+	const char* const NOMS_TERRAINS[2][NB_TERRAINS] = {{"Normal", "Sable", "Boue", "Sol dur", "Supercross"},
+	                                                   {"Normal", "Sand", "Mud", "Hard pack", "Supercross"}};   // message « en ligne » déjà montré pour cette épreuve
 	bool enLigne() { return g_surServeur.load() || g_nbAutresPilotes.load() > 0; }
 	// 3.0 : la casse agit-elle sur les commandes ? Hors ligne : selon "Casse sur gaz / frein / direction".
 	// En ligne : seulement si le joueur l'a autorisé ("En ligne : casse sur les commandes").
@@ -483,6 +532,20 @@ namespace
 	void ecrireIniFloat(const char* section, const char* cle, float v)
 	{
 		char buf[32]; snprintf(buf, sizeof(buf), "%.3f", v); ecrireIni(section, cle, buf);
+	}
+
+	// 3.0 RC6 : clé de la piste dans [terrains] (identifiant, sinon nom)
+	void clePiste(char* buf, size_t taille)
+	{
+		snprintf(buf, taille, "%s", g_event.m_szTrackID[0] ? g_event.m_szTrackID : (g_event.m_szTrackName[0] ? g_event.m_szTrackName : "?"));
+		for (char* p = buf; *p; ++p)
+			if (*p == '[' || *p == ']' || *p == '=' || *p == ';' || static_cast<unsigned char>(*p) < 32) *p = '_';
+	}
+	void majTerrain()
+	{
+		const int devine = devinerTerrain(g_event.m_szTrackName, g_event.m_szTrackID);
+		g_terrain = g_terrainChoix > 0 ? std::clamp(g_terrainChoix - 1, 0, NB_TERRAINS - 1) : devine;
+		g_fTerrain = facteursTerrain(g_terrain);
 	}
 
 	double lireDouble(const char* section, const char* cle, double defaut, const char* chemin)
@@ -672,7 +735,7 @@ namespace
 		g_cfg.detailsMeca = GetPrivateProfileIntA("hud", "details_mecanique", 1, chemin) != 0;   // Bêta 3.2
 		g_cfg.sonPot = GetPrivateProfileIntA("general", "son_echappement", 1, chemin) != 0;
 		g_cfg.bipDanger = GetPrivateProfileIntA("general", "bip_casse_imminente", 1, chemin) != 0;
-		g_cfg.qualite = GetPrivateProfileIntA("atelier", "pieces_renforcees", 0, chemin) != 0;
+		g_cfg.qualite = std::clamp(int(GetPrivateProfileIntA("atelier", "pieces_renforcees", 0, chemin)), 0, 2);   // 3.0 RC6 : 2 = occasion
 		g_cfg.carbActif = GetPrivateProfileIntA("carburant", "actif", 1, chemin) != 0;   // Bêta 3.4
 		g_cfg.prixLitre = std::clamp(static_cast<int>(GetPrivateProfileIntA("carburant", "prix_niveau", 4, chemin)), 0, 8);   // 4 = 8 cr/L
 		appliquerNiveauEntretien();
@@ -1317,11 +1380,11 @@ namespace
 	}
 	// Dépense de l'atelier : historique + saison (budget)
 	bool g_budgetSignale = false;
-	void noterDepense(const char* quoi, int cout, bool renforce)
+	void noterDepense(const char* quoi, int cout, int qualite)
 	{
 		char d[24], txt[120];
 		dateCourte(d, sizeof(d));
-		snprintf(txt, sizeof(txt), "%s|%.40s|%.40s%s|%d", d, g_event.m_szBikeName, quoi, renforce ? " +" : "", cout);
+		snprintf(txt, sizeof(txt), "%s|%.40s|%.40s%s|%d", d, g_event.m_szBikeName, quoi, qualite == QUALITE_RENFORCEE ? " +" : qualite == QUALITE_OCCASION ? " (occ.)" : "", cout);
 		ajouterHisto(g_histoAtelier, g_nbHistoAtelier, txt);
 		g_saison.depenses += std::max(0, cout);
 		g_depensesVie = std::min(g_depensesVie + std::max(0, cout), 1000000000);   // 3.3 : par moto
@@ -1402,7 +1465,14 @@ namespace
 		g_alerteCarb = 0;
 	}
 
-	int prixPiece(int i, bool renforce) { return renforce ? static_cast<int>(PRIX_PIECES[i] * SURCOUT_RENFORT + 0.5f) : PRIX_PIECES[i]; }
+	int prixPiece(int i, int qualite)
+	{
+		if (qualite == QUALITE_RENFORCEE) return static_cast<int>(PRIX_PIECES[i] * SURCOUT_RENFORT + 0.5f);
+		if (qualite == QUALITE_OCCASION) return std::max(1, static_cast<int>(PRIX_PIECES[i] * PRIX_OCCASION + 0.5f));
+		return PRIX_PIECES[i];
+	}
+	// Qualité appliquée à une pièce : le liquide de refroidissement est toujours standard
+	int qualitePour(int bit) { return bit == P_LIQUIDE ? QUALITE_STANDARD : g_cfg.qualite; }
 
 	void sauverPortefeuille()
 	{
@@ -1416,11 +1486,18 @@ namespace
 		WritePrivateProfileStringA("portefeuille", "commandes", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_renfortsCommandes);   // Bêta 3.2
 		WritePrivateProfileStringA("portefeuille", "commandes_renforcees", v, chemin);
+		snprintf(v, sizeof(v), "%d", g_occasionsCommandes);   // 3.0 RC6
+		WritePrivateProfileStringA("portefeuille", "commandes_occasion", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_saison.numero);  WritePrivateProfileStringA("saison", "numero", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_saison.depenses); WritePrivateProfileStringA("saison", "depenses", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_saison.gains);   WritePrivateProfileStringA("saison", "gains", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_saison.budget);  WritePrivateProfileStringA("saison", "budget", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_saison.carburant); WritePrivateProfileStringA("saison", "carburant", v, chemin);   // Bêta 3.4
+		{	// 3.0 RC6 : championnat
+			const int champ[5] = {g_saison.manches, g_saison.courues, g_saison.points, g_saison.victoires, g_saison.podiums};
+			const char* const cles[5] = {"manches", "manches_courues", "points", "victoires", "podiums"};
+			for (int k = 0; k < 5; ++k) { snprintf(v, sizeof(v), "%d", champ[k]); WritePrivateProfileStringA("saison", cles[k], v, chemin); }
+		}
 		snprintf(v, sizeof(v), "%.2f", g_stockCarburant); WritePrivateProfileStringA("carburant", "stock_litres", v, chemin);
 		snprintf(v, sizeof(v), "%.3f", g_stockHuile2T);  WritePrivateProfileStringA("carburant", "stock_huile_2t", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_detteCarburant);  WritePrivateProfileStringA("carburant", "dette", v, chemin);
@@ -1433,10 +1510,16 @@ namespace
 		terminerVersementA4(chemin, &g_credits);
 		g_commandes = static_cast<int>(GetPrivateProfileIntA("portefeuille", "commandes", 0, chemin)) & P_TOUT;
 		g_renfortsCommandes = static_cast<int>(GetPrivateProfileIntA("portefeuille", "commandes_renforcees", 0, chemin)) & g_commandes;
+		g_occasionsCommandes = static_cast<int>(GetPrivateProfileIntA("portefeuille", "commandes_occasion", 0, chemin)) & g_commandes & ~g_renfortsCommandes;
 		g_saison.numero = std::max(1, static_cast<int>(GetPrivateProfileIntA("saison", "numero", 1, chemin)));
 		g_saison.depenses = std::max(0, static_cast<int>(GetPrivateProfileIntA("saison", "depenses", 0, chemin)));
 		g_saison.gains = std::max(0, static_cast<int>(GetPrivateProfileIntA("saison", "gains", 0, chemin)));
 		g_saison.budget = std::max(0, static_cast<int>(GetPrivateProfileIntA("saison", "budget", 0, chemin)));
+		g_saison.manches = std::clamp(static_cast<int>(GetPrivateProfileIntA("saison", "manches", 0, chemin)), 0, 40);   // 3.0 RC6
+		g_saison.courues = std::clamp(static_cast<int>(GetPrivateProfileIntA("saison", "manches_courues", 0, chemin)), 0, 40);
+		g_saison.points = std::clamp(static_cast<int>(GetPrivateProfileIntA("saison", "points", 0, chemin)), 0, 1000);
+		g_saison.victoires = std::clamp(static_cast<int>(GetPrivateProfileIntA("saison", "victoires", 0, chemin)), 0, 40);
+		g_saison.podiums = std::clamp(static_cast<int>(GetPrivateProfileIntA("saison", "podiums", 0, chemin)), 0, 40);
 		g_saison.carburant = std::max(0, static_cast<int>(GetPrivateProfileIntA("saison", "carburant", 0, chemin)));   // Bêta 3.4
 		g_stockCarburant = std::clamp(static_cast<float>(lireDouble("carburant", "stock_litres", 0.0, chemin)), 0.0f, 10000.0f);
 		g_stockHuile2T = std::clamp(static_cast<float>(lireDouble("carburant", "stock_huile_2t", 0.0, chemin)), 0.0f, 1000.0f);
@@ -1563,6 +1646,7 @@ namespace
 		ecrire("liquide", garder ? g_refroid.niveau() : 100.0f);
 		ecrire("echappement", garder ? g_pot.cabosse() : 0.0f);
 		snprintf(v, sizeof(v), "%d", g_renforts); WritePrivateProfileStringA(s, "renforts", v, chemin);
+		snprintf(v, sizeof(v), "%d", g_occasions); WritePrivateProfileStringA(s, "occasions", v, chemin);   // 3.0 RC6
 		ecrire("carb_niveau", g_carb.dernier()); ecrire("carb_conso", g_carb.consoAMemoriser());   // Bêta 3.4
 		ecrire("carb_litres_vie", g_litresVie); ecrire("huile4t_heures", g_huile4T.heures());
 		sauverDispositionHud();
@@ -1667,6 +1751,7 @@ namespace
 			g_pot.restaurer(lireFloat(s, "echappement", 0.0f, chemin));
 		}
 		g_renforts = static_cast<int>(GetPrivateProfileIntA(s, "renforts", 0, chemin)) & P_TOUT;   // Bêta 3.2
+		g_occasions = static_cast<int>(GetPrivateProfileIntA(s, "occasions", 0, chemin)) & P_TOUT & ~g_renforts;   // 3.0 RC6
 		g_prevoirSignale = false;   // Bêta 3.3
 		g_carb.restaurer(lireFloat(s, "carb_niveau", -1.0f, chemin), lireFloat(s, "carb_conso", 0.0f, chemin));   // Bêta 3.4
 		g_litresVie = std::clamp(lireFloat(s, "carb_litres_vie", 0.0f, chemin), 0.0f, 1e7f);
@@ -1717,10 +1802,16 @@ namespace
 		if (pieces & (P_LIQUIDE | P_RADIATEUR | P_RADIATEUR_D)) g_refroid.appoint();
 		{	// Pièces renforcées : posées renforcées si achetées ainsi (ou réglage de l'atelier sans économie).
 			// Une pièce standard posée seule remplace la renforcée ; une réparation complète ne déclasse rien.
-			const int poseesRenf = (g_cfg.economie ? g_renfortsCommandes : (g_cfg.qualite ? P_TOUT : 0)) & pieces & ~P_LIQUIDE;
+			const int poseesRenf = (g_cfg.economie ? g_renfortsCommandes : (g_cfg.qualite == QUALITE_RENFORCEE ? P_TOUT : 0)) & pieces & ~P_LIQUIDE;
+			// 3.0 RC6 : une pièce d'occasion remplace la pièce posée, renforcée ou non ; toute autre pièce neuve la remplace
+			const int poseesOcc = (g_cfg.economie ? g_occasionsCommandes : (g_cfg.qualite == QUALITE_OCCASION ? P_TOUT : 0)) & pieces & ~P_LIQUIDE & ~poseesRenf;
 			if (pieces != P_TOUT) g_renforts &= ~(pieces & ~poseesRenf);
+			g_renforts &= ~poseesOcc;
 			g_renforts |= poseesRenf;
+			g_occasions &= ~(pieces & ~poseesOcc);
+			g_occasions |= poseesOcc;
 			g_renfortsCommandes &= ~pieces;
+			g_occasionsCommandes &= ~pieces;
 			appliquerRenforts();
 			if (!g_cfg.economie && g_motoConnue) {
 				int premier = -1, nb = 0;
@@ -1729,7 +1820,7 @@ namespace
 				if (pieces == P_TOUT || nb > 3) snprintf(quoi, sizeof(quoi), "%s", L("Réparation complète", "Full repair"));
 				else if (premier >= 0) snprintf(quoi, sizeof(quoi), nb > 1 ? "%s +%d" : "%s", N(NOMS_PIECES, premier), nb - 1);
 				else quoi[0] = 0;
-				if (quoi[0]) noterDepense(quoi, 0, poseesRenf != 0);
+				if (quoi[0]) noterDepense(quoi, 0, poseesRenf ? QUALITE_RENFORCEE : poseesOcc ? QUALITE_OCCASION : QUALITE_STANDARD);
 			}
 		}
 		++g_cpt.reparations;
@@ -1800,6 +1891,11 @@ namespace
 			if (g_chocs.fuite(c) > fuiteAvant[c] && (g_renforts & (c ? P_RADIATEUR_D : P_RADIATEUR)))
 				g_chocs.percer(c, fuiteAvant[c] + (g_chocs.fuite(c) - fuiteAvant[c]) * RENFORT);
 		if ((r & 2) && (g_renforts & P_GUIDON)) g_chocs.tordre(guidonAvant + (g_chocs.guidon() - guidonAvant) * RENFORT);
+		// 3.0 RC6 : pièces d'occasion : dégâts de chute +50 %
+		for (int c = 0; c < 2; ++c)
+			if (g_chocs.fuite(c) > fuiteAvant[c] && (g_occasions & (c ? P_RADIATEUR_D : P_RADIATEUR)))
+				g_chocs.percer(c, fuiteAvant[c] + (g_chocs.fuite(c) - fuiteAvant[c]) * OCCASION);
+		if ((r & 2) && (g_occasions & P_GUIDON)) g_chocs.tordre(guidonAvant + (g_chocs.guidon() - guidonAvant) * OCCASION);
 		int touchees = r & 3;   // 1 radiateur, 2 guidon, 16 jante av, 32 jante ar, 64 pot
 		if (mult > 0.0f && grav == CHUTE_LEGERE && !(r & 2) && g_hasardMeca() < 0.4f * mult) {
 			// Chute légère : guidon un peu tordu
@@ -1906,8 +2002,8 @@ namespace
 	{
 		if (i < 0 || i >= NB_PIECES) return;
 		const int bit = BITS_PIECES[i];
-		const bool renforce = g_cfg.qualite && bit != P_LIQUIDE;   // Bêta 3.2
-		const int prix = prixPiece(i, renforce);
+		const int qualite = qualitePour(bit);   // Bêta 3.2 ; occasion : 3.0 RC6
+		const int prix = prixPiece(i, qualite);
 		char etat[32];
 		const bool utile = etatPiece(i, etat, sizeof(etat));
 		if (bit == P_CHAINE && g_cfg.niveauChaine == CHAINE_DESACTIVEE) { afficherMessage(L("CHAÎNE DÉSACTIVÉE", "CHAIN DAMAGE OFF"), SECONDAIRE, 2000); return; }
@@ -1927,9 +2023,10 @@ namespace
 		}
 		if (g_credits < prix) { afficherMessage(L("PAS ASSEZ DE CRÉDITS", "NOT ENOUGH CREDITS"), NEGATIF, 2500); return; }
 		g_credits -= prix;
-		if (renforce) g_renfortsCommandes |= bit;
-		noterDepense(N(NOMS_PIECES, i), prix, renforce);
-		journal("Achat : %s%s (%d crédits), reste %d", NOMS_PIECES[0][i], renforce ? " (renforcée)" : "", prix, g_credits);
+		if (qualite == QUALITE_RENFORCEE) g_renfortsCommandes |= bit;
+		if (qualite == QUALITE_OCCASION) g_occasionsCommandes |= bit;
+		noterDepense(N(NOMS_PIECES, i), prix, qualite);
+		journal("Achat : %s%s (%d crédits), reste %d", NOMS_PIECES[0][i], qualite == QUALITE_RENFORCEE ? " (renforcée)" : qualite == QUALITE_OCCASION ? " (occasion)" : "", prix, g_credits);
 		if (g_saison.depasse() && !g_budgetSignale) { afficherMessage(L("BUDGET DE SAISON DÉPASSÉ", "SEASON BUDGET EXCEEDED"), ATTENTION, 3000); g_budgetSignale = true; }
 		if (!reparationManuelleAutorisee()) {
 			g_commandes |= bit;
@@ -2028,7 +2125,7 @@ namespace
 		for (const Besoin& b : besoinsAtelier()) {
 			if (!pieceACommander(b)) continue;
 			const int bit = BITS_PIECES[b.i];
-			const int prix = prixPiece(b.i, g_cfg.qualite && bit != P_LIQUIDE);
+			const int prix = prixPiece(b.i, qualitePour(bit));
 			if (g_credits - total >= prix) { pieces |= bit; total += prix; }
 			else manque = true;
 		}
@@ -2038,8 +2135,9 @@ namespace
 			return;
 		}
 		g_credits -= total;
-		if (g_cfg.qualite) g_renfortsCommandes |= pieces & ~P_LIQUIDE;
-		noterDepense(L("Réparation (touche)", "Repair (key)"), total, g_cfg.qualite != 0);
+		if (g_cfg.qualite == QUALITE_RENFORCEE) g_renfortsCommandes |= pieces & ~P_LIQUIDE;
+		if (g_cfg.qualite == QUALITE_OCCASION) g_occasionsCommandes |= pieces & ~P_LIQUIDE;
+		noterDepense(L("Réparation (touche)", "Repair (key)"), total, g_cfg.qualite);
 		journal("Achat rapide : pièces %d (%d crédits), reste %d", pieces, total, g_credits);
 		char msg[64];
 		if (!reparationManuelleAutorisee()) {
@@ -2062,19 +2160,19 @@ namespace
 	enum Element
 	{
 		// Onglet CASSE
-		EL_PRESET, EL_ACTIF, EL_STAND, EL_MOTEUR, EL_TYPE, EL_THERMIQUE, EL_PNEUS, EL_FREINS, EL_EMBRAYAGE, EL_CHAINE, EL_ENTRETIEN, EL_ROUES, EL_CHUTES,
+		EL_PRESET, EL_ACTIF, EL_STAND, EL_MOTEUR, EL_TYPE, EL_THERMIQUE, EL_PNEUS, EL_FREINS, EL_EMBRAYAGE, EL_CHAINE, EL_ENTRETIEN, EL_ROUES, EL_CHUTES, EL_TERRAIN,
 		EL_COURSE, EL_DUREE, EL_CONSERVER, EL_ECONOMIE,
 		// Onglet RÉGLAGES
 		EL_TOUCHE_REPARATION, EL_TOUCHE_MENU, EL_TOUCHE_LUNETTES, EL_TOUCHE_FICHE, EL_BOUTON_LUNETTES, EL_AXE, EL_AXE_FREIN, EL_TEST,
 		EL_VIBRATIONS, EL_SONS, EL_SON_POT, EL_BIP_DANGER, EL_FUMEE, EL_LUNETTES, EL_ALERTES, EL_EFFETS_COMMANDES, EL_EFFETS_EN_LIGNE, EL_PONT,
-		EL_WIDGET, EL_HUD_UNIQUE, EL_ENGINE_VISIBLE, EL_OMBRE, EL_TAILLE, EL_OPACITE, EL_DETAILS_MECA, EL_RIDE_VISIBLE, EL_RIDE_RAPPORT, EL_RIDE_SIZE, EL_RIDE_OPACITY, EL_ALERT_VISIBLE, EL_ALERT_SIZE, EL_ALERT_OPACITY, EL_LANGUE, EL_THEME, EL_ACCENT_R, EL_ACCENT_G, EL_ACCENT_B,
+		EL_WIDGET, EL_HUD_UNIQUE, EL_ENGINE_VISIBLE, EL_OMBRE, EL_TAILLE, EL_OPACITE, EL_DETAILS_MECA, EL_RIDE_VISIBLE, EL_RIDE_RAPPORT, EL_RIDE_SIZE, EL_RIDE_OPACITY, EL_ALERT_VISIBLE, EL_ALERT_SIZE, EL_ALERT_OPACITY, EL_LANGUE, EL_THEME, EL_ACCENT_R, EL_ACCENT_G, EL_ACCENT_B, EL_RAPPORT_BUG,
 		// Onglet ATELIER : qualité des pièces (3.2), puis une ligne par pièce
 		EL_QUALITE, EL_PIECE_0, EL_PIECE_DERNIERE = EL_PIECE_0 + NB_PIECES - 1,
 		// Onglet SUSPENSIONS : les lignes de SetupPilot MX (son ancien menu F2)
 		EL_SUSP_0, EL_SUSP_DERNIERE = EL_SUSP_0 + NB_SUSP - 1,
 		EL_A4_OBJECTIF, EL_A4_CIBLE, EL_A4_GAIN, EL_A4_BARRE, EL_A4_DETAILS, EL_A4_NOTIF,
 		// Onglet HISTORIQUE (3.2) : saison
-		EL_BUDGET, EL_NOUVELLE_SAISON,
+		EL_BUDGET, EL_CHAMPIONNAT, EL_NOUVELLE_SAISON,
 		// Onglet CARBURANT (3.4)
 		EL_CARB_ACTIF, EL_CARB_PRIX, EL_CARB_ACHAT, EL_HUILE_ACHAT, EL_VIDANGE,
 		EL_REPARER, EL_FERMER, NB_ELEMENTS
@@ -2104,7 +2202,7 @@ namespace
 
 	struct SectionNom { int premier; const char* fr; const char* en; };
 	// Sections de SetupPilot : ses lignes 0 (fiche), 3 (ressenti avant) et 7 (réglages _auto)
-	const SectionNom SECTIONS[14] = {{EL_CARB_ACTIF, "RAVITAILLEMENT", "REFUELLING"}, {EL_BUDGET, "SAISON", "SEASON"},{EL_PRESET, "CASSE", "DAMAGE"}, {EL_COURSE, "MODE RÉALISTE", "REALISM"},
+	const SectionNom SECTIONS[15] = {{EL_RAPPORT_BUG, "AIDE", "HELP"}, {EL_CARB_ACTIF, "RAVITAILLEMENT", "REFUELLING"}, {EL_BUDGET, "SAISON", "SEASON"},{EL_PRESET, "CASSE", "DAMAGE"}, {EL_COURSE, "MODE RÉALISTE", "REALISM"},
 	                                {EL_TOUCHE_REPARATION, "COMMANDES", "CONTROLS"}, {EL_VIBRATIONS, "EFFETS", "EFFECTS"},
 	                                {EL_WIDGET, "AFFICHAGE", "DISPLAY"}, {EL_RIDE_VISIBLE, "PILOTAGE", "RIDE DATA"}, {EL_ALERT_VISIBLE, "ALERTES", "ALERTS"},
 	                                {EL_LANGUE, "APPARENCE", "APPEARANCE"}, {EL_PIECE_0, "PIÈCES", "PARTS"},
@@ -2218,6 +2316,8 @@ namespace
 		const int n = static_cast<int>(liste.size());
 		return liste[static_cast<size_t>((pos + sens + n) % n)];
 	}
+
+	void creerRapportBug();   // 3.0 RC6 : défini après remplirBilan
 
 	void changerAxe(int sens)
 	{
@@ -2436,6 +2536,13 @@ namespace
 			appliquerChutes();
 			ecrireIniInt("general", "chutes", g_cfg.chutes);
 			break;
+		case EL_TERRAIN: {   // 3.0 RC6 : Auto, puis chaque terrain ; retenu pour cette piste
+			g_terrainChoix = (g_terrainChoix + sens + NB_TERRAINS + 1) % (NB_TERRAINS + 1);
+			majTerrain();
+			char cle[128]; clePiste(cle, sizeof(cle));
+			ecrireIniInt("terrains", cle, g_terrainChoix);
+			break;
+		}
 		case EL_TOUCHE_REPARATION:
 		case EL_TOUCHE_MENU:
 		case EL_TOUCHE_LUNETTES:
@@ -2475,7 +2582,7 @@ namespace
 		case EL_DETAILS_MECA: g_cfg.detailsMeca = !g_cfg.detailsMeca; ecrireIniInt("hud", "details_mecanique", g_cfg.detailsMeca); break;
 		case EL_SON_POT: g_cfg.sonPot = !g_cfg.sonPot; ecrireIniInt("general", "son_echappement", g_cfg.sonPot); if (g_cfg.sonPot) jouerSon(SON_POT); break;
 		case EL_BIP_DANGER: g_cfg.bipDanger = !g_cfg.bipDanger; ecrireIniInt("general", "bip_casse_imminente", g_cfg.bipDanger); if (g_cfg.bipDanger) jouerSon(SON_ALERTE); break;
-		case EL_QUALITE: g_cfg.qualite = !g_cfg.qualite; ecrireIniInt("atelier", "pieces_renforcees", g_cfg.qualite); break;
+		case EL_QUALITE: g_cfg.qualite = (g_cfg.qualite + sens + 3) % 3; ecrireIniInt("atelier", "pieces_renforcees", g_cfg.qualite); break;   // 3.0 RC6 : + occasion
 		case EL_BUDGET: {
 			static const int BUDGETS[] = {0, 500, 1000, 2000, 3000, 5000, 10000, 20000};
 			int i = 0; while (i < 7 && BUDGETS[i] != g_saison.budget) ++i;
@@ -2483,6 +2590,16 @@ namespace
 			g_saison.budget = BUDGETS[(i + sens + 8) % 8];
 			g_budgetSignale = false;
 			sauverPortefeuille();
+			break;
+		}
+		case EL_CHAMPIONNAT: {   // 3.0 RC6 : nombre de manches ; changer le nombre recommence le championnat
+			static const int MANCHES[] = {0, 4, 6, 8, 10, 12, 20};
+			int i = 0; while (i < 6 && MANCHES[i] != g_saison.manches) ++i;
+			if (MANCHES[i] != g_saison.manches) i = 0;
+			g_saison.manches = MANCHES[(i + sens + 7) % 7];
+			g_saison.courues = g_saison.points = g_saison.victoires = g_saison.podiums = 0;
+			sauverPortefeuille();
+			if (g_saison.manches > 0) journal("Championnat : %d manches", g_saison.manches);
 			break;
 		}
 		// Bêta 3.4 : carburant
@@ -2521,6 +2638,10 @@ namespace
 			g_huile4T.vidanger();
 			afficherMessage(L("VIDANGE FAITE", "OIL CHANGED"), POSITIF, 2000);
 			journal("Vidange 4T faite");
+			break;
+		case EL_RAPPORT_BUG:   // 3.0 RC6
+			if (sens < 0) break;
+			creerRapportBug();
 			break;
 		case EL_NOUVELLE_SAISON:
 			if (sens < 0) break;
@@ -2666,6 +2787,11 @@ namespace
 		case EL_FUMEE: libelle = L("Fumée moteur", "Engine smoke"); snprintf(valeur, taille, "%s", ouiNon(g_cfg.fumee)); break;
 		case EL_ALERTES: libelle = L("Alertes avant la casse", "Warnings before failure"); snprintf(valeur, taille, "%s", ouiNon(g_cfg.alertes)); break;
 		case EL_CHUTES: libelle = L("Casse en chute", "Crash damage"); snprintf(valeur, taille, "%s", N(NOMS_CHUTES, g_cfg.chutes)); break;
+		case EL_TERRAIN:   // 3.0 RC6
+			libelle = L("Terrain de cette piste", "Terrain of this track");
+			if (g_terrainChoix == 0) snprintf(valeur, taille, "%s (%s)", L("Auto", "Auto"), N(NOMS_TERRAINS, g_terrain));
+			else snprintf(valeur, taille, "%s", N(NOMS_TERRAINS, g_terrain));
+			break;
 		case EL_TOUCHE_REPARATION:
 			libelle = L("Touche de réparation", "Repair key");
 			if (g_capture == e) { snprintf(valeur, taille, "%s", L("Appuie...", "Press...")); couleur = ACCENT; }
@@ -2706,13 +2832,21 @@ namespace
 		case EL_BIP_DANGER: libelle = L("Bip casse imminente", "Imminent failure beep"); snprintf(valeur, taille, "%s", ouiNon(g_cfg.bipDanger)); break;
 		case EL_QUALITE:
 			libelle = L("Pièces achetées", "Parts bought");
-			snprintf(valeur, taille, "%s", g_cfg.qualite ? L("Renforcées", "Reinforced") : L("Standard", "Standard"));
-			if (g_cfg.qualite) couleur = ACCENT;
+			snprintf(valeur, taille, "%s", g_cfg.qualite == QUALITE_RENFORCEE ? L("Renforcées", "Reinforced")
+			                             : g_cfg.qualite == QUALITE_OCCASION ? L("Occasion (moitié prix, -solides)", "Used (half price, weaker)") : L("Standard", "Standard"));
+			if (g_cfg.qualite == QUALITE_RENFORCEE) couleur = ACCENT;
+			if (g_cfg.qualite == QUALITE_OCCASION) couleur = ATTENTION;
 			break;
 		case EL_BUDGET:
 			libelle = L("Budget de la saison", "Season budget");
 			if (g_saison.budget <= 0) snprintf(valeur, taille, "%s", L("Sans limite", "No limit"));
 			else snprintf(valeur, taille, "%d cr", g_saison.budget);
+			break;
+		case EL_CHAMPIONNAT:   // 3.0 RC6
+			libelle = L("Championnat (manches de course)", "Championship (race motos)");
+			if (g_saison.manches <= 0) { snprintf(valeur, taille, "%s", L("Non", "No")); couleur = MUET; }
+			else if (g_saison.championnatFini()) { snprintf(valeur, taille, L("Fini : %d pts", "Done: %d pts"), g_saison.points); couleur = POSITIF; }
+			else snprintf(valeur, taille, L("%d / %d : %d pts", "%d / %d: %d pts"), g_saison.courues, g_saison.manches, g_saison.points);
 			break;
 		case EL_CARB_ACTIF: libelle = L("Gestion du carburant", "Fuel management"); snprintf(valeur, taille, "%s", ouiNon(g_cfg.carbActif)); break;
 		case EL_CARB_PRIX: libelle = L("Prix du carburant", "Fuel price"); snprintf(valeur, taille, L("%d cr / L", "%d cr / L"), PRIX_LITRE[std::clamp(g_cfg.prixLitre, 0, 8)]); break;
@@ -2732,6 +2866,11 @@ namespace
 				if (g_cfg.economie) snprintf(valeur, taille, "%d cr", PRIX_VIDANGE_4T); else snprintf(valeur, taille, "%s", L("Faire", "Do it"));
 				couleur = g_huile4T.aFaire() ? ATTENTION : ACCENT;
 			} else { snprintf(valeur, taille, "%s", L("2 temps : -", "2-stroke: -")); couleur = MUET; }
+			break;
+		case EL_RAPPORT_BUG:   // 3.0 RC6
+			libelle = L("Rapport de bug (fichier à joindre)", "Bug report (file to attach)");
+			snprintf(valeur, taille, "%s", L("Créer", "Create"));
+			couleur = ACCENT;
 			break;
 		case EL_NOUVELLE_SAISON:
 			libelle = L("Nouvelle saison (remet les compteurs à zéro)", "New season (resets the totals)");
@@ -2775,7 +2914,7 @@ namespace
 					snprintf(valeur, taille, "%s", utile ? L("Réparer", "Repair") : "OK");
 					couleur = utile ? POSITIF : MUET;
 				} else {
-					const int prix = prixPiece(i, g_cfg.qualite && BITS_PIECES[i] != P_LIQUIDE);
+					const int prix = prixPiece(i, qualitePour(BITS_PIECES[i]));
 					snprintf(valeur, taille, "%d cr", prix);
 					couleur = !utile ? MUET : (g_credits >= prix ? POSITIF : NEGATIF);
 				}
@@ -3484,6 +3623,85 @@ namespace
 		return n;
 	}
 
+	// 3.0 RC6 : rapport de bug en un clic. Un seul fichier texte dans le dossier du jeu
+	// (Documents\PiBoSo\MX Bikes\mxb_engine_damage_rapport.txt) : version, épreuve, réglages,
+	// état de la moto, fin des journaux. Le dossier de l'utilisateur est remplacé par %USERPROFILE%.
+	// Rien n'est envoyé : le joueur joint le fichier lui-même à son message.
+	namespace rapport
+	{
+		char g_profil[MAX_PATH] = "";
+		void anonymiser(char* ligne)
+		{
+			const size_t n = strlen(g_profil);
+			if (n < 4) return;
+			for (char* p = ligne; *p; ++p) {
+				if (_strnicmp(p, g_profil, n) == 0) {
+					char reste[1024]; snprintf(reste, sizeof(reste), "%s", p + n);
+					snprintf(p, 1024 - (p - ligne), "%%USERPROFILE%%%s", reste);
+					p += 13;
+				}
+			}
+		}
+		// Copie un fichier texte (lecture partagée : le journal est encore ouvert) ; dernières lignes seulement
+		void copier(FILE* f, const char* titre, const char* chemin, int maxLignes)
+		{
+			fprintf(f, "\n===== %s =====\n", titre);
+			HANDLE h = CreateFileA(chemin, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+			if (h == INVALID_HANDLE_VALUE) { fprintf(f, "(absent)\n"); return; }
+			std::vector<char> data;
+			char tampon[8192]; DWORD lu = 0;
+			while (ReadFile(h, tampon, sizeof(tampon), &lu, nullptr) && lu > 0 && data.size() < 4u * 1024u * 1024u) data.insert(data.end(), tampon, tampon + lu);
+			CloseHandle(h);
+			std::vector<std::string> lignes; std::string cur;
+			for (char c : data) { if (c == '\n') { lignes.push_back(cur); cur.clear(); } else if (c != '\r') cur += c; }
+			if (!cur.empty()) lignes.push_back(cur);
+			const size_t debut = lignes.size() > static_cast<size_t>(maxLignes) ? lignes.size() - maxLignes : 0;
+			if (debut) fprintf(f, "(... %u lignes plus haut non copiées)\n", static_cast<unsigned>(debut));
+			for (size_t k = debut; k < lignes.size(); ++k) {
+				char l[1024]; snprintf(l, sizeof(l), "%s", lignes[k].c_str()); anonymiser(l); fprintf(f, "%s\n", l);
+			}
+		}
+	}
+
+	void creerRapportBug()
+	{
+		if (!g_dossier[0]) { afficherMessage(L("RAPPORT IMPOSSIBLE : DOSSIER INCONNU", "REPORT FAILED: UNKNOWN FOLDER"), NEGATIF, 3000); return; }
+		const char* profil = getenv("USERPROFILE");
+		snprintf(rapport::g_profil, sizeof(rapport::g_profil), "%s", profil ? profil : "");
+		if (g_log) fflush(g_log);
+		char chemin[MAX_PATH]; snprintf(chemin, sizeof(chemin), "%s\\" NOM_PLUGIN "_rapport.txt", g_dossier);
+		FILE* f = nullptr;
+		if (fopen_s(&f, chemin, "w") != 0 || !f) { afficherMessage(L("RAPPORT IMPOSSIBLE À ÉCRIRE", "COULD NOT WRITE THE REPORT"), NEGATIF, 3000); return; }
+		SYSTEMTIME st; GetLocalTime(&st);
+		fprintf(f, "MXB Engine & Tyre Damage %s - bug report / rapport de bug\n", VERSION_MOD);
+		fprintf(f, "Date: %04d-%02d-%02d %02d:%02d\n", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute);
+		fprintf(f, "Attach this file to your message on MXB-Mods or GitHub. / Joins ce fichier a ton message.\n");
+		fprintf(f, "Nothing was sent: this file stays on your PC. / Rien n'a ete envoye.\n");
+		fprintf(f, "\n===== Session =====\n");
+		fprintf(f, "Bike / moto: %s (id %s)\n", g_event.m_szBikeName[0] ? g_event.m_szBikeName : "-", g_event.m_szBikeID[0] ? g_event.m_szBikeID : "-");
+		fprintf(f, "Track / piste: %s\n", g_event.m_szTrackName[0] ? g_event.m_szTrackName : "-");
+		fprintf(f, "Online / en ligne: %s (server name: %s, other riders: %d)\n", enLigne() ? "yes" : "no", g_surServeur.load() ? "yes" : "no", g_nbAutresPilotes.load());
+		fprintf(f, "Effects on controls / effets sur les commandes: %s\n", effetsActifs() ? "active" : "off");
+		fprintf(f, "Controller plugin (.dli) / plugin manette: %s\n", manetteDetectee() ? "detected" : "not detected (optional)");
+		fprintf(f, "Language / langue: %d\n", g_langue);
+		fprintf(f, "Terrain: %s (%s)\n", NOMS_TERRAINS[1][g_terrain], g_terrainChoix ? "chosen" : "auto");
+		fprintf(f, "\n===== Bike condition / etat de la moto =====\n");
+		const int n = remplirBilan(true);
+		for (int k = 0; k < n; ++k) {
+			const LigneBilan& l = g_lignesBilan[k];
+			if (l.section) fprintf(f, "-- %s\n", l.libelle); else fprintf(f, "%s: %s\n", l.libelle, l.valeur);
+		}
+		char ini[MAX_PATH];
+		cheminIni(ini, sizeof(ini)); rapport::copier(f, NOM_PLUGIN ".ini (settings / reglages)", ini, 400);
+		char log[MAX_PATH];
+		snprintf(log, sizeof(log), "%s\\" NOM_PLUGIN ".log", g_dossier); rapport::copier(f, NOM_PLUGIN ".log", log, 300);
+		snprintf(log, sizeof(log), "%s\\" NOM_PLUGIN "_manette.log", g_dossier); rapport::copier(f, NOM_PLUGIN "_manette.log", log, 100);
+		fclose(f);
+		journal("Rapport de bug écrit : %s", chemin);
+		afficherMessage(L("RAPPORT CRÉÉ : Documents > PiBoSo > MX Bikes > mxb_engine_damage_rapport.txt",
+		                  "REPORT CREATED: Documents > PiBoSo > MX Bikes > mxb_engine_damage_rapport.txt"), POSITIF, 6000);
+	}
+
 	int remplirCarriere()
 	{
 		int n=0;
@@ -3749,7 +3967,7 @@ namespace
 		rectangle(MENU_X, MENU_Y, MENU_L, 0.003f, ACCENT);
 		icone(SPR_JAUGE, MENU_X+MENU_PAD, MENU_Y+(MENU_TITRE-ti)/2.0f, ti, ACCENT);
 		texte("MXB ENGINE & TYRE DAMAGE",MENU_X+MENU_PAD+ti*CARRE+LARGEUR_CAR,MENU_Y+0.009f,fs*1.13f,0,PRIMAIRE,POLICE_TITRE);
-		texte("3.0 RC5 - cross6200", MENU_X+MENU_PAD+ti*CARRE+LARGEUR_CAR, MENU_Y+0.034f,fs*0.75f,0,TERTIAIRE);
+		texte(VERSION_MOD " - cross6200", MENU_X+MENU_PAD+ti*CARRE+LARGEUR_CAR, MENU_Y+0.034f,fs*0.75f,0,TERTIAIRE);
 		const bool surFermer = sourisOk && dans(mx,my,xFermer(),yFermer(),lh*CARRE,lh);
 		icone(SPR_FERMER,xFermer(),yFermer(),lh,surFermer?NEGATIF:SECONDAIRE);
 		rectangle(MENU_X,MENU_Y+MENU_TITRE,MENU_NAV,h-MENU_TITRE,avecAlpha(PRIMAIRE,0.03f));
@@ -3774,10 +3992,33 @@ namespace
 			// Hauteur des lignes : tout doit tenir au-dessus des boutons
 			int sections = 0;
 			for (int i = 0; i < n; ++i) if (g_lignesBilan[i].section) ++sections;
-			const float place = yBoutons() - 0.012f - yPremiereLigne() - sections * MENU_SECTION;
+			// 3.0 RC6 : place pour la courbe d'usure du moteur sous le bilan
+			const bool graphe = g_onglet == ONGLET_BILAN && g_bilan.nCourbe > 0;
+			const float hGraphe = graphe ? 0.090f : 0.0f;
+			const float place = yBoutons() - 0.012f - yPremiereLigne() - sections * MENU_SECTION - hGraphe;
 			const float hl = std::min(0.92f * MENU_LIGNE, place / std::max(1, n - sections));
 			const float droite = MENU_X + MENU_L - MENU_PAD;
 			const float bas = dessinerLignesBilan(n, xContenu(), droite, yPremiereLigne(), hl, fs);
+			if (graphe) {   // 3.0 RC6 : barres d'usure moteur, couleur = cause
+				const float largeur = droite - xContenu();
+				const float yt = bas + 0.008f, h = 0.040f, yb = yt + 0.018f;
+				char t[96];
+				const int secondes = static_cast<int>(g_bilan.dureeTranche + 0.5f);
+				snprintf(t, sizeof(t), L("USURE MOTEUR PENDANT LA SORTIE (1 barre = %d s)", "ENGINE WEAR DURING THE RUN (1 bar = %d s)"), secondes);
+				texte(t, xContenu(), yt, fs * 0.72f, 0, MUET, POLICE_GRASSE);
+				float maxi = 0.0f;
+				for (int i = 0; i < g_bilan.nCourbe; ++i) maxi = std::max(maxi, g_bilan.courbe[i]);
+				const float lb = largeur / Bilan::NB_COURBE;
+				rectangle(xContenu(), yb + h, largeur, 0.0015f, avecAlpha(PRIMAIRE, 0.15f));
+				for (int i = 0; i < g_bilan.nCourbe; ++i) {
+					const float v = maxi > 0.0f ? g_bilan.courbe[i] / maxi : 0.0f;
+					const float hb = std::max(0.002f, h * v);
+					const unsigned long c = g_bilan.cause[i] == 2 ? NEGATIF : g_bilan.cause[i] == 1 ? ATTENTION : SECONDAIRE;
+					rectangle(xContenu() + i * lb + lb * 0.15f, yb + h - hb, lb * 0.7f, hb, c);
+				}
+				texte(L("rouge : chute   orange : rupteur ou surrégime", "red: crash   orange: rev limiter or over-rev"),
+				      xContenu(), yb + h + 0.005f, fs * 0.62f, 0, TERTIAIRE);
+			}
 			if (g_onglet == ONGLET_CARRIERE && g_barreA4) {
 				const float largeur = droite - xContenu();
 				rectangle(xContenu(), bas + 0.003f, largeur, 0.004f, MUET);
@@ -3801,7 +4042,7 @@ namespace
 				const float fl = std::min(fs, fs*(xc-xContenu()-0.010f)/(std::max<size_t>(1,strlen(libelle))*LARGEUR_CAR));
 				texte(libelle, xContenu(), y+(MENU_LIGNE-fl)/2.0f, fl, 0, choisi ? PRIMAIRE : SECONDAIRE);
 				// Contrôle « <  valeur  > » (les touches s'ouvrent en capture, sans flèches)
-				const bool capture = (e == EL_TOUCHE_REPARATION || e == EL_TOUCHE_MENU || e == EL_TOUCHE_LUNETTES || e == EL_TOUCHE_FICHE || estPiece(e) || e == EL_NOUVELLE_SAISON ||
+				const bool capture = (e == EL_TOUCHE_REPARATION || e == EL_TOUCHE_MENU || e == EL_TOUCHE_LUNETTES || e == EL_TOUCHE_FICHE || estPiece(e) || e == EL_NOUVELLE_SAISON || e == EL_RAPPORT_BUG ||
 				                       e == EL_CARB_ACHAT || e == EL_HUILE_ACHAT || e == EL_VIDANGE || (estSusp(e) && suspBouton(e)));
 				rectangle(xc, y + 0.004f, MENU_CONTROLE, MENU_LIGNE - 0.008f, avecAlpha(PRIMAIRE, choisi ? 0.10f : 0.05f));
 				if (!capture) {
@@ -3867,7 +4108,7 @@ namespace
 				if (priorite >= 0) {
 					const char* nom = N(NOMS_PIECES, priorite);
 					if (g_cfg.economie)
-						snprintf(ligne2, sizeof(ligne2), L("Priorité : %s (%d cr)", "Priority: %s (%d cr)"), nom, prixPiece(priorite, g_cfg.qualite && BITS_PIECES[priorite] != P_LIQUIDE));
+						snprintf(ligne2, sizeof(ligne2), L("Priorité : %s (%d cr)", "Priority: %s (%d cr)"), nom, prixPiece(priorite, qualitePour(BITS_PIECES[priorite])));
 					else
 						snprintf(ligne2, sizeof(ligne2), L("Priorité : %s", "Priority: %s"), nom);
 					const float largeur = MENU_X + MENU_L - MENU_PAD - xContenu();
@@ -3880,7 +4121,7 @@ namespace
 					for (int i = 0; i < NB_PIECES; ++i) {
 						if (!(plan & BITS_PIECES[i])) continue;
 						++nombre;
-						budget += prixPiece(i, g_cfg.qualite && BITS_PIECES[i] != P_LIQUIDE);
+						budget += prixPiece(i, qualitePour(BITS_PIECES[i]));
 					}
 					if (g_cfg.economie)
 						snprintf(ligne2, sizeof(ligne2), L("Entretien prévu : %d pièce(s), %d cr", "Planned service: %d part(s), %d cr"), nombre, budget);
@@ -4231,7 +4472,7 @@ int Startup(char* _szSavePath)
 		char chemin[MAX_PATH];
 		snprintf(chemin, sizeof(chemin), "%s\\" NOM_PLUGIN ".log", g_dossier);
 		fopen_s(&g_log, chemin, "w");
-		journal("MXB Engine & Tyre Damage 3.0 RC5 (cross6200) démarré");
+		journal("MXB Engine & Tyre Damage " VERSION_MOD " (cross6200) démarré");
 		g_modele = ModeleDegats(static_cast<uint32_t>(GetTickCount64()));
 		chargerReglages();
 		chargerPortefeuille();
@@ -4293,6 +4534,13 @@ void EventInit(void* _pData, int _iDataSize)
 		g_typeDetecte = devinerTypeMoteur(g_event.m_szCategory, g_event.m_szBikeName);
 		g_cylindree = devinerCylindree(g_event.m_szCategory, g_event.m_szBikeName);   // Bêta 3.3
 		journal("Cylindrée devinée : %d cm3 (0 = inconnue)", g_cylindree);
+		{	// 3.0 RC6 : terrain de la piste
+			g_event.m_szTrackID[sizeof(g_event.m_szTrackID) - 1] = 0;
+			char chemin[MAX_PATH], cle[128]; cheminIni(chemin, sizeof(chemin)); clePiste(cle, sizeof(cle));
+			g_terrainChoix = std::clamp(int(GetPrivateProfileIntA("terrains", cle, 0, chemin)), 0, int(NB_TERRAINS));
+			majTerrain();
+			journal("Terrain : %s (%s)", NOMS_TERRAINS[0][g_terrain], g_terrainChoix ? "choisi" : "deviné d'après le nom");
+		}
 		chargerMoto();
 	} catch (...) {}
 }
@@ -4517,7 +4765,21 @@ void RaceClassification(void* _pData, int _iDataSize, void* _pArray, int _iElemS
 		g_dernierePlace = abandon ? 0 : place;
 		g_derniersPartants = classes;
 		g_gainPlace = 0;
-		if (abandon) { journal("Manche %d : abandon ou disqualification, pas de prime", c.m_iSession - 5); return; }
+		auto championnat = [&](int placeComptee) {   // 3.0 RC6
+			if (!g_cfg.actif) return;
+			const int pts = g_saison.compterManche(placeComptee);
+			if (pts < 0) return;
+			sauverPortefeuille();
+			char m[96];
+			if (g_saison.championnatFini())
+				snprintf(m, sizeof(m), L("CHAMPIONNAT TERMINÉ : %d PTS, %d VICTOIRE(S)", "CHAMPIONSHIP OVER: %d PTS, %d WIN(S)"), g_saison.points, g_saison.victoires);
+			else if (placeComptee > 0)   // la place reste affichée avec les points
+				snprintf(m, sizeof(m), L("%de - CHAMPIONNAT %d/%d : +%d PTS (%d)", "P%d - CHAMPIONSHIP %d/%d: +%d PTS (%d)"), placeComptee, g_saison.courues, g_saison.manches, pts, g_saison.points);
+			else snprintf(m, sizeof(m), L("ABANDON - CHAMPIONNAT %d/%d : 0 PT (%d)", "DNF - CHAMPIONSHIP %d/%d: 0 PTS (%d)"), g_saison.courues, g_saison.manches, g_saison.points);
+			afficherMessage(m, POSITIF, 5000);
+			journal("Championnat : manche %d/%d, %d points (total %d)", g_saison.courues, g_saison.manches, pts, g_saison.points);
+		};
+		if (abandon) { journal("Manche %d : abandon ou disqualification, pas de prime", c.m_iSession - 5); championnat(0); return; }
 		const int gain = gainPlace(place, classes);
 		if (gain > 0 && g_cfg.economie && g_cfg.actif) {
 			gagnerCredits(gain);
@@ -4529,6 +4791,7 @@ void RaceClassification(void* _pData, int _iDataSize, void* _pArray, int _iElemS
 		else snprintf(msg, sizeof(msg), L("%de SUR %d", "P%d OF %d"), place, classes);
 		afficherMessage(msg, g_gainPlace > 0 ? POSITIF : SECONDAIRE, 4000);
 		journal("Manche %d : %de sur %d, prime %d crédits", c.m_iSession - 5, place, classes, g_gainPlace);
+		championnat(place);
 	} catch (...) {}
 }
 
@@ -4607,7 +4870,7 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 		auto appliquerChoc = [&](int roue, float choc) {
 			{	// Bêta 3.2 : gros choc, la jante encaisse
 				const bool avant = g_roues.voilee(roue);
-				g_roues.reception(roue, choc);
+				g_roues.reception(roue, choc * g_fTerrain.jantes);   // 3.0 RC6 : sol dur, supercross
 				if (!avant && g_roues.voilee(roue)) {
 					afficherMessage(roue == 0 ? L("JANTE AVANT VOILÉE", "FRONT RIM BENT") : L("JANTE ARRIÈRE VOILÉE", "REAR RIM BENT"), NEGATIF, 3000);
 					journal("Jante %s voilée (choc %.1f m/s)", roue == 0 ? "avant" : "arrière", choc);
@@ -4684,6 +4947,7 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 		g_chutePrecedente = d.m_iCrashed;
 		g_bilan.tempsRupteur = g_modele.tempsRupteur();
 		g_bilan.surregimes = g_modele.nbSurregimes();
+		if (g_vitesse > 1.0f || d.m_iRPM > 0) g_bilan.avancerCourbe(g_modele.usureMoteur() - usureMoteurAvant, dt);   // 3.0 RC6
 
 		// --- Heures de roulage et révision
 		if (d.m_iRPM > 0) {
@@ -4766,8 +5030,8 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 		// --- Bêta 3.1 : filtre à air et joints de fourche
 		if (!d.m_iCrashed) {
 			const float avantFiltre = g_filtre.encrassement(), avantJoints = g_joints.usure();
-			g_filtre.mettreAJour(g_vitesse, d.m_fThrottle, g_pneus[1].glissement(), e.roueAuSol[1] != 0, dt);
-			g_joints.mettreAJour(g_vitesse > 1.0f && d.m_iRPM > 0, dt);
+			g_filtre.mettreAJour(g_vitesse, d.m_fThrottle, g_pneus[1].glissement(), e.roueAuSol[1] != 0, dt * g_fTerrain.filtre);
+			g_joints.mettreAJour(g_vitesse > 1.0f && d.m_iRPM > 0, dt * g_fTerrain.joints);
 			// Bêta 3.4 : carburant (lecture du niveau du jeu, pleins, alertes) et huile 4T
 			{
 				const float ajout = g_carb.lire(d.m_fFuel, g_event.m_fMaxFuel, g_vitesse > 1.0f && d.m_iRPM > 0, dt);
@@ -4828,7 +5092,7 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 		if (!d.m_iCrashed) {
 			for (int i = 0; i < 2; ++i) {
 				const float avant = g_pneus[i].usure();
-				g_pneus[i].mettreAJour(g_vitesse, d.m_afWheelSpeed[i], e.roueAuSol[i] != 0, dt);
+				g_pneus[i].mettreAJour(g_vitesse, d.m_afWheelSpeed[i], e.roueAuSol[i] != 0, dt * g_fTerrain.pneus);
 				g_bilan.usurePneus[i] += std::max(0.0f, g_pneus[i].usure() - avant);
 				for (float seuil : {50.0f, 80.0f})
 					if (avant < seuil && g_pneus[i].usure() >= seuil) {
@@ -4843,7 +5107,7 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 		if (g_cfg.niveauChaine != CHAINE_DESACTIVEE) {
 			const float avant = g_chaine.usure();
 			const bool enPrise = d.m_iGear > 0 && g_vitesse > 1.0f && !d.m_iCrashed;
-			g_chaine.mettreAJour(enPrise, d.m_fThrottle, e.roueAuSol[1] ? g_pneus[1].glissement() : 0.0f, dt);
+			g_chaine.mettreAJour(enPrise, d.m_fThrottle, e.roueAuSol[1] ? g_pneus[1].glissement() : 0.0f, dt * g_fTerrain.chaine);
 			g_bilan.usureChaine += std::max(0.0f, g_chaine.usure() - avant);
 			if (avant < 80.0f && g_chaine.usure() >= 80.0f && !g_chaine.cassee()) {
 				afficherMessage(L("CHAÎNE DÉTENDUE", "CHAIN STRETCHED"), ATTENTION, 3000);

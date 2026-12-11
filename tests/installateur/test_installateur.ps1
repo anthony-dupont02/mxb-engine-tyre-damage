@@ -1,4 +1,4 @@
-# Test réel de INSTALL.bat et UNINSTALL.bat sur Windows (GitHub Actions, windows-latest).
+﻿# Test réel de INSTALL.bat et UNINSTALL.bat sur Windows (GitHub Actions, windows-latest).
 # Usage : powershell -File tests\installateur\test_installateur.ps1 <dossier du paquet décompressé>
 # Crée un faux MX Bikes (mxbikes.exe vide, xinput64.dli du "jeu", anciens plugins),
 # envoie les réponses au clavier par l'entrée standard et vérifie chaque fichier.

@@ -787,5 +787,87 @@ int main(){
         modifierElement(EL_OMBRE, 1); assert(g_cfg.ombreTextes == 1); modifierElement(EL_OMBRE, -1); assert(g_cfg.ombreTextes == 0);
         std::cout << "OK: per-part repair time, HUD text shadow, maintenance due dates.\n";
     }
+    {   // 3.0 RC6 : rapport de bug : dossier de l'utilisateur masqué, ligne du menu, échec propre sans dossier
+        snprintf(rapport::g_profil, sizeof(rapport::g_profil), "%s", "C:\\Users\\Bob");
+        char l[1024]; snprintf(l, sizeof(l), "%s", "Log: c:\\users\\BOB\\Documents\\PiBoSo et C:\\Users\\Bob\\Desktop");
+        rapport::anonymiser(l);
+        assert(strcmp(l, "Log: %USERPROFILE%\\Documents\\PiBoSo et %USERPROFILE%\\Desktop") == 0);
+        char lib[160] = "", val[64] = ""; unsigned long c = 0; const char* libelle = nullptr; (void)lib;
+        assert(ongletDe(EL_RAPPORT_BUG) == 5 && premiereLigne(5) <= EL_RAPPORT_BUG && EL_RAPPORT_BUG < finLignes(5));
+        g_dossier[0] = '\0'; g_finMessage = 0;
+        modifierElement(EL_RAPPORT_BUG, 1);
+        assert(g_finMessage > 0 && g_message[0] != 0);   // pas de dossier : message clair, pas de plantage
+        (void)val; (void)c; (void)libelle;
+        std::cout << "OK: bug report (user folder hidden, menu line, no crash without folder).\n";
+    }
+    {   // 3.0 RC6 : terrain deviné d'après le nom ; « Normal » ne change rien
+        assert(devinerTerrain("Lommel", "") == TERRAIN_SABLE);
+        assert(devinerTerrain("MXGP of Valkenswaard 2026", "") == TERRAIN_SABLE);
+        assert(devinerTerrain("Muddy Creek", "") == TERRAIN_BOUE);
+        assert(devinerTerrain("Anaheim SX", "") == TERRAIN_SUPERCROSS);
+        assert(devinerTerrain("Supercross Paris", "") == TERRAIN_SUPERCROSS);
+        assert(devinerTerrain("Glen Helen", "") == TERRAIN_NORMAL);
+        assert(devinerTerrain("Bahrain GP", "") == TERRAIN_NORMAL);      // « rain » : mot entier seulement
+        assert(devinerTerrain("Essex Raceway", "") == TERRAIN_NORMAL);   // « sx » : mot entier seulement
+        assert(devinerTerrain("", "hawkstone_park") == TERRAIN_SABLE);  // identifiant
+        const FacteursTerrain n = facteursTerrain(TERRAIN_NORMAL);
+        assert(n.filtre == 1.0f && n.chaine == 1.0f && n.pneus == 1.0f && n.jantes == 1.0f && n.joints == 1.0f);
+        assert(facteursTerrain(TERRAIN_SABLE).filtre > 1.0f && facteursTerrain(TERRAIN_BOUE).chaine > 1.0f && facteursTerrain(TERRAIN_DUR).pneus > 1.0f);
+        // Choix du joueur : Auto -> Normal -> Sable ... -> Auto
+        snprintf(g_event.m_szTrackName, sizeof(g_event.m_szTrackName), "%s", "Lommel"); g_event.m_szTrackID[0] = 0;
+        g_terrainChoix = 0; majTerrain(); assert(g_terrain == TERRAIN_SABLE);
+        modifierElement(EL_TERRAIN, 1); assert(g_terrainChoix == 1 && g_terrain == TERRAIN_NORMAL && g_fTerrain.filtre == 1.0f);
+        modifierElement(EL_TERRAIN, -1); assert(g_terrainChoix == 0 && g_terrain == TERRAIN_SABLE);
+        // Le sable encrasse le filtre plus vite que la même sortie sur terrain normal
+        ModeleFiltre fa, fb; fa.reglages.multiplicateur = fb.reglages.multiplicateur = 1.0f;
+        for (int k = 0; k < 600; ++k) { fa.mettreAJour(15.0f, 0.8f, 1.0f, true, 0.1f); fb.mettreAJour(15.0f, 0.8f, 1.0f, true, 0.1f * facteursTerrain(TERRAIN_SABLE).filtre); }
+        assert(fb.encrassement() > fa.encrassement() * 1.5f);
+        g_terrainChoix = 0; g_event.m_szTrackName[0] = 0; majTerrain();
+        std::cout << "OK: terrain guess (sand, mud, SX, whole words), menu choice, faster filter wear in sand.\n";
+    }
+    {   // 3.0 RC6 : pièces d'occasion : moitié prix, usure x1,5, remplacées par une pièce neuve
+        assert(prixPiece(PIECE_FILTRE, QUALITE_OCCASION) * 2 <= PRIX_PIECES[PIECE_FILTRE] + 1);
+        assert(prixPiece(PIECE_FILTRE, QUALITE_RENFORCEE) > PRIX_PIECES[PIECE_FILTRE]);
+        g_cfg.qualite = QUALITE_STANDARD; assert(qualitePour(P_LIQUIDE) == QUALITE_STANDARD);
+        modifierElement(EL_QUALITE, 1); assert(g_cfg.qualite == QUALITE_RENFORCEE);
+        modifierElement(EL_QUALITE, 1); assert(g_cfg.qualite == QUALITE_OCCASION);
+        assert(qualitePour(P_LIQUIDE) == QUALITE_STANDARD && qualitePour(P_FILTRE) == QUALITE_OCCASION);
+        modifierElement(EL_QUALITE, 1); assert(g_cfg.qualite == QUALITE_STANDARD);
+        g_renforts = 0; g_occasions = P_FILTRE; assert(facteurRenfort(P_FILTRE) == OCCASION && facteurRenfort(P_JOINTS) == 1.0f);
+        g_renforts = P_JOINTS; assert(facteurRenfort(P_JOINTS) == RENFORT);
+        g_renforts = 0; g_occasions = 0;
+        std::cout << "OK: used parts (half price, x1.5 wear), quality cycle, coolant always standard.\n";
+    }
+    {   // 3.0 RC6 : championnat
+        Saison c; assert(c.compterManche(1) == -1);             // pas de championnat
+        c.manches = 3;
+        assert(c.compterManche(1) == 25 && c.compterManche(3) == 20 && c.compterManche(0) == 0);
+        assert(c.championnatFini() && c.points == 45 && c.victoires == 1 && c.podiums == 2);
+        assert(c.compterManche(1) == -1 && c.points == 45);   // fini : plus rien ne compte
+        assert(Saison::pointsPlace(20) == 1 && Saison::pointsPlace(21) == 0);
+        c.nouvelle(); assert(c.manches == 3 && c.courues == 0 && c.points == 0);
+        g_saison = Saison{}; modifierElement(EL_CHAMPIONNAT, 1); assert(g_saison.manches == 4);
+        modifierElement(EL_CHAMPIONNAT, -1); assert(g_saison.manches == 0);
+        std::cout << "OK: championship points (25-22-20...), DNF, end of championship.\n";
+    }
+    {   // 3.0 RC6 : courbe d'usure moteur : tranches, cause, compression quand c'est plein
+        Bilan b;
+        for (int k = 0; k < 300; ++k) b.avancerCourbe(0.01f, 0.1f);   // 30 s
+        assert(b.nCourbe == 1 && b.cause[0] == 0 && std::fabs(b.courbe[0] - 3.0f) < 0.01f);
+        b.chutes = 1; for (int k = 0; k < 300; ++k) b.avancerCourbe(0.0f, 0.1f);
+        assert(b.nCourbe == 2 && b.cause[1] == 2);
+        for (int k = 0; k < 38 * 300 + 300; ++k) b.avancerCourbe(0.001f, 0.1f);   // dépasse 40 tranches
+        assert(b.nCourbe <= Bilan::NB_COURBE && b.dureeTranche == 60.0f && b.cause[0] == 2);
+        std::cout << "OK: engine wear graph (30 s bars, crash colour, merges when full).\n";
+    }
+    {   // 3.0 RC6 : chaque onglet tient au-dessus des boutons avec les nouvelles lignes
+        for (int o = 1; o < NB_ONGLETS; ++o) {
+            g_onglet = o;
+            for (int e = premiereLigne(o); e < finLignes(o); ++e)
+                if (yElement(e) + MENU_LIGNE > yBoutons() + 1e-4f) { std::cout << "onglet " << o << " ligne " << e << " deborde\n"; assert(false); }
+        }
+        g_onglet = 0;
+        std::cout << "OK: every menu tab fits above the buttons.\n";
+    }
     std::cout<<"OK: "<<hudChecks<<" HUD variants, 7 simultaneous alerts, no out-of-panel drawing.\nALL BETA 1 TESTS PASS\n";
 }
