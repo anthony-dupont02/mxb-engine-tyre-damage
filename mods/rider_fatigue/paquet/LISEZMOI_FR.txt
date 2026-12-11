@@ -1,0 +1,53 @@
+﻿MXB Rider Fatigue 0.1 - VERSION DE TEST - par cross6200
+=======================================================
+
+Plugin MX Bikes séparé, à tester avant de l'ajouter à MXB Engine & Tyre
+Damage. Il marche avec ou sans MXB Engine & Tyre Damage.
+
+CE QU'IL FAIT
+- Fatigue du pilote : elle monte en roulant (plus vite à fond, au freinage,
+  sur les grosses réceptions et après une chute) et redescend au repos
+  (arrêt, stand, menus, jeu fermé : environ 10 min pour tout récupérer).
+- Bras tétanisés au-delà de 65 % de fatigue.
+- Blessures après les chutes rapides : poignet droit, main gauche, épaule,
+  côtes, genou, cheville, commotion ; légère, moyenne ou grave. Une chute
+  à moins de 22 km/h ne blesse pas. Une blessure au même endroit
+  s'aggrave.
+- Guérison en temps réel, même jeu fermé : légère 30 min, moyenne 6 h,
+  grave 48 h.
+- Médecin (menu) : soigne tout de suite une blessure légère ou moyenne ;
+  une grave redevient moyenne avec un quart du temps restant. Les prix
+  (80, 300, 900 crédits) sont SIMULÉS dans cette version : ils sont
+  comptés dans « Frais médicaux » mais ne touchent pas tes crédits de
+  MXB Engine & Tyre Damage.
+
+CE QU'IL NE FAIT PAS (VERSION DE TEST)
+Il ne modifie PAS tes commandes. Le panneau montre ce que la fatigue et
+les blessures feraient (« gaz -15 % », « tire à gauche »...). Ces effets
+seront appliqués quand le module sera intégré à MXB Engine & Tyre Damage
+(avec son plugin manette optionnel, hors ligne seulement).
+
+EN JEU
+- Panneau PILOTE en bas à gauche, pendant que tu roules.
+- Ctrl+F7 : menu. Haut / Bas pour choisir, Gauche / Droite ou Entrée pour
+  changer, Ctrl+F7 ou Échap pour fermer.
+- Réglages : activé, intensité (douce, normale, dure), panneau, médecin,
+  remise à zéro.
+
+INSTALLATION
+Ferme MX Bikes, décompresse le zip, double-clique INSTALL.bat (il montre
+ce qu'il va copier et attend Y/N ; il ne supprime rien).
+Désinstallation : UNINSTALL.bat.
+
+SUR TON PC
+Pas d'Internet, pas de registre. Fichiers : mxb_rider_fatigue.dlo et
+mxb_rider_fatigue_data dans MX Bikes\plugins ; mxb_rider_fatigue.ini
+(réglages, fatigue, blessures) et mxb_rider_fatigue.log dans
+Documents\PiBoSo\MX Bikes.
+
+DONNE TON AVIS
+Ce qui est trop fort, trop faible, trop souvent : dis-le avant
+l'intégration. Joins mxb_rider_fatigue.log si quelque chose cloche.
+
+Licence : GNU GPL v3 (LICENCE.txt). Code : 
+https://github.com/anthony-dupont02/mxb-engine-tyre-damage (dossier mods/rider_fatigue)

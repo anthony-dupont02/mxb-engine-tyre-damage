@@ -75,13 +75,20 @@ jobs:
         shell: pwsh
         run: |
           gh run download ${{ github.run_id }} -n mxb-engine-tyre-damage -D artefact
-          $zip = Get-ChildItem artefact -Recurse -Filter *.zip | Select-Object -First 1
+          $zip = Get-ChildItem artefact -Recurse -Filter 'MXB_Engine_Tyre_Damage_*.zip' | Select-Object -First 1
           Expand-Archive $zip.FullName -DestinationPath paquet_test
+          $rider = Get-ChildItem artefact -Recurse -Filter 'MXB_Rider_Fatigue_*.zip' | Select-Object -First 1
+          Expand-Archive $rider.FullName -DestinationPath rider_test
       - name: INSTALL.bat and UNINSTALL.bat
         shell: pwsh
         run: |
           $dir = (Get-ChildItem paquet_test -Directory | Select-Object -First 1).FullName
           powershell -NoProfile -ExecutionPolicy Bypass -File tests\installateur\test_installateur.ps1 $dir
+      - name: MXB Rider Fatigue (test mod) INSTALL.bat and UNINSTALL.bat
+        shell: pwsh
+        run: |
+          $dir = (Get-ChildItem rider_test -Directory | Select-Object -First 1).FullName
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests\installateur\test_rider.ps1 $dir
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
