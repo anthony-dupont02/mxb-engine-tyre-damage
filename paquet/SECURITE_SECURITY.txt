@@ -1,4 +1,4 @@
-﻿MXB Engine & Tyre Damage 3.0 RC5 - SECURITE / SECURITY
+﻿MXB Engine & Tyre Damage 3.0 RC6 - SECURITE / SECURITY
 ============================================================
 
 Ce fichier dit exactement ce que fait le mod sur ton PC. L'analyse de
@@ -91,6 +91,10 @@ Dans Documents\PiBoSo\MX Bikes, par le mod en jeu :
   heures, credits, saison, historique des chutes et de l'atelier,
   statistiques par moto), mxb_engine_damage.log et
   mxb_engine_damage_manette.log (journaux) ;
+- mxb_engine_damage_rapport.txt : SEULEMENT quand tu cliques sur
+  STYLE > AIDE > "Rapport de bug" (3.0 RC6). Version, reglages, etat de la
+  moto, fin des journaux ; ton dossier Windows y est remplace par
+  %USERPROFILE%. Rien n'est envoye : c'est toi qui le joins a ton message.
 - suspension_lab\ (SetupPilot MX : config.ini, reglages.ini, rapports,
   telemetrie, historique.csv). Si un ancien dossier mxb_garage (MXB
   Garage) existe et que suspension_lab n'existe pas encore, son contenu
@@ -236,6 +240,10 @@ In Documents\PiBoSo\MX Bikes, by the mod in game:
   hours, credits, season, crash and workshop history, per-bike
   statistics), mxb_engine_damage.log and
   mxb_engine_damage_manette.log (logs);
+- mxb_engine_damage_rapport.txt: ONLY when you click STYLE > HELP >
+  "Bug report" (3.0 RC6). Version, settings, bike condition, end of the
+  logs; your Windows folder is replaced by %USERPROFILE%. Nothing is sent:
+  you attach it to your message yourself.
 - suspension_lab\ (SetupPilot MX: config.ini, reglages.ini, reports,
   telemetry, historique.csv). If an old mxb_garage folder (MXB Garage)
   exists and suspension_lab does not yet, its content is COPIED once into

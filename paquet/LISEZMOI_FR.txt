@@ -1,4 +1,4 @@
-﻿MXB Engine & Tyre Damage 3.0 RC5 - par cross6200
+﻿MXB Engine & Tyre Damage 3.0 RC6 - par cross6200
 =================================================
 
 Un plugin pour MX Bikes : le moteur s'use, les pneus s'usent et crèvent,
@@ -8,7 +8,7 @@ SetupPilot MX (analyseur de suspensions) est inclus.
 Marche hors ligne et en ligne (seulement sur TA moto), avec ou sans
 MXBMRP3. En français, anglais, espagnol, italien, allemand et portugais.
 
-RC5 = version candidate : tout est prêt, les derniers retours de piste
+RC6 = version candidate : tout est prêt, les derniers retours de piste
 seront corrigés avant la 3.0 finale.
 
 INSTALLATION

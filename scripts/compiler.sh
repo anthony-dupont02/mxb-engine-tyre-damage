@@ -22,6 +22,8 @@ for t in tests test_stp test_alpha2 test_alpha3 test_equilibre; do
   echo "OK  $t"; rm -rf "$d"
 done
 
+if command -v node >/dev/null; then node apercu/test_analyseur.cjs >/dev/null && echo "OK  analyseur SetupPilot (HTML)"; fi
+
 # 3. Plugins Windows (compilation reproductible)
 rm -rf build-win
 cmake -S . -B build-win -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64.cmake >/dev/null

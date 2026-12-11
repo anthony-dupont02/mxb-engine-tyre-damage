@@ -1,11 +1,11 @@
-﻿MXB Engine & Tyre Damage 3.0 RC5 - por cross6200
+﻿MXB Engine & Tyre Damage 3.0 RC6 - por cross6200
 =================================================
 
 Plugin para MX Bikes: o motor gasta-se, os pneus desgastam-se e furam,
 travões e embraiagem aquecem, a corrente acaba por partir, as quedas
 deixam danos e a moto perde mesmo potência. SetupPilot MX (análise de
 suspensões) incluído. Offline e online (só a TUA moto), com ou sem
-MXBMRP3. RC5 = versão candidata.
+MXBMRP3. RC6 = versão candidata.
 
 INSTALAÇÃO
 1. Fecha o MX Bikes e extrai o zip.

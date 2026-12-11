@@ -49,11 +49,11 @@ if not exist "%DOCS%" goto bureau
 echo.
 echo Also delete this mod's settings, bike wear, credits and logs?
 echo   %DOCS%\mxb_engine_damage.ini, mxb_engine_damage_motos.ini,
-echo   mxb_engine_damage.log, mxb_engine_damage_manette.log
+echo   mxb_engine_damage.log, mxb_engine_damage_manette.log, mxb_engine_damage_rapport.txt
 echo Supprimer aussi les reglages, l'usure des motos, les credits et les journaux de ce mod ?
 choice /C YN /M "(Y = delete/supprimer, N = keep/garder)"
 if errorlevel 2 goto suspension
-for %%F in (mxb_engine_damage.ini mxb_engine_damage_motos.ini mxb_engine_damage.log mxb_engine_damage_manette.log mxb_engine_damage.log.old) do if exist "%DOCS%\%%F" del /F /Q "%DOCS%\%%F" && echo Deleted / Supprime : %%F
+for %%F in (mxb_engine_damage.ini mxb_engine_damage_motos.ini mxb_engine_damage.log mxb_engine_damage_manette.log mxb_engine_damage.log.old mxb_engine_damage_rapport.txt) do if exist "%DOCS%\%%F" del /F /Q "%DOCS%\%%F" && echo Deleted / Supprime : %%F
 
 :suspension
 if not exist "%DOCS%\suspension_lab" goto auto

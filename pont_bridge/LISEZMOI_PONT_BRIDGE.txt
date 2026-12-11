@@ -43,3 +43,12 @@ BETA 3.2
 rimBend[2] (jantes voilees 0-100 %), coolantLevel (liquide 0-100 %),
 exhaustDamage (pot 0-100 %), engineTempEstimated (temperature du jeu +
 manque de liquide, estimation). Taille et version inchangees.
+
+3.0 RC6
+terrain (0 normal, 1 sable, 2 boue, 3 sol dur, 4 supercross),
+championshipPoints (points du championnat en cours, -1 = aucun),
+usedParts (pieces d'occasion posees). Taille et version inchangees.
+Guide complet pour les auteurs de mods (anglais) : docs/BRIDGE.md sur
+https://github.com/anthony-dupont02/mxb-engine-tyre-damage
+New fields: terrain, championshipPoints, usedParts. Same size and version.
+Full guide for mod authors: docs/BRIDGE.md in the GitHub repository.

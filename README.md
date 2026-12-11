@@ -5,9 +5,32 @@ the chain snaps, crashes leave marks, and there is a workshop with credits.
 **SetupPilot MX** (a suspension analyzer) is built in. Available in English, French, Spanish,
 Italian, German and Portuguese.
 
+![MXB Engine & Tyre Damage](docs/images/mxb_engine_tyre_damage.jpg)
+
 - Author: **cross6200**
 - Download: [MXB-Mods](https://mxb-mods.com/mxb-engine-tyre-damage-2/) or the [GitHub releases](../../releases)
 - Licence: **GNU GPL v3** ([LICENSE](LICENSE)). The bridge header `pont_bridge/mxb_engine_damage_bridge.h` is MIT.
+
+## Features
+
+- **Mechanics**: engine (rev limiter, over-revs, heat, crashes), tyres (wear, flats), brakes, clutch, chain, air filter,
+  fork seals, rims and spokes, wheel bearings, exhaust, radiators and coolant, fuel and oil.
+- **Terrain** (3.0 RC6): sand, mud, hard pack and supercross change how fast the filter, chain, tyres, rims and fork seals
+  wear. Guessed from the track name, or chosen per track (DAMAGE tab).
+- **Workshop and economy** (optional): credits earned by riding and racing, standard, reinforced or **used** parts
+  (half price, wear 1.5x faster), race mode with pit repairs only, season budget.
+- **Championship** (3.0 RC6): 4 to 20 race motos, MX points (25-22-20…), wins and podiums (HISTORY tab).
+- **Run summary** with an **engine wear graph** (one bar per 30 s, red = crash, orange = limiter or over-rev).
+- **SetupPilot MX**: live suspension analysis in game, setup sheet (key 5), and a browser analyzer with telemetry,
+  lap comparison, track map and a **test A vs test B verdict** with advice for each track type.
+- **Bug report in one click** (STYLE › HELP): one text file to attach to your message. Nothing is sent.
+- **Bridge** for other mods (off by default): see [docs/BRIDGE.md](docs/BRIDGE.md).
+
+| Summary with engine wear graph | Damage tab (terrain) | Season and championship |
+|---|---|---|
+| ![](docs/images/summary.jpg) | ![](docs/images/damage_tab.jpg) | ![](docs/images/season.jpg) |
+
+![SetupPilot MX](docs/images/setuppilot_mx.jpg)
 
 ## What it does on your PC
 
@@ -21,6 +44,8 @@ The full statement is in [paquet/SECURITE_SECURITY.txt](paquet/SECURITE_SECURITY
   backup folder, and the game's `xinput64.dli` is renamed (only if you choose the controller plugin).
 - `UNINSTALL.bat` removes the mod and offers, one question at a time, to remove everything the mod created.
 - The shared-memory bridge for other plugins is off by default. When on, other programs can only read it.
+- The installer and uninstaller are run on Windows by GitHub Actions before each release, against a fake
+  MX Bikes folder, with 31 checks ([tests/installateur](tests/installateur/test_installateur.ps1)).
 
 ## Build (reproducible)
 
@@ -33,7 +58,7 @@ The same commands give byte-identical plugins on any machine:
 
 ```sh
 sudo apt install cmake g++ python3 g++-mingw-w64-x86-64-posix gcc-mingw-w64-x86-64-posix
-scripts/compiler.sh "3.0 RC5"
+scripts/compiler.sh "3.0 RC6"
 sha256sum build-win/mxb_engine_damage.dlo build-win/mxb_engine_damage.dli
 ```
 
@@ -62,4 +87,4 @@ Third-party parts: [THIRD_PARTY.md](THIRD_PARTY.md) and `data/mxb_engine_damage_
 
 **FR** : plugin de casse pour MX Bikes, par cross6200, sous licence GNU GPL v3. Le plugin manette
 (perte de puissance) est optionnel : INSTALL.bat le propose, Non par défaut. Guide du code :
-[docs/CODE_FR.md](docs/CODE_FR.md). Compilation reproductible : `scripts/compiler.sh "3.0 RC5"`.
+[docs/CODE_FR.md](docs/CODE_FR.md). Compilation reproductible : `scripts/compiler.sh "3.0 RC6"`.

@@ -99,7 +99,11 @@ typedef struct {
 	float    fuelRangeMinutes; /* estimated range at the current consumption, -1 = unknown */
 	float    fuelPerHour;      /* liters per hour of riding (measured from the game's fuel level) */
 	float    engineOilLife;    /* 4-stroke oil, 100 = fresh, 0 = change due */
-	char     reserved[16];
+	/* Added in 3.0 RC6 (reserved area, size and version unchanged) */
+	int32_t  terrain;          /* 0 normal, 1 sand, 2 mud, 3 hard pack, 4 supercross (guessed from the track name or chosen) */
+	int32_t  championshipPoints; /* points of the running championship, -1 = no championship */
+	int32_t  usedParts;        /* bit mask of parts fitted second-hand (mod internal part bits), 0 = none */
+	char     reserved[4];
 } MXED_Bridge;
 #pragma pack(pop)
 

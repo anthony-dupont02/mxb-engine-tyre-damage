@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions
-title MXB Engine ^& Tyre Damage 3.0 RC5 - Installation
+title MXB Engine ^& Tyre Damage 3.0 RC6 - Installation
 set "ICI=%~dp0"
 
 if not exist "%ICI%plugins\mxb_engine_damage.dlo" (

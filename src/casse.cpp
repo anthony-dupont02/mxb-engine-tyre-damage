@@ -1152,6 +1152,7 @@ namespace
 		b.rimBend[0] = g_roues.voile(0); b.rimBend[1] = g_roues.voile(1);   // Bêta 3.2
 		b.coolantLevel = g_refroid.niveau(); b.exhaustDamage = g_pot.cabosse(); b.engineTempEstimated = g_tempMoteur;
 		b.fuelRangeMinutes = g_carb.autonomie(); b.fuelPerHour = g_carb.consommation(); b.engineOilLife = 100.0f - std::min(100.0f, g_huile4T.usure());   // 3.4
+		b.terrain = g_terrain; b.championshipPoints = g_saison.manches > 0 ? g_saison.points : -1; b.usedParts = g_occasions;   // 3.0 RC6
 		b.goggleMud = g_chocs.couverture();
 		b.engineBlown = g_modele.moteurCasse();
 		b.misfiring = g_modele.enRate();

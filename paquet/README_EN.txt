@@ -1,4 +1,4 @@
-﻿MXB Engine & Tyre Damage 3.0 RC5 - by cross6200
+﻿MXB Engine & Tyre Damage 3.0 RC6 - by cross6200
 ================================================
 
 A plugin for MX Bikes: the engine wears out, tyres wear and go flat,
@@ -7,7 +7,7 @@ and the bike really loses power. SetupPilot MX (suspension analyzer) is
 included. Works offline and online (on YOUR bike only), with or without
 MXBMRP3. English, French, Spanish, Italian, German and Portuguese.
 
-RC5 = release candidate: everything is in, last track feedback will be
+RC6 = release candidate: everything is in, last track feedback will be
 fixed before the final 3.0.
 
 INSTALL

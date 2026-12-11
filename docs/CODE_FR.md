@@ -36,12 +36,12 @@ sur Ubuntu 24.04, avec MinGW-w64 GCC 13. Pour obtenir exactement les mêmes fich
 
 ```
 sudo apt install cmake g++ python3 g++-mingw-w64-x86-64-posix gcc-mingw-w64-x86-64-posix
-scripts/compiler.sh "3.0 RC5"
+scripts/compiler.sh "3.0 RC6"
 ```
 
 Le script vérifie les traductions, lance les tests, compile les deux plugins
 (`cmake/mingw-w64.cmake` : compilation reproductible, sans date ni chemin du PC)
-et fabrique `dist/MXB_Engine_Tyre_Damage_3.0_RC5.zip`.
+et fabrique `dist/MXB_Engine_Tyre_Damage_3.0_RC6.zip`.
 
 **Sous Windows, avec Visual Studio 2022** (pour développer, pas pour la release) :
 

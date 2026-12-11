@@ -2,7 +2,41 @@
 par / by cross6200
 ==============================================================
 
-3.0 RC5 (decembre 2026) - version candidate / release candidate
+3.0 RC6 (decembre 2026) - version candidate / release candidate
+FR
+- Terrain de la piste : sable, boue, sol dur, supercross changent la vitesse
+  d'usure du filtre, de la chaine, des pneus, des jantes et des joints de
+  fourche. Devine d'apres le nom de la piste, ou choisi par piste (CASSE).
+- Atelier : pieces d'occasion (moitie prix, s'usent 1,5 fois plus vite), en
+  plus des pieces standard et renforcees.
+- Championnat (HISTORIQUE) : 4 a 20 manches, points MX, victoires, podiums.
+- BILAN : courbe d'usure du moteur pendant la sortie (rouge = chute,
+  orange = rupteur ou surregime).
+- Rapport de bug en un clic (STYLE > AIDE) : un fichier texte a joindre a
+  ton message. Rien n'est envoye ; ton nom d'utilisateur Windows est masque.
+- SetupPilot MX, analyseur : verdict essai A contre essai B et conseils
+  selon le type de piste.
+- Pont pour les autres mods : terrain, points de championnat, pieces
+  d'occasion (taille inchangee). Guide : docs/BRIDGE.md sur GitHub.
+- INSTALL.bat et UNINSTALL.bat sont testes sur Windows avant chaque version.
+EN
+- Track terrain: sand, mud, hard pack, supercross change how fast the
+  filter, chain, tyres, rims and fork seals wear. Guessed from the track
+  name, or chosen per track (DAMAGE).
+- Workshop: used parts (half price, wear 1.5x faster), besides standard
+  and reinforced parts.
+- Championship (HISTORY): 4 to 20 race motos, MX points, wins, podiums.
+- SUMMARY: engine wear graph during the run (red = crash, orange = limiter
+  or over-rev).
+- One-click bug report (STYLE > HELP): one text file to attach to your
+  message. Nothing is sent; your Windows user name is hidden.
+- SetupPilot MX analyzer: test A vs test B verdict and advice per track
+  type.
+- Bridge for other mods: terrain, championship points, used parts (same
+  size). Guide: docs/BRIDGE.md on GitHub.
+- INSTALL.bat and UNINSTALL.bat are tested on Windows before each release.
+
+3.0 RC5 (decembre 2026)
 FR
 - Code source public sous licence GNU GPL v3 ; plugins compiles par
   GitHub Actions avec attestation de provenance.

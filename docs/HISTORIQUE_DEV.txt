@@ -1,3 +1,10 @@
+3.0 RC6 (Claude) — cross6200
+- Rapport de bug (STYLE > AIDE), terrain par piste (sable, boue, sol dur, supercross),
+  pièces d'occasion, championnat, courbe d'usure moteur dans le BILAN.
+- Analyseur SetupPilot : verdict A/B et conseils par type de piste.
+- Pont : terrain, championshipPoints, usedParts (taille 320 inchangée). docs/BRIDGE.md.
+- CI : INSTALL.bat / UNINSTALL.bat exécutés sur Windows (32 vérifications) avant la release.
+
 3.0 RC5 (Claude) — cross6200
 - Code source public (GNU GPL v3), compilation reproductible par GitHub
   Actions (tag -> release + attestation de provenance).
