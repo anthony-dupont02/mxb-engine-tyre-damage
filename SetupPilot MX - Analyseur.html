@@ -62,6 +62,18 @@
   </section>
 
   <section>
+    <h2 data-i="vTitle"></h2>
+    <p class="hint" data-i="vHint"></p>
+    <div class="row">
+      <label>A <select id="vA"></select></label>
+      <label>B <select id="vB"></select></label>
+      <label><span data-i="vTerrain"></span> <select id="vTerrain"></select></label>
+    </div>
+    <div id="vOut"></div>
+    <div id="vConseils"></div>
+  </section>
+
+  <section>
     <h2 data-i="h2"></h2>
     <div class="drop" id="dropT" data-ih="dropT"></div>
     <input type="file" id="fileT" accept=".csv" multiple hidden>
@@ -126,6 +138,20 @@ const TXT = {
     tooShort: 'Test trop court ou sans tour ni saut',
     limitedTest: 'Exclu : commandes réduites par les dégâts',
     limitedBadge: 'Exclu (dégâts)',
+    vTitle: '1b. Verdict : essai A contre essai B', vHint: 'Choisis deux essais de la même moto (même piste de préférence). Le verdict compare la réception, la stabilité, la motricité, la vitesse en virage et le chrono.',
+    vTerrain: 'Type de piste', vNeed: 'Charge historique.csv puis choisis deux essais.', vOtherBike: 'Attention : les deux essais sont de motos différentes.', vOtherTrack: 'Pistes différentes : le chrono n\'est pas comparé.',
+    vBetter: '{X} est meilleur en {C}', vEqual: 'Pas de différence nette en {C}', vOverall: 'Bilan : {X} gagne {N} critère(s) sur {T}.', vTie: 'Bilan : pas de vainqueur net, garde le réglage qui te met le plus en confiance.',
+    vCrit: { recep: 'réception', stab: 'stabilité', motri: 'motricité', virage: 'vitesse en virage', chrono: 'chrono', score: 'score SetupPilot' },
+    vUnits: { recep: 'talonnages par saut', stab: 'oscillations + guidonnage par minute', motri: '% de patinage', virage: 'km/h', chrono: 's', score: '/100' },
+    vTerrains: ['Auto (d\'après le nom)', 'Normal', 'Sable', 'Boue', 'Sol dur', 'Supercross'],
+    vAdvice: {
+      0: [],
+      1: ['Sable : la moto s\'enfonce. Compression et ressorts un peu plus fermes, rebond arrière un peu plus lent pour qu\'elle ne rebondisse pas dans les ornières.', 'Le moteur force : mapping puissant et démultiplication plus courte (une à deux dents de plus à la couronne).', 'Le filtre à air et la chaîne s\'usent plus vite (MXB Engine & Tyre Damage : x1,6 et x1,4).'],
+      2: ['Boue : cherche la motricité. Compression un peu plus souple, mapping plus doux, démultiplication un peu plus longue pour éviter le patinage.', 'Garde de la garde au sol : n\'assouplis pas trop les ressorts.', 'Chaîne et filtre souffrent (x1,6 et x1,4) : prévois-les après la course.'],
+      3: ['Sol dur : l\'adhérence est faible. Compression plus souple (surtout basse vitesse) pour que la roue suive le sol, mapping doux.', 'Les chocs secs fatiguent les jantes et les joints de fourche (x1,1 et x1,2) ; les pneus s\'usent plus vite (x1,3).'],
+      4: ['Supercross : grosses réceptions et whoops. Ressorts et compression nettement plus fermes, rebond plus rapide pour enchaîner les whoops.', 'Démultiplication courte : les lignes droites sont courtes.', 'Les joints de fourche prennent cher (x1,25).']
+    },
+    vContext: { recep: 'Essai B : encore {V} talonnage(s) par saut, ajoute un peu de compression ou de ressort.', motri: 'Essai B : {V} % de patinage, essaie un mapping plus doux ou une couronne plus petite.', stab: 'Essai B : la moto bouge encore ({V}/min), ralentis un peu le rebond ou recule la fourche dans les tés.' },
     h2: '2. Télémétrie d\'un test', dropT: 'Glisse un fichier du dossier <b>telemetrie\\</b> (ou plusieurs pour les superposer)',
     file: 'Fichier', z0: 'Zoom début (s)', zd: 'durée (s)',
     lgAV: 'Fourche AV (% enfoncement)', lgAR: 'Amortisseur AR', lgAir: 'en l\'air', hHist: 'Répartition de la course utilisée',
@@ -162,6 +188,20 @@ const TXT = {
     tooShort: 'Test too short or without laps or jumps',
     limitedTest: 'Excluded: controls reduced by damage',
     limitedBadge: 'Excluded (damage)',
+    vTitle: '1b. Verdict: test A against test B', vHint: 'Choose two tests of the same bike (same track if possible). The verdict compares landings, stability, traction, corner speed and lap time.',
+    vTerrain: 'Track type', vNeed: 'Load historique.csv, then choose two tests.', vOtherBike: 'Warning: the two tests are on different bikes.', vOtherTrack: 'Different tracks: lap times are not compared.',
+    vBetter: '{X} is better for {C}', vEqual: 'No clear difference for {C}', vOverall: 'Result: {X} wins {N} of {T} criteria.', vTie: 'Result: no clear winner, keep the setup you feel most confident on.',
+    vCrit: { recep: 'landings', stab: 'stability', motri: 'traction', virage: 'corner speed', chrono: 'lap time', score: 'SetupPilot score' },
+    vUnits: { recep: 'bottom-outs per jump', stab: 'oscillations + headshake per minute', motri: '% wheelspin', virage: 'km/h', chrono: 's', score: '/100' },
+    vTerrains: ['Auto (from the name)', 'Normal', 'Sand', 'Mud', 'Hard pack', 'Supercross'],
+    vAdvice: {
+      0: [],
+      1: ['Sand: the bike digs in. Slightly firmer compression and springs, slightly slower rear rebound so it does not kick in the ruts.', 'The engine works hard: strong mapping and shorter gearing (one or two more teeth on the rear sprocket).', 'Air filter and chain wear faster (MXB Engine & Tyre Damage: x1.6 and x1.4).'],
+      2: ['Mud: look for traction. Slightly softer compression, smoother mapping, slightly taller gearing to limit wheelspin.', 'Keep ground clearance: do not soften the springs too much.', 'Chain and filter suffer (x1.6 and x1.4): plan them after the race.'],
+      3: ['Hard pack: grip is low. Softer compression (mostly low speed) so the wheel follows the ground, smooth mapping.', 'Sharp hits tire the rims and fork seals (x1.1 and x1.2); tyres wear faster (x1.3).'],
+      4: ['Supercross: big landings and whoops. Clearly firmer springs and compression, faster rebound to link the whoops.', 'Short gearing: the straights are short.', 'Fork seals take a beating (x1.25).']
+    },
+    vContext: { recep: 'Test B: still {V} bottom-out(s) per jump, add a little compression or spring.', motri: 'Test B: {V} % wheelspin, try a smoother mapping or a smaller rear sprocket.', stab: 'Test B: the bike still moves ({V}/min), slow the rebound a little or lower the fork in the clamps.' },
     h2: '2. Test telemetry', dropT: 'Drop a file from the <b>telemetrie\\</b> folder (or several to overlay them)',
     file: 'File', z0: 'Zoom start (s)', zd: 'length (s)',
     lgAV: 'Front fork (% compression)', lgAR: 'Rear shock', lgAir: 'airborne', hHist: 'Travel used',
@@ -201,7 +241,7 @@ function applyLang() {
   $('lang').value = LANG;
   document.title = 'SetupPilot MX – ' + (LANG === 'fr' ? 'Analyseur' : 'Analyzer');
   buildMapChk();
-  if (H.length) { fillSel('fBike', 'moto'); fillSel('fTrack', 'piste'); renderH(); }
+  if (H.length) { fillSel('fBike', 'moto'); fillSel('fTrack', 'piste'); renderH(); } else majVerdict([]);
   drawT(); drawMap(); actualiserChoixTours(); if (typeof renderCmp === 'function') renderCmp();
 }
 $('lang').onchange = () => { LANG = $('lang').value; try { localStorage.setItem('mxsl_lang', LANG); } catch (e) {} applyLang(); };
@@ -312,6 +352,103 @@ function renderH() {
       return `<td>${esc(r[k])}</td>`;
     }).join('') + '</tr>').join('');
   document.querySelectorAll('#tbl th').forEach(th => th.onclick = () => { const k = th.dataset.k; sortDir = (sortKey === k) ? -sortDir : -1; sortKey = k; renderH(); });
+  if (typeof majVerdict === 'function') majVerdict(rows);
+}
+
+
+/* ---------- verdict A / B (3.0 RC6) ---------- */
+/* Index du menu « Type de piste » : 0 auto, 1 normal, 2 sable, 3 boue, 4 sol dur, 5 supercross (même règle que le plugin) */
+const VERDICT_KEYWORDS = [
+  [3, /(schlamm|fango|barro|mudder)|\b(mud|muddy|boue|wet|rain|pluie)\b/i],
+  [5, /(supercross|stadium|arenacross|indoor)|\b(sx|ax|arena)\b/i],
+  [2, /(sand|sable|zand|sabbia|dune|lommel|valkenswaard|hawkstone|southwick|enduropale|beach)|\b(assen|mantova|riola)\b/i],
+  [4, /(hardpack|hard pack|hard-pack|desert)|\b(clay|dur)\b/i]
+];
+function terrainDevine(piste) {
+  for (const [idx, re] of VERDICT_KEYWORDS) if (re.test(piste || '')) return idx;
+  return 1;
+}
+/* Mesures d'un essai : plus petit = mieux, sauf virage et score */
+function mesuresEssai(r) {
+  const sauts = Math.max(1, num(r.sauts) || 0), minutes = Math.max(0.5, (num(r.roulage_s) || 60) / 60);
+  const ms = num(r.meilleur_tour_ms);
+  return {
+    recep: ((num(r.talon_av) || 0) + (num(r.talon_ar) || 0)) / sauts,
+    stab: ((num(r.osc_av) || 0) + (num(r.osc_ar) || 0) + (num(r.guidonnage_s) || 0)) / minutes,
+    motri: num(r.patinage_pct),
+    virage: num(r.vitesse_virage),
+    chrono: ms > 0 ? ms / 1000 : NaN,
+    score: num(r.score)
+  };
+}
+const PLUS_GRAND_MIEUX = { virage: true, score: true };
+/* Compare deux essais : [{crit, gagnant: 'A'|'B'|null, a, b}] ; écart trop petit = égalité */
+function comparerEssais(ra, rb) {
+  const a = mesuresEssai(ra), b = mesuresEssai(rb);
+  const memePiste = ra.piste === rb.piste;
+  /* écart minimal : absolu et relatif (un tour plus rapide de 0,3 % compte déjà) */
+  const seuils = { recep: 0.05, stab: 0.3, motri: 1, virage: 0.5, chrono: 0.15, score: 2 };
+  const relatifs = { recep: 0.10, stab: 0.10, motri: 0.10, virage: 0.03, chrono: 0.003, score: 0.03 };
+  const res = [];
+  for (const c of ['recep', 'stab', 'motri', 'virage', 'chrono', 'score']) {
+    if (c === 'chrono' && !memePiste) continue;
+    const va = a[c], vb = b[c];
+    if (!Number.isFinite(va) || !Number.isFinite(vb)) continue;
+    const ecart = Math.abs(va - vb), base = Math.max(Math.abs(va), Math.abs(vb), 1e-9);
+    let gagnant = null;
+    if (ecart > seuils[c] && ecart / base > relatifs[c]) gagnant = (PLUS_GRAND_MIEUX[c] ? vb > va : vb < va) ? 'B' : 'A';
+    res.push({ crit: c, gagnant, a: va, b: vb });
+  }
+  return res;
+}
+function libelleEssai(r) { return `${r.date || ''} · ${r.reglage || '?'} · ${r.piste || ''}${r.limited ? ' (' + t('limitedBadge') + ')' : ''}`; }
+let VERDICT_ROWS = [];
+function majVerdict(rows) {
+  VERDICT_ROWS = (rows || []).filter(r => !r.invalid);
+  const ancienA = $('vA').value, ancienB = $('vB').value;
+  const options = VERDICT_ROWS.map((r, i) => `<option value="${i}">${esc(libelleEssai(r))}</option>`).join('');
+  $('vA').innerHTML = options; $('vB').innerHTML = options;
+  if (VERDICT_ROWS.length > 1) {
+    /* Par défaut : A = essai le plus ancien (référence), B = le plus récent */
+    const ordre = VERDICT_ROWS.map((r, i) => [dateHistorique(r.date || ''), i]).sort((x, y) => x[0].localeCompare(y[0]));
+    const valide = v => v !== '' && +v < VERDICT_ROWS.length;
+    $('vA').value = valide(ancienA) ? ancienA : String(ordre[0][1]);
+    $('vB').value = valide(ancienB) ? ancienB : String(ordre[ordre.length - 1][1]);
+  }
+  $('vTerrain').innerHTML = t('vTerrains').map((n, i) => `<option value="${i}">${esc(n)}</option>`).join('');
+  $('vA').onchange = $('vB').onchange = $('vTerrain').onchange = dessinerVerdict;
+  dessinerVerdict();
+}
+function fmtVerdict(c, v) {
+  const s = c === 'chrono' || c === 'recep' ? v.toFixed(2) : c === 'stab' ? v.toFixed(1) : String(Math.round(v * 10) / 10);
+  return LANG === 'fr' ? s.replace('.', ',') : s;
+}
+function dessinerVerdict() {
+  const ra = VERDICT_ROWS[+$('vA').value], rb = VERDICT_ROWS[+$('vB').value];
+  if (!ra || !rb || ra === rb) { $('vOut').innerHTML = `<p class="hint">${t('vNeed')}</p>`; $('vConseils').innerHTML = ''; return; }
+  const res = comparerEssais(ra, rb);
+  let html = '';
+  if (ra.moto !== rb.moto) html += `<p style="color:var(--warn)">${t('vOtherBike')}</p>`;
+  if (ra.piste !== rb.piste) html += `<p class="hint">${t('vOtherTrack')}</p>`;
+  html += '<ul>' + res.map(x => {
+    const nom = t('vCrit')[x.crit], unite = t('vUnits')[x.crit];
+    const valeurs = `(A ${fmtVerdict(x.crit, x.a)} → B ${fmtVerdict(x.crit, x.b)} ${unite})`;
+    if (!x.gagnant) return `<li>${t('vEqual').replace('{C}', nom)} <span class="hint">${valeurs}</span></li>`;
+    const couleur = x.gagnant === 'B' ? 'var(--ok)' : 'var(--warn)';
+    return `<li><b style="color:${couleur}">${t('vBetter').replace('{X}', x.gagnant).replace('{C}', nom)}</b> <span class="hint">${valeurs}</span></li>`;
+  }).join('') + '</ul>';
+  const nA = res.filter(x => x.gagnant === 'A').length, nB = res.filter(x => x.gagnant === 'B').length;
+  html += `<p><b>${nA === nB ? t('vTie') : t('vOverall').replace('{X}', nA > nB ? 'A' : 'B').replace('{N}', Math.max(nA, nB)).replace('{T}', res.length)}</b></p>`;
+  $('vOut').innerHTML = html;
+  /* Conseils selon le type de piste (choisi, sinon deviné d'après le nom) et selon les mesures de B */
+  const choix = +$('vTerrain').value || 0;
+  const terrain = choix > 0 ? choix : terrainDevine(rb.piste);
+  const conseils = [...(t('vAdvice')[terrain - 1] || [])];
+  const mb = mesuresEssai(rb);
+  if (mb.recep > 0.2) conseils.push(t('vContext').recep.replace('{V}', fmtVerdict('recep', mb.recep)));
+  if (mb.motri > 12) conseils.push(t('vContext').motri.replace('{V}', Math.round(mb.motri)));
+  if (mb.stab > 3) conseils.push(t('vContext').stab.replace('{V}', fmtVerdict('stab', mb.stab)));
+  $('vConseils').innerHTML = conseils.length ? `<p class="hint"><b>${esc(t('vTerrains')[terrain])}</b></p><ul>${conseils.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : '';
 }
 
 /* ---------- télémétrie ---------- */

@@ -153,3 +153,25 @@ vm.runInContext('actualiserTourB()', contexte);
 assert.equal(elements.get('lapB').value, '1');
 assert.doesNotMatch(elements.get('lapB').innerHTML, /B\.csv/);
 console.log('SetupPilot : CSV, classement, tours complets, écarts et incidents vérifiés.');
+
+// 3.0 RC6 : verdict A / B et type de piste
+{
+    const verdict = html.split('/* ---------- verdict A / B (3.0 RC6) ---------- */')[1].split('/* ---------- télémétrie')[0];
+    const ctx = vm.createContext({ num: v => v == null || v === '' ? NaN : parseFloat(String(v).replace(',', '.')), t: k => k, esc: x => x, $: () => ({}) });
+    vm.runInContext(verdict, ctx);
+    assert.equal(vm.runInContext('terrainDevine("Lommel")', ctx), 2);
+    assert.equal(vm.runInContext('terrainDevine("Muddy Creek")', ctx), 3);
+    assert.equal(vm.runInContext('terrainDevine("Desert Ranch")', ctx), 4);
+    assert.equal(vm.runInContext('terrainDevine("Anaheim SX")', ctx), 5);
+    assert.equal(vm.runInContext('terrainDevine("Bahrain")', ctx), 1);
+    ctx.A = { piste: 'P', moto: 'M', sauts: '10', talon_av: '4', talon_ar: '2', roulage_s: '300', osc_av: '5', osc_ar: '5', guidonnage_s: '2', patinage_pct: '15', vitesse_virage: '40', meilleur_tour_ms: '100000', score: '70' };
+    ctx.B = { piste: 'P', moto: 'M', sauts: '10', talon_av: '1', talon_ar: '0', roulage_s: '300', osc_av: '5', osc_ar: '5', guidonnage_s: '2', patinage_pct: '15', vitesse_virage: '43', meilleur_tour_ms: '99000', score: '80' };
+    const r = JSON.parse(vm.runInContext('JSON.stringify(comparerEssais(A, B))', ctx));
+    const g = Object.fromEntries(r.map(x => [x.crit, x.gagnant]));
+    assert.equal(g.recep, 'B'); assert.equal(g.stab, null); assert.equal(g.motri, null);
+    assert.equal(g.virage, 'B'); assert.equal(g.chrono, 'B'); assert.equal(g.score, 'B');
+    ctx.B.piste = 'Q';
+    const r2 = JSON.parse(vm.runInContext('JSON.stringify(comparerEssais(A, B))', ctx));
+    assert.ok(!r2.some(x => x.crit === 'chrono'));   // pistes différentes : pas de chrono
+    console.log('OK: analyzer verdict A/B and track type.');
+}
