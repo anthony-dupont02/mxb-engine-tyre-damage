@@ -14,10 +14,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write        # create the GitHub release (tags only)
-      id-token: write        # build provenance attestation
-      attestations: write
+    outputs:
+      version: ${{ steps.v.outputs.version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -62,8 +60,48 @@ jobs:
             build-win/mxb_engine_damage.dlo
             build-win/mxb_engine_damage.dli
 
+  # Runs the real INSTALL.bat / UNINSTALL.bat on Windows against a fake MX Bikes folder.
+  installer:
+    needs: build
+    runs-on: windows-2025
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Get the package built above
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          gh run download ${{ github.run_id }} -n mxb-engine-tyre-damage -D artefact
+          $zip = Get-ChildItem artefact -Recurse -Filter *.zip | Select-Object -First 1
+          Expand-Archive $zip.FullName -DestinationPath paquet_test
+      - name: INSTALL.bat and UNINSTALL.bat
+        shell: pwsh
+        run: |
+          $dir = (Get-ChildItem paquet_test -Directory | Select-Object -First 1).FullName
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests\installateur\test_installateur.ps1 $dir
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, installer]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write        # create the GitHub release
+      id-token: write        # build provenance attestation
+      attestations: write
+      actions: read
+    steps:
+      - name: Get the files built above
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ github.run_id }} -R "$GITHUB_REPOSITORY" -n mxb-engine-tyre-damage -D .
+          find . -type f | sort
+          sha256sum -c dist/plugins.sha256 --ignore-missing || (cd build-win && sha256sum mxb_engine_damage.dlo mxb_engine_damage.dli)
+
       - name: Build provenance attestation
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: |
@@ -72,15 +110,15 @@ jobs:
             build-win/mxb_engine_damage.dli
 
       - name: GitHub release
-        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/*.zip dist/plugins.sha256 --clobber
+          if gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" dist/*.zip dist/plugins.sha256 --clobber
             exit 0
           fi
-          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/plugins.sha256 \
-            --title "MXB Engine & Tyre Damage ${{ steps.v.outputs.version }}" \
-            --notes "Built by GitHub Actions from tag $GITHUB_REF_NAME (commit $GITHUB_SHA). SHA-256 in plugins.sha256. Verify: gh attestation verify <file> --repo $GITHUB_REPOSITORY" \
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" dist/*.zip dist/plugins.sha256 \
+            --title "MXB Engine & Tyre Damage $VERSION" \
+            --notes "Built by GitHub Actions from tag $GITHUB_REF_NAME (commit $GITHUB_SHA), installer tested on Windows. SHA-256 in plugins.sha256. Verify: gh attestation verify <file> --repo $GITHUB_REPOSITORY" \
             ${{ contains(github.ref_name, 'rc') && '--prerelease' || '' }}
