@@ -1,4 +1,4 @@
-﻿MXB Visual Damage 0.4 - VERSION DE TEST (étape 1 : repérage) - par cross6200
+﻿MXB Visual Damage 0.5 - VERSION DE TEST (étape 1 : repérage) - par cross6200
 ==============================================================================
 
 But du mod : une casse VISIBLE sur la moto (plastiques qui cassent ou tombent,
@@ -12,9 +12,10 @@ Sans Ctrl+F9, elle ne change rien à l'image.
 EN PISTE
 - Ctrl+F9 : mode repérage (panneau en haut de l'écran). Mets la caméra
   derrière la moto, moto arrêtée.
-- Page préc. / Page suiv. : choisit un morceau de la moto. Ce morceau est
-  CACHÉ à l'écran : tu vois tout de suite de quelle pièce il s'agit.
-- Touches 1 à 0 (rangée du haut ou pavé numérique) : catégorie directe, puis passage au morceau suivant
+- Page préc. / Page suiv. : choisit un morceau de la moto. Seul ce morceau
+  reste affiché (le reste de la moto et le pilote disparaissent) : tu vois
+  tout de suite de quelle pièce il s'agit. Inser : l'inverse (lui seul caché).
+- Touches 1 à 0 (rangée du haut ou pavé numérique) : catégorie directe (puis Page suiv. pour le morceau suivant)
   (1 garde-boue AV, 2 garde-boue AR, 3 ouïes, 4 plaque numéro, 5 guidon,
   6 leviers, 7 radiateur, 8 échappement, 9 jante AV, 0 jante AR).
   Suppr : enlève la catégorie. Plus simple en pause (Échap).

@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions
-title MXB Visual Damage 0.4 (test) - Installation
+title MXB Visual Damage 0.5 (test) - Installation
 set "ICI=%~dp0"
 if not exist "%ICI%plugins\mxb_visual_damage.dlo" ( echo Extract the zip first. / Decompresse d'abord le zip. & pause & exit /b 1 )
 set "JEU="
@@ -13,7 +13,7 @@ set "PL=%JEU%\plugins"
 tasklist /FI "IMAGENAME eq mxbikes.exe" 2>nul | find /I "mxbikes.exe" >nul
 if not errorlevel 1 ( echo Close MX Bikes first / Ferme d'abord MX Bikes. & pause & exit /b 1 )
 echo.
-echo MXB Visual Damage 0.4 - TEST VERSION / VERSION DE TEST (step 1: part finder / etape 1 : reperage)
+echo MXB Visual Damage 0.5 - TEST VERSION / VERSION DE TEST (step 1: part finder / etape 1 : reperage)
 echo It does not change the picture unless you press Ctrl+F9 (part finder).
 echo Il ne change pas l'image tant que tu n'appuies pas sur Ctrl+F9 (reperage).
 echo.

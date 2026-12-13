@@ -29,7 +29,7 @@
 namespace
 {
 	#define NOM "mxb_visual_damage"
-	#define VERSION_TEST "0.4 test (reperage)"
+	#define VERSION_TEST "0.5 test (reperage)"
 
 	bool g_fr = true;
 	inline const char* L(const char* fr, const char* en) { return g_fr ? fr : en; }
@@ -133,6 +133,7 @@ namespace
 	vd::Proches g_proches;
 	vd::Signature g_cachee;            // pièce cachée en ce moment (repérage)
 	std::atomic<bool> g_cacher{false};
+	std::atomic<bool> g_seul{true};    // true : seul le morceau choisi reste visible ; false : lui seul est caché
 	constexpr float DISTANCE_MOTO = 6.0f;   // m de la caméra : moto, pilote (vue derrière ou casque)
 
 	void dessin(int fonction, GLsizei nombre, const void* indices, bool& sauter)
@@ -169,7 +170,7 @@ namespace
 			++g_cpt[C_PROCHE];
 			EnterCriticalSection(&g_cs);
 			g_proches.noter(s, d, g_image);
-			sauter = g_cacher && s == g_cachee;
+			if (g_cacher) sauter = g_seul ? !(s == g_cachee) : s == g_cachee;
 			LeaveCriticalSection(&g_cs);
 		}
 	}
@@ -416,13 +417,13 @@ namespace
 				if (haut || pave) {
 					g_profil.fixer(s, k == 0 ? 10 : k); sauverProfil();
 					journal("morceau %d (%s) classé : %s", g_choix + 1, s.texte().c_str(), vd::nomCategorie(k == 0 ? 10 : k, true));
-					if (g_choix + 1 < n) ++g_choix;   // passe tout de suite au morceau suivant
 				}
 			}
 			if (appui(VK_DELETE)) { g_profil.fixer(s, 0); sauverProfil(); }
+			if (appui(VK_INSERT)) g_seul = !g_seul;
 			EnterCriticalSection(&g_cs); g_cachee = s; g_cacher = true; LeaveCriticalSection(&g_cs);
 		} else {
-			appui(VK_NEXT); appui(VK_PRIOR); appui(VK_END); appui(VK_HOME); appui(VK_DELETE);
+			appui(VK_NEXT); appui(VK_PRIOR); appui(VK_END); appui(VK_HOME); appui(VK_DELETE); appui(VK_INSERT);
 			for (int k = 0; k <= 9; ++k) { appui('0' + k); appui(VK_NUMPAD0 + k); }
 			g_cacher = false;
 		}
@@ -468,7 +469,8 @@ namespace
 		} else {
 			const vd::Vu& v = g_liste[static_cast<size_t>(std::clamp(g_choix, 0, n - 1))];
 			const int c = g_profil.categorie(v.sig);
-			snprintf(b, sizeof(b), L("Morceau %d / %d : CACHE a l'ecran", "Piece %d / %d: HIDDEN on screen"), g_choix + 1, n);
+			snprintf(b, sizeof(b), g_seul ? L("Morceau %d / %d : SEUL visible (Inser : inverser)", "Piece %d / %d: ONLY one shown (Ins: swap)")
+			                              : L("Morceau %d / %d : CACHE a l'ecran (Inser : inverser)", "Piece %d / %d: HIDDEN on screen (Ins: swap)"), g_choix + 1, n);
 			texte(b, x + 0.012f, y, t, 0, BLANC); y += lh;
 			snprintf(b, sizeof(b), L("Categorie : %s", "Category: %s"), vd::nomCategorie(c, g_fr));
 			texte(b, x + 0.012f, y, t * 1.05f, 0, c ? VERT : ORANGE, 2); y += lh;

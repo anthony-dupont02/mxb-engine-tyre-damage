@@ -1,4 +1,4 @@
-﻿MXB Visual Damage 0.4 - TEST VERSION (step 1: part finder) - by cross6200
+﻿MXB Visual Damage 0.5 - TEST VERSION (step 1: part finder) - by cross6200
 =========================================================================
 
 Goal: VISIBLE damage on the bike (plastics that crack or fall off, bent bar,
@@ -12,9 +12,10 @@ change the picture.
 ON TRACK
 - Ctrl+F9: part finder (panel at the top). Camera behind the bike, bike
   stopped.
-- Page Up / Page Down: choose a piece of the bike. It is HIDDEN on screen,
-  so you see at once which part it is.
-- Keys 1 to 0 (top row or numpad): direct category, then next piece (1 front fender,
+- Page Up / Page Down: choose a piece of the bike. Only that piece stays on
+  screen (the rest of the bike and the rider disappear), so you see at once
+  which part it is. Ins: the opposite (only that piece hidden).
+- Keys 1 to 0 (top row or numpad): direct category (then Page Down for the next piece) (1 front fender,
   2 rear fender, 3 shrouds, 4 number plate, 5 handlebar, 6 levers,
   7 radiator, 8 exhaust, 9 front rim, 0 rear rim). Del: clear.
   Easier while paused (Esc).
