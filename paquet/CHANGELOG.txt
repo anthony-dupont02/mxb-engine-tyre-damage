@@ -19,6 +19,10 @@ FR
   mxb_engine_damage_garage.ini.
 - Le reglage « actif » est relu a chaque sortie en piste : la case du
   Garage du mod de test MXB Garage Info s'applique sans relancer le jeu.
+- Fiche de reglage SetupPilot : la touche 5 (ou 5 du pave numerique) et
+  Echap ferment maintenant la fiche quand elle s'affiche toute seule (apres
+  un test, en sortant du stand). Avant, le 1er appui la gardait ouverte.
+  La fiche indique « 5 ou Echap : fermer ».
 EN
 - Rider fatigue and injuries built in (was the MXB Rider Fatigue test mod):
   fatigue while riding and on landings, arm pump, 7 crash injuries (minor /
@@ -35,6 +39,9 @@ EN
   mxb_engine_damage_garage.ini.
 - The "active" setting is read again at each run: the Garage box of the
   MXB Garage Info test mod applies without restarting the game.
+- SetupPilot setup sheet: key 5 (or numpad 5) and Esc now close the sheet
+  when it pops up by itself (after a test, leaving the pits). Before, the
+  first press kept it open. The sheet shows "5 or Esc: close".
 
 3.0 RC6 (decembre 2026) - version candidate / release candidate
 FR

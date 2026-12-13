@@ -1516,9 +1516,16 @@ static void draw_fiche(int *nq, int *ns) {
     text(ns, X0 + 0.010f, Y0 + 0.010f, 0.020f, C_WHITE, line);
     {
         char hint[100];
+#ifdef LAB_EMBEDDED
+        /* RC7 : dans le plugin, la fiche se ferme avec sa touche (5 par défaut) ou Échap : on l'écrit */
+        if (g_page == 1) snprintf(hint, sizeof hint, TR("Haut/bas : ligne | gauche/droite : valeur ACTUEL | Echap : fermer", "Up/down: line | left/right: CURRENT value | Esc: close"));
+        else if (Lab_NomToucheFiche[0]) snprintf(hint, sizeof hint, TR("Au stand, choisis le reglage _auto. %s ou Echap : fermer", "In the pits, pick the _auto setup. %s or Esc: close"), Lab_NomToucheFiche);
+        else snprintf(hint, sizeof hint, TR("Au stand, choisis le reglage _auto. Echap : fermer", "In the pits, pick the _auto setup. Esc: close"));
+#else
         if (g_page == 1) snprintf(hint, sizeof hint, TR("Haut/bas : ligne | gauche/droite : valeur ACTUEL | %s : menu", "Up/down: line | left/right: CURRENT value | %s: menu"), key_name(g_hotFiche));
         else if (g_page == 3) snprintf(hint, sizeof hint, TR("Au stand, choisis le reglage _auto. %s ou Echap : retour au menu", "In the pits, pick the _auto setup. %s or Esc: back to menu"), key_name(g_hotFiche));
         else snprintf(hint, sizeof hint, TR("Au stand, choisis le reglage _auto : c'est tout. %s : menu", "In the pits, pick the _auto setup: that's all. %s: menu"), key_name(g_hotFiche));
+#endif
         text(ns, X0 + 0.010f, Y0 + 0.038f, 0.014f, (g_autoMsg[0] || g_baseMsg[0]) ? (g_autoMsg[0] ? C_GREEN : C_YELLOW) : C_GREY, g_autoMsg[0] ? g_autoMsg : g_baseMsg[0] ? g_baseMsg : hint);
         if (g_cmpMsg[0]) text(ns, X0 + 0.010f, Y0 + (g_cmpAvert[0] ? 0.054f : 0.058f), 0.014f, g_cmpCol ? g_cmpCol : C_GREY, g_cmpMsg);
         if (g_cmpMsg[0] && g_cmpAvert[0]) {   /* 3.8 */
@@ -1895,7 +1902,9 @@ int  Lab_GetOverlay(void) { return g_overlay; }
 void Lab_SetOverlay(int on) { g_overlay = on ? 1 : 0; }
 /* 3.8 : afficher / cacher la fiche de réglage (touche réglable dans le plugin, onglet COMMANDES) */
 void Lab_BasculerFiche(void) {
-    if (g_page == 3) g_page = 0;
+    /* RC7 : la fiche affichée toute seule (après un test, en sortant du stand) ou la page des valeurs
+     * se ferment aussi avec cette touche ; avant, le 1er appui la gardait ouverte au lieu de la fermer. */
+    if (g_page != 0 || GetTickCount() < g_ficheUntil) { g_page = 0; g_ficheUntil = 0; }
     else { g_menu = 0; g_page = 3; g_ficheUntil = 0; }
 }
 void Lab_ToggleFiche(void) { if (g_page) g_page = 0; else g_menu = !g_menu; g_ficheUntil = 0; }
