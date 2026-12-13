@@ -29,7 +29,7 @@
 namespace
 {
 	#define NOM "mxb_visual_damage"
-	#define VERSION_TEST "0.6 test (reperage)"
+	#define VERSION_TEST "0.7 test (reperage)"
 
 	bool g_fr = true;
 	inline const char* L(const char* fr, const char* en) { return g_fr ? fr : en; }
@@ -177,7 +177,10 @@ namespace
 			if (couleur) ++g_cpt[C_PROCHE]; else ++g_cpt[C_SANS_COULEUR];
 			EnterCriticalSection(&g_cs);
 			if (couleur) g_proches.noter(s, d, g_image);
-			if (g_cacher) sauter = g_seul ? !(s == g_cachee) : s == g_cachee;
+			// Mode « seul » : on ne saute que les dessins en couleur des autres morceaux. Les passes de
+			// profondeur restent (le jeu dessine ensuite la couleur « à profondeur égale » : sans elles,
+			// le morceau choisi ne s'afficherait pas).
+			if (g_cacher) sauter = g_seul ? (couleur && !(s == g_cachee)) : s == g_cachee;
 			LeaveCriticalSection(&g_cs);
 		}
 	}
