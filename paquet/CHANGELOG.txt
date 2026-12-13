@@ -23,6 +23,9 @@ FR
   Echap ferment maintenant la fiche quand elle s'affiche toute seule (apres
   un test, en sortant du stand). Avant, le 1er appui la gardait ouverte.
   La fiche indique « 5 ou Echap : fermer ».
+- Touche medecin rapide (6 par defaut, 6 du pave numerique aussi) : soigne
+  la pire blessure du pilote sans ouvrir le menu (credits si l'economie est
+  active). Reglable dans COMMANDES (Suppr = aucune).
 EN
 - Rider fatigue and injuries built in (was the MXB Rider Fatigue test mod):
   fatigue while riding and on landings, arm pump, 7 crash injuries (minor /
@@ -42,6 +45,9 @@ EN
 - SetupPilot setup sheet: key 5 (or numpad 5) and Esc now close the sheet
   when it pops up by itself (after a test, leaving the pits). Before, the
   first press kept it open. The sheet shows "5 or Esc: close".
+- Quick doctor key (6 by default, numpad 6 too): treats the rider's worst
+  injury without opening the menu (credits with the economy on). Set it in
+  CONTROLS (Del = none).
 
 3.0 RC6 (decembre 2026) - version candidate / release candidate
 FR
