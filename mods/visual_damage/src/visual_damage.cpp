@@ -29,7 +29,7 @@
 namespace
 {
 	#define NOM "mxb_visual_damage"
-	#define VERSION_TEST "0.5 test (reperage)"
+	#define VERSION_TEST "0.6 test (reperage)"
 
 	bool g_fr = true;
 	inline const char* L(const char* fr, const char* en) { return g_fr ? fr : en; }
@@ -108,6 +108,8 @@ namespace
 	PTexImage2D g_vTexImage2D = nullptr;
 	PGetProc g_vGetProc = nullptr;
 	PGetFloatv g_vGetFloatv = nullptr;
+	using PGetBooleanv = void(APIENTRY*)(GLenum, GLboolean*);
+	PGetBooleanv g_vGetBooleanv = nullptr;
 	PBindBuffer g_vBindBuffer = nullptr;
 	PBufferData g_vBufferData = nullptr;
 	PDrawRange g_vDrawRange = nullptr;
@@ -127,7 +129,7 @@ namespace
 	std::atomic<bool> g_reperage{false};
 	std::atomic<uint32_t> g_dessins{0}, g_dessinsImage{0};
 	// Compteurs de l'image en cours / précédente (diagnostic) : par fonction, 2D/ombres, proches
-	enum { C_ELEMENTS, C_RANGE, C_RANGE_BASE, C_ORTHO, C_PROCHE, C_LOIN, C_TEX, C_VBO, NB_C };
+	enum { C_ELEMENTS, C_RANGE, C_RANGE_BASE, C_ORTHO, C_PROCHE, C_LOIN, C_TEX, C_VBO, C_SANS_COULEUR, NB_C };
 	std::atomic<uint32_t> g_cpt[NB_C];
 	uint32_t g_cptImage[NB_C] = {};
 	vd::Proches g_proches;
@@ -167,9 +169,14 @@ namespace
 		const float d = std::sqrt(m[12] * m[12] + m[13] * m[13] + m[14] * m[14]);
 		if (!(std::isfinite(d) && d < DISTANCE_MOTO)) ++g_cpt[C_LOIN];
 		else {
-			++g_cpt[C_PROCHE];
+			// Passe sans couleur (profondeur seule, ombre) : pas listée (elle ne se voit pas), mais
+			// cachée avec son morceau, sinon elle masquerait le morceau affiché seul.
+			GLboolean cm[4] = {1, 1, 1, 1};
+			if (g_vGetBooleanv) g_vGetBooleanv(GL_COLOR_WRITEMASK, cm);
+			const bool couleur = cm[0] || cm[1] || cm[2] || cm[3];
+			if (couleur) ++g_cpt[C_PROCHE]; else ++g_cpt[C_SANS_COULEUR];
 			EnterCriticalSection(&g_cs);
-			g_proches.noter(s, d, g_image);
+			if (couleur) g_proches.noter(s, d, g_image);
 			if (g_cacher) sauter = g_seul ? !(s == g_cachee) : s == g_cachee;
 			LeaveCriticalSection(&g_cs);
 		}
@@ -372,9 +379,9 @@ namespace
 	}
 	void journalCompteurs()
 	{
-		journal("image : %u dessins (glDrawElements %u, RangeElements %u, BaseVertex %u) ; 2D/ombres %u, proches %u, loin %u ; avec texture connue %u, avec tampon %u",
+		journal("image : %u dessins (glDrawElements %u, RangeElements %u, BaseVertex %u) ; 2D/ombres %u, proches %u (+%u sans couleur), loin %u ; avec texture connue %u, avec tampon %u",
 		        g_dessinsImage.load(), g_cptImage[C_ELEMENTS], g_cptImage[C_RANGE], g_cptImage[C_RANGE_BASE], g_cptImage[C_ORTHO], g_cptImage[C_PROCHE],
-		        g_cptImage[C_LOIN], g_cptImage[C_TEX], g_cptImage[C_VBO]);
+		        g_cptImage[C_SANS_COULEUR], g_cptImage[C_LOIN], g_cptImage[C_TEX], g_cptImage[C_VBO]);
 	}
 	void viderJournalImage()
 	{
@@ -510,6 +517,7 @@ int Startup(char* _szSavePath)
 	HMODULE gl = GetModuleHandleA("opengl32.dll");
 	if (!gl) gl = LoadLibraryA("opengl32.dll");
 	g_vGetFloatv = gl ? reinterpret_cast<PGetFloatv>(reinterpret_cast<void*>(GetProcAddress(gl, "glGetFloatv"))) : nullptr;
+	g_vGetBooleanv = gl ? reinterpret_cast<PGetBooleanv>(reinterpret_cast<void*>(GetProcAddress(gl, "glGetBooleanv"))) : nullptr;
 	int ok = 0;
 	for (Crochet& k : g_crochets) {
 		const bool b = poser(k);
