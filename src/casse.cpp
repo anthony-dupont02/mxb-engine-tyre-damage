@@ -4561,6 +4561,15 @@ void RunInit(void* _pData, int _iDataSize)
 		g_tempsPrecedent = -1.0f;
 		g_ageChoc[0] = g_ageChoc[1] = -1.0f; g_chocAttente[0] = g_chocAttente[1] = 0.0f; g_depuisChute = 99.0f;   // 3.8
 		g_tempsCarriere = -1.0f;
+		{   // 3.0 RC7 : la case du Garage (MXB Garage Info) peut avoir changé « actif » dans le .ini
+			char ini[MAX_PATH]; cheminIni(ini, sizeof(ini));
+			const int actif = GetPrivateProfileIntA("general", "actif", g_cfg.actif, ini) ? 1 : 0;
+			if (actif != g_cfg.actif) {
+				g_cfg.actif = actif;
+				if (!actif) publier(1.0f, 0.0f, 0);
+				journal("Mod %s depuis le Garage", actif ? "activé" : "désactivé");
+			}
+		}
 		// Nouvelle sortie : nouveau bilan
 		g_bilan = Bilan{};
 		g_modele.remettreCompteurs();

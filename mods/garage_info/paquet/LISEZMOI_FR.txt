@@ -1,0 +1,42 @@
+﻿MXB Garage Info 0.1 - VERSION DE TEST - par cross6200
+=====================================================
+
+Plugin MX Bikes séparé, à tester avant de l'ajouter à MXB Engine & Tyre Damage.
+
+CE QU'IL FAIT
+Dans le Garage du jeu, onglet « Autres », sous la géométrie et le moteur :
+- une case « Casse et usure : ACTIF / COUPE » : un clic active ou coupe
+  MXB Engine & Tyre Damage (pris en compte à la prochaine sortie en piste
+  avec E&TD 3.0 RC7, au prochain lancement du jeu avec les versions d'avant) ;
+- l'usure enregistrée de la moto : moteur, embrayage, freins, pneus, chaîne,
+  filtre, joints, radiateurs, guidon, heures de roulage ;
+- le dernier test SetupPilot : score et prochain réglage conseillé ;
+- la fatigue et les blessures du pilote (si MXB Rider Fatigue est installé).
+Les lignes se remplissent quelques secondes après le lancement du jeu, puis
+toutes les 2 secondes quand tu n'es pas en piste.
+
+COMMENT (À SAVOIR)
+Ce plugin sort de l'API des plugins de PiBoSo, comme MXRP Ragdoll :
+- au lancement, il fait des copies des menus du jeu (garage.mnu, fichiers
+  de langue, ui.pkz) avec ses lignes, dans
+  Documents\PiBoSo\MX Bikes\mxb_garage_info_menus ;
+- quand le jeu ouvre ces fichiers, il lui donne les copies. Le dossier ui
+  et ui.pkz du jeu ne sont jamais modifiés ;
+- il retrouve ses lignes dans la mémoire du jeu (hors piste seulement) et
+  y écrit les valeurs.
+Une mise à jour du jeu peut l'empêcher de marcher : les lignes restent
+alors avec des points (~ETD01~....). Désinstalle-le et préviens-moi.
+Il n'utilise pas le réseau et ne touche à aucun autre plugin.
+
+SI ÇA NE MARCHE PAS
+Envoie-moi Documents\PiBoSo\MX Bikes\mxb_garage_info.log : il dit quels
+menus le jeu a ouverts, s'il a pris les copies et si les lignes ont été
+trouvées.
+
+INSTALLATION
+Ferme MX Bikes, décompresse le zip, double-clique INSTALL.bat (il montre ce
+qu'il va copier et attend Y/N ; il ne supprime rien).
+Désinstallation : UNINSTALL.bat (retire le plugin ; propose de supprimer
+ses copies de menus et son journal).
+
+LICENCE : GPL-3.0 (LICENCE.txt).

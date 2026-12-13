@@ -2,6 +2,14 @@
 par / by cross6200
 ==============================================================
 
+3.0 RC7 (en preparation / in progress)
+FR
+- Le reglage « actif » est relu a chaque sortie en piste : la case du
+  Garage du mod de test MXB Garage Info s'applique sans relancer le jeu.
+EN
+- The "active" setting is read again at each run: the Garage box of the
+  MXB Garage Info test mod applies without restarting the game.
+
 3.0 RC6 (decembre 2026) - version candidate / release candidate
 FR
 - Terrain de la piste : sable, boue, sol dur, supercross changent la vitesse

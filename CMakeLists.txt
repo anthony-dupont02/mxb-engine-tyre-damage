@@ -74,6 +74,17 @@ else()
   target_compile_options(mxb_rider_fatigue PRIVATE -finput-charset=UTF-8 -fexec-charset=CP1252)
 endif()
 
+# --- Mod de test séparé : MXB Garage Info (lignes dans le Garage du jeu) -> mxb_garage_info.dlo
+add_library(mxb_garage_info SHARED mods/garage_info/src/garage_info.cpp mods/garage_info/src/garage_menus.h)
+target_include_directories(mxb_garage_info PRIVATE src mods/garage_info/src mods/rider_fatigue/src)
+target_compile_definitions(mxb_garage_info PRIVATE NOMINMAX)
+set_target_properties(mxb_garage_info PROPERTIES OUTPUT_NAME "mxb_garage_info" SUFFIX ".dlo" PREFIX "")
+if(MSVC)
+  target_compile_options(mxb_garage_info PRIVATE /source-charset:utf-8 /execution-charset:windows-1252 /W4 /EHsc)
+else()
+  target_compile_options(mxb_garage_info PRIVATE -finput-charset=UTF-8 -fexec-charset=CP1252)
+endif()
+
 # --- Tests de la logique (sans le jeu) : cmake -DMXB_TESTS=ON
 option(MXB_TESTS "Compiler les tests de la logique" OFF)
 if(MXB_TESTS)
@@ -85,6 +96,10 @@ if(MXB_TESTS)
   add_executable(test_pilote mods/rider_fatigue/tests/test_pilote.cpp)
   target_include_directories(test_pilote PRIVATE mods/rider_fatigue/src)
   add_test(NAME rider_fatigue COMMAND test_pilote)
+
+  add_executable(test_garage mods/garage_info/tests/test_garage.cpp)
+  target_include_directories(test_garage PRIVATE mods/garage_info/src)
+  add_test(NAME garage_info COMMAND test_garage)
 
   add_executable(test_stp tests/setuppilot_t_stp.c src/setuppilot/stp.c)
   target_include_directories(test_stp PRIVATE src/setuppilot)
