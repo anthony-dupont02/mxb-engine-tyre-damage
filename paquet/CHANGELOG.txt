@@ -4,6 +4,15 @@ par / by cross6200
 
 3.0 RC7 (decembre 2026) - version candidate / release candidate
 FR
+- Fatigue et blessures du pilote integrees (ex-mod de test MXB Rider
+  Fatigue) : fatigue en roulant et aux receptions, bras tetanises, 7
+  blessures en chute (legere / moyenne / grave), guerison en temps reel
+  meme jeu ferme, medecin dans le menu (credits si l'economie est active).
+  Effets sur gaz, frein et direction par le plugin manette, hors ligne.
+  Menu CASSE, section PILOTE (Desactive / Douce / Normale / Dure). L'etat
+  du mod de test est repris ; INSTALL.bat le range dans la sauvegarde.
+- INSTALL.bat propose (option, non par defaut) l'atelier dans le Garage
+  du jeu (MXB Garage Info).
 - Garage du jeu (avec le mod de test MXB Garage Info) : les pieces cochees
   dans l'onglet Autres sont achetees et posees a la sortie en piste (credits
   si l'economie est active, sinon gratuites). Etat des pieces ecrit dans
@@ -11,6 +20,15 @@ FR
 - Le reglage « actif » est relu a chaque sortie en piste : la case du
   Garage du mod de test MXB Garage Info s'applique sans relancer le jeu.
 EN
+- Rider fatigue and injuries built in (was the MXB Rider Fatigue test mod):
+  fatigue while riding and on landings, arm pump, 7 crash injuries (minor /
+  moderate / serious), real-time healing even with the game closed, doctor
+  in the menu (credits with the economy on). Effects on throttle, brake and
+  steering through the controller plugin, offline. DAMAGE menu, RIDER
+  section (Off / Soft / Normal / Hard). The test mod state is imported;
+  INSTALL.bat moves it to the backup folder.
+- INSTALL.bat offers (optional, off by default) the workshop in the game
+  Garage (MXB Garage Info).
 - Game Garage (with the MXB Garage Info test mod): parts ticked in the
   Others tab are bought and fitted when you go on track (credits with the
   economy on, free otherwise). Part state written to

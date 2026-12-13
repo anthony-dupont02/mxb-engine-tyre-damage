@@ -45,6 +45,7 @@
 #include "setuppilot/lab.h"   // SetupPilot MX (analyse des suspensions), intégré (2.0)
 #include "traductions.h"
 #include "etat_partage.h"
+#include "pilote.h"   // 3.0 RC7 : fatigue et blessures du pilote
 
 namespace
 {
@@ -1504,6 +1505,183 @@ namespace
 		snprintf(v, sizeof(v), "%.3f", g_stockHuile2T);  WritePrivateProfileStringA("carburant", "stock_huile_2t", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_detteCarburant);  WritePrivateProfileStringA("carburant", "dette", v, chemin);
 	}
+
+	// =================================================================================
+	// 3.0 RC7 : fatigue et blessures du pilote (ex-mod de test MXB Rider Fatigue)
+	// Fatigue en roulant, bras tétanisés, blessures en chute, guérison en temps réel (même jeu
+	// fermé), médecin payé en crédits. Effets sur les commandes par le plugin manette, comme la
+	// casse (hors ligne, sauf si « effets en ligne » est activé).
+	// =================================================================================
+	pilote::ModelePilote g_pilote;
+	pilote::Hasard g_hasardPilote(0xC0FFEEu);
+	int   g_niveauPilote = 2;            // 0 coupé, 1 doux, 2 normal, 3 dur
+	constexpr float INTENSITE_PILOTE[4] = {0.0f, 0.5f, 1.0f, 1.5f};
+	ULONGLONG g_tickPilote = 0, g_sauvegardePilote = 0;
+	float g_depuisChocPilote = 0.0f;
+	bool  g_tetanise = false;
+	int   g_soinsPayes = 0;
+
+	bool piloteActif() { return g_niveauPilote > 0 && g_cfg.actif; }
+	const char* nomBlessure(int t)
+	{
+		switch (std::clamp(t, 0, pilote::NB_TYPES - 1)) {
+		case pilote::POIGNET_DROIT: return L("Poignet droit", "Right wrist");
+		case pilote::MAIN_GAUCHE: return L("Main gauche", "Left hand");
+		case pilote::EPAULE: return L("Épaule", "Shoulder");
+		case pilote::COTES: return L("Côtes", "Ribs");
+		case pilote::GENOU: return L("Genou", "Knee");
+		case pilote::CHEVILLE: return L("Cheville", "Ankle");
+		default: return L("Commotion", "Concussion");
+		}
+	}
+	const char* nomGravite(int g)
+	{
+		return g >= pilote::GRAVE ? L("grave", "serious") : g == pilote::MOYENNE ? L("moyenne", "moderate") : L("légère", "minor");
+	}
+	void dureeCourte(double s, char* b, size_t n)
+	{
+		if (s >= 3600.0) snprintf(b, n, "%dh%02d", static_cast<int>(s / 3600.0), static_cast<int>(std::fmod(s, 3600.0) / 60.0));
+		else snprintf(b, n, "%d min", std::max(1, static_cast<int>(s / 60.0 + 0.5)));
+	}
+	// Blessure à soigner en premier : la plus grave, puis la plus longue
+	int blessureASoigner()
+	{
+		int m = -1;
+		for (size_t i = 0; i < g_pilote.blessures.size(); ++i) {
+			const pilote::Blessure& b = g_pilote.blessures[i];
+			if (m < 0 || b.gravite > g_pilote.blessures[static_cast<size_t>(m)].gravite ||
+			    (b.gravite == g_pilote.blessures[static_cast<size_t>(m)].gravite && b.restant > g_pilote.blessures[static_cast<size_t>(m)].restant))
+				m = static_cast<int>(i);
+		}
+		return m;
+	}
+
+	void sauverPilote()
+	{
+		if (!g_dossier[0]) return;
+		char b[64];
+		ecrireIniInt("pilote", "niveau", g_niveauPilote);
+		snprintf(b, sizeof(b), "%.2f", g_pilote.fatigue()); ecrireIni("pilote", "fatigue", b);
+		snprintf(b, sizeof(b), "%lld", static_cast<long long>(time(nullptr))); ecrireIni("pilote", "horodatage", b);
+		ecrireIniInt("pilote", "soins_payes", g_soinsPayes);
+		ecrireIniInt("pilote", "nb", static_cast<int>(g_pilote.blessures.size()));
+		for (int i = 0; i < pilote::MAX_BLESSURES; ++i) {
+			char k[16]; snprintf(k, sizeof(k), "b%d", i);
+			if (i < static_cast<int>(g_pilote.blessures.size())) {
+				const pilote::Blessure& x = g_pilote.blessures[static_cast<size_t>(i)];
+				snprintf(b, sizeof(b), "%d,%d,%.0f,%d", x.type, x.gravite, x.restant, x.cote);
+				ecrireIni("pilote", k, b);
+			} else ecrireIni("pilote", k, nullptr);
+		}
+	}
+	// Lit l'état dans « chemin » (section [pilote]) : notre .ini, ou celui de l'ancien mod de test
+	bool lireEtatPilote(const char* chemin)
+	{
+		char b[64];
+		GetPrivateProfileStringA("pilote", "fatigue", "", b, sizeof(b), chemin);
+		if (!b[0]) return false;
+		g_pilote.fixerFatigue(static_cast<float>(atof(b)));
+		g_pilote.blessures.clear();
+		const int nb = std::clamp(static_cast<int>(GetPrivateProfileIntA("pilote", "nb", 0, chemin)), 0, pilote::MAX_BLESSURES);
+		for (int i = 0; i < nb; ++i) {
+			char k[16]; snprintf(k, sizeof(k), "b%d", i);
+			GetPrivateProfileStringA("pilote", k, "", b, sizeof(b), chemin);
+			pilote::Blessure x; double r = 0.0;
+			if (sscanf(b, "%d,%d,%lf,%d", &x.type, &x.gravite, &r, &x.cote) == 4 && x.type >= 0 && x.type < pilote::NB_TYPES && x.gravite >= 1 && x.gravite <= 3) {
+				x.restant = std::clamp(r, 0.0, pilote::DUREE_GUERISON[pilote::GRAVE]);
+				x.cote = x.cote < 0 ? -1 : 1;
+				g_pilote.blessures.push_back(x);
+			}
+		}
+		GetPrivateProfileStringA("pilote", "horodatage", "0", b, sizeof(b), chemin);
+		const long long avant = atoll(b), maintenant = static_cast<long long>(time(nullptr));
+		if (avant > 0 && maintenant > avant) {   // temps passé jeu fermé : repos et guérison
+			const double ecoule = static_cast<double>(std::min<long long>(maintenant - avant, 30LL * 24 * 3600));
+			g_pilote.reposer(ecoule); g_pilote.tempsReel(ecoule);
+		}
+		return true;
+	}
+	void chargerPilote()
+	{
+		char chemin[MAX_PATH]; cheminIni(chemin, sizeof(chemin));
+		g_niveauPilote = std::clamp(static_cast<int>(GetPrivateProfileIntA("pilote", "niveau", 2, chemin)), 0, 3);
+		g_soinsPayes = std::max(0, static_cast<int>(GetPrivateProfileIntA("pilote", "soins_payes", 0, chemin)));
+		bool lu = lireEtatPilote(chemin);
+		if (!lu) {   // première fois : on reprend l'état du mod de test MXB Rider Fatigue s'il existe
+			char ancien[MAX_PATH]; snprintf(ancien, sizeof(ancien), "%s\\mxb_rider_fatigue.ini", g_dossier);
+			if (GetFileAttributesA(ancien) != INVALID_FILE_ATTRIBUTES && lireEtatPilote(ancien)) {
+				journal("Pilote : état repris de MXB Rider Fatigue (%d blessure(s))", static_cast<int>(g_pilote.blessures.size()));
+				sauverPilote();
+			}
+		}
+		g_pilote.intensite = INTENSITE_PILOTE[g_niveauPilote];
+		journal("Pilote : %s, fatigue %.0f %%, %d blessure(s)", g_niveauPilote ? "activé" : "coupé", g_pilote.fatigue(), static_cast<int>(g_pilote.blessures.size()));
+	}
+
+	// Temps réel (chaque image) : guérison, repos hors piste ou à l'arrêt, sauvegarde toutes les 30 s
+	void avancerPilote(bool roule)
+	{
+		const ULONGLONG t = GetTickCount64();
+		if (!g_tickPilote) { g_tickPilote = t; return; }
+		// Draw n'est pas appelé dans les menus du jeu : un long écart = repos et guérison réels
+		const double dt = std::min(30.0 * 24 * 3600, (t - g_tickPilote) / 1000.0);
+		g_tickPilote = t;
+		const size_t avant = g_pilote.blessures.size();
+		g_pilote.tempsReel(dt);
+		if (!roule || dt > 1.0) g_pilote.reposer(dt);
+		if (g_pilote.blessures.size() < avant) afficherMessage(L("BLESSURE GUÉRIE", "INJURY HEALED"), POSITIF, 3000);
+		if (t >= g_sauvegardePilote) { sauverPilote(); g_sauvegardePilote = t + 30000; }
+	}
+
+	// Chute : blessure possible selon la vitesse (m/s) juste avant
+	void chutePilote(float vitesse)
+	{
+		if (!piloteActif()) return;
+		const int i = g_pilote.chute(vitesse, g_hasardPilote);
+		if (i >= 0) {
+			const pilote::Blessure& b = g_pilote.blessures[static_cast<size_t>(i)];
+			char m[100]; snprintf(m, sizeof(m), L("BLESSURE : %s (%s)", "INJURY: %s (%s)"), nomBlessure(b.type), nomGravite(b.gravite));
+			for (char* p = m; *p; ++p) {   // majuscules, accents CP1252 compris
+				const unsigned char c = static_cast<unsigned char>(*p);
+				*p = static_cast<char>(c >= 0xE0 && c <= 0xFE && c != 0xF7 ? c - 0x20 : toupper(c));
+			}
+			afficherMessage(m, b.gravite >= pilote::GRAVE ? NEGATIF : ATTENTION, 5000);
+			journal("Pilote : chute à %.0f km/h, %s (%s)", vitesse * 3.6f, nomBlessure(b.type), nomGravite(b.gravite));
+		}
+		sauverPilote();
+	}
+
+	// En roulant : fatigue, grosses réceptions, bras tétanisés
+	void roulerPilote(float dt, float gaz, float frein, float braquage, float choc)
+	{
+		if (!piloteActif() || !(dt > 0.0f)) return;
+		g_depuisChocPilote += dt;
+		if (choc > 2.5f && g_depuisChocPilote > 1.0f) { g_pilote.reception(choc); g_depuisChocPilote = 0.0f; }
+		g_pilote.rouler(dt, gaz, frein, braquage);
+		const bool t = g_pilote.effets().brasTetanises;
+		if (t && !g_tetanise) { afficherMessage(L("BRAS TÉTANISÉS", "ARM PUMP"), ATTENTION, 3500); journal("Pilote : bras tétanisés (fatigue %.0f %%)", g_pilote.fatigue()); }
+		g_tetanise = t;
+	}
+
+	// Médecin : soigne la blessure la plus grave (crédits si l'économie est active)
+	void soignerPilote()
+	{
+		const int i = blessureASoigner();
+		if (i < 0) { afficherMessage(L("AUCUNE BLESSURE", "NO INJURY"), POSITIF, 2000); return; }
+		const pilote::Blessure b = g_pilote.blessures[static_cast<size_t>(i)];
+		const int prix = g_pilote.prixSoin(static_cast<size_t>(i));
+		if (g_cfg.economie) {
+			if (g_credits < prix) { afficherMessage(L("PAS ASSEZ DE CRÉDITS", "NOT ENOUGH CREDITS"), NEGATIF, 2500); return; }
+			g_credits -= prix;
+			g_soinsPayes += prix;
+			noterDepense(L("Médecin", "Doctor"), prix, false);
+			sauverPortefeuille();
+		}
+		g_pilote.soigner(static_cast<size_t>(i));
+		afficherMessage(b.gravite >= pilote::GRAVE ? L("BLESSURE SOIGNÉE (À SURVEILLER)", "INJURY TREATED (STILL HEALING)") : L("BLESSURE SOIGNÉE", "INJURY TREATED"), POSITIF, 2500);
+		journal("Pilote : %s (%s) soignée%s", nomBlessure(b.type), nomGravite(b.gravite), g_cfg.economie ? " (payée)" : "");
+		sauverPilote();
+	}
 	void chargerPortefeuille()
 	{
 		char chemin[MAX_PATH];
@@ -2234,6 +2412,7 @@ namespace
 		// Onglet CASSE
 		EL_PRESET, EL_ACTIF, EL_STAND, EL_MOTEUR, EL_TYPE, EL_THERMIQUE, EL_PNEUS, EL_FREINS, EL_EMBRAYAGE, EL_CHAINE, EL_ENTRETIEN, EL_ROUES, EL_CHUTES, EL_TERRAIN,
 		EL_COURSE, EL_DUREE, EL_CONSERVER, EL_ECONOMIE,
+		EL_PILOTE, EL_MEDECIN,   // 3.0 RC7 : fatigue et blessures du pilote
 		// Onglet RÉGLAGES
 		EL_TOUCHE_REPARATION, EL_TOUCHE_MENU, EL_TOUCHE_LUNETTES, EL_TOUCHE_FICHE, EL_BOUTON_LUNETTES, EL_AXE, EL_AXE_FREIN, EL_TEST,
 		EL_VIBRATIONS, EL_SONS, EL_SON_POT, EL_BIP_DANGER, EL_FUMEE, EL_LUNETTES, EL_ALERTES, EL_EFFETS_COMMANDES, EL_EFFETS_EN_LIGNE, EL_PONT,
@@ -2274,7 +2453,7 @@ namespace
 
 	struct SectionNom { int premier; const char* fr; const char* en; };
 	// Sections de SetupPilot : ses lignes 0 (fiche), 3 (ressenti avant) et 7 (réglages _auto)
-	const SectionNom SECTIONS[15] = {{EL_RAPPORT_BUG, "AIDE", "HELP"}, {EL_CARB_ACTIF, "RAVITAILLEMENT", "REFUELLING"}, {EL_BUDGET, "SAISON", "SEASON"},{EL_PRESET, "CASSE", "DAMAGE"}, {EL_COURSE, "MODE RÉALISTE", "REALISM"},
+	const SectionNom SECTIONS[16] = {{EL_PILOTE, "PILOTE", "RIDER"}, {EL_RAPPORT_BUG, "AIDE", "HELP"}, {EL_CARB_ACTIF, "RAVITAILLEMENT", "REFUELLING"}, {EL_BUDGET, "SAISON", "SEASON"},{EL_PRESET, "CASSE", "DAMAGE"}, {EL_COURSE, "MODE RÉALISTE", "REALISM"},
 	                                {EL_TOUCHE_REPARATION, "COMMANDES", "CONTROLS"}, {EL_VIBRATIONS, "EFFETS", "EFFECTS"},
 	                                {EL_WIDGET, "AFFICHAGE", "DISPLAY"}, {EL_RIDE_VISIBLE, "PILOTAGE", "RIDE DATA"}, {EL_ALERT_VISIBLE, "ALERTES", "ALERTS"},
 	                                {EL_LANGUE, "APPARENCE", "APPEARANCE"}, {EL_PIECE_0, "PIÈCES", "PARTS"},
@@ -2546,6 +2725,16 @@ namespace
 		case EL_DUREE:
 			g_cfg.dureeReparation = (g_cfg.dureeReparation + sens + 5) % 5;
 			ecrireIniInt("general", "duree_reparation", g_cfg.dureeReparation);
+			break;
+		case EL_PILOTE:   // 3.0 RC7
+			g_niveauPilote = (g_niveauPilote + sens + 4) % 4;
+			g_pilote.intensite = INTENSITE_PILOTE[g_niveauPilote];
+			sauverPilote();
+			journal("Pilote : niveau %d", g_niveauPilote);
+			break;
+		case EL_MEDECIN:   // 3.0 RC7
+			if (sens < 0) break;
+			soignerPilote();
 			break;
 		case EL_ECONOMIE:
 			g_cfg.economie = !g_cfg.economie;
@@ -2841,6 +3030,27 @@ namespace
 			else snprintf(valeur, taille, L("%d s à l'arrêt", "%d s stopped"), DUREES_REPARATION[g_cfg.dureeReparation]);
 			break;
 		case EL_CONSERVER: libelle = L("Garder l'usure (par moto)", "Keep wear (per bike)"); snprintf(valeur, taille, "%s", ouiNon(g_cfg.usureConservee)); break;
+		case EL_PILOTE: {   // 3.0 RC7
+			libelle = L("Fatigue et blessures du pilote", "Rider fatigue and injuries");
+			const char* const n[4] = {L("Désactivé", "Off"), L("Douce", "Soft"), L("Normale", "Normal"), L("Dure", "Hard")};
+			if (g_niveauPilote) snprintf(valeur, taille, "%s  %.0f %%", n[g_niveauPilote], g_pilote.fatigue());
+			else snprintf(valeur, taille, "%s", n[0]);
+			couleur = !g_niveauPilote ? MUET : g_pilote.effets().brasTetanises ? ATTENTION : ACCENT;
+			break;
+		}
+		case EL_MEDECIN: {   // 3.0 RC7
+			const int i = blessureASoigner();
+			if (i < 0) { libelle = L("Médecin", "Doctor"); snprintf(valeur, taille, "%s", L("Aucune blessure", "No injury")); couleur = MUET; break; }
+			const pilote::Blessure& b = g_pilote.blessures[static_cast<size_t>(i)];
+			static char lib[96];
+			char d[24]; dureeCourte(b.restant, d, sizeof(d));
+			snprintf(lib, sizeof(lib), L("Médecin : %s (%s, %s)", "Doctor: %s (%s, %s)"), nomBlessure(b.type), nomGravite(b.gravite), d);
+			libelle = lib;
+			if (g_cfg.economie) snprintf(valeur, taille, L("Soigner %d cr", "Treat %d cr"), g_pilote.prixSoin(static_cast<size_t>(i)));
+			else snprintf(valeur, taille, "%s", L("Soigner", "Treat"));
+			couleur = b.gravite >= pilote::GRAVE ? NEGATIF : ATTENTION;
+			break;
+		}
 		case EL_ECONOMIE:
 			libelle = L("Économie (pièces payantes)", "Economy (paid parts)");
 			snprintf(valeur, taille, "%s", ouiNon(g_cfg.economie));
@@ -3052,6 +3262,7 @@ namespace
 		else if (g_cfg.carbActif && g_carb.alerte() >= 1) ++n;
 		if (typeMoteurEffectif() == MOTEUR_4T && g_cfg.niveauEntretien != 4 && g_huile4T.aFaire()) ++n;   // VIDANGE
 		if (ligneCauseGaz()) ++n;            // 3.8 : cause du bridage des gaz
+		if (piloteActif()) n += g_pilote.blessures.empty() ? 1 : 2;   // 3.0 RC7 : PILOTE (+ blessure)
 		if ((g_message[0] && GetTickCount64() < g_finMessage) || aAlerter() || g_reparationRestante > 0.0f) ++n;
 		return n;
 	}
@@ -3506,6 +3717,26 @@ namespace
 				else snprintf(buf, sizeof(buf), "%.1f L", g_carb.niveau());
 				const int a = g_carb.alerte();
 				ligneD(L("ESSENCE", "FUEL"), buf, a >= 3 ? NEGATIF : a >= 1 ? ATTENTION : PRIMAIRE);
+			}
+		}
+
+		// 3.0 RC7 : pilote (fatigue) et sa blessure la plus grave
+		if (piloteActif()) {
+			const float f = g_pilote.fatigue();
+			const bool tet = g_pilote.effets().brasTetanises;
+			texte(L("PILOTE", "RIDER"), x0, y, fs, 0, SECONDAIRE);
+			if (tet) snprintf(buf, sizeof(buf), "%s %.0f%%", L("TÉTANISÉ", "ARM PUMP"), f);
+			else snprintf(buf, sizeof(buf), "%.0f%%", f);
+			texte(buf, x1, y, fs, 2, tet ? NEGATIF : f >= 50.0f ? ATTENTION : PRIMAIRE, POLICE_GRASSE);
+			y += lh;
+			const int i = blessureASoigner();
+			if (i >= 0) {
+				const pilote::Blessure& b = g_pilote.blessures[static_cast<size_t>(i)];
+				char d[24]; dureeCourte(b.restant, d, sizeof(d));
+				snprintf(buf, sizeof(buf), "%s %s", nomBlessure(b.type), d);
+				texte(buf, x0, y, fs * 0.9f, 0, b.gravite >= pilote::GRAVE ? NEGATIF : ATTENTION);
+				if (g_pilote.blessures.size() > 1) { snprintf(buf, sizeof(buf), "+%d", static_cast<int>(g_pilote.blessures.size()) - 1); texte(buf, x1, y, fs * 0.9f, 2, ATTENTION, POLICE_GRASSE); }
+				y += lh;
 			}
 		}
 
@@ -4549,6 +4780,7 @@ int Startup(char* _szSavePath)
 		chargerReglages();
 		chargerPortefeuille();
 		journal("Économie %s : %d crédits", g_cfg.economie ? "activée" : "désactivée", g_credits);
+		chargerPilote();   // 3.0 RC7
 		chargerSons();
 		ouvrirPont();
 		cheminIni(chemin, sizeof(chemin));
@@ -4571,6 +4803,7 @@ void Shutdown()
 		publier(1.0f, 0.0f, 0);
 		PlaySoundA(nullptr, nullptr, 0);
 		sauverMoto();
+		sauverPilote();   // 3.0 RC7
 		Lab_Shutdown();
 		fermerPont();
 		journal("Arrêt");
@@ -4621,7 +4854,7 @@ void EventInit(void* _pData, int _iDataSize)
 void EventDeinit()
 {
 	Lab_EventDeinit();
-	try { sauverMoto(); ecrireEtatGarage(); g_motoConnue = false; } catch (...) {}
+	try { sauverMoto(); ecrireEtatGarage(); sauverPilote(); g_motoConnue = false; } catch (...) {}
 }
 
 void RunInit(void* _pData, int _iDataSize)
@@ -4686,6 +4919,7 @@ void RunDeinit()
 		if (g_bilan.temps > 5.0f) journalBilan("Bilan de la sortie");
 		sauverMoto();
 		ecrireEtatGarage();   // 3.0 RC7
+		sauverPilote();
 		g_enPiste = false; g_enMarche = false; g_menuOuvert = false; g_nbVolutes = 0; g_finPanneauBilan = 0;
 		publier(1.0f, 0.0f, 0);
 		ecrirePont(g_tempsJeu, 0.0f);
@@ -4944,8 +5178,11 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 				if (g_cfg.alertes) jouerSon(SON_ALERTE);
 			}
 		}
-		if (d.m_iCrashed && !g_chutePrecedente) { ++g_cpt.chutes; surChute(g_vitesse); }
+		if (d.m_iCrashed && !g_chutePrecedente) { ++g_cpt.chutes; surChute(g_vitesse); chutePilote(g_vitesse); }
 		if (!d.m_iCrashed) g_chocs.rouler(g_vitesse, e.roueAuSol[0] || e.roueAuSol[1], dt);
+		if (!d.m_iCrashed && g_vitesse > 1.0f)   // 3.0 RC7 : fatigue du pilote
+			roulerPilote(dt, d.m_fThrottle, std::max(d.m_fFrontBrake, d.m_fRearBrake), std::fabs(d.m_fSteer) / 30.0f,
+			             std::max(std::fabs(d.m_afSuspVelocity[0]), std::fabs(d.m_afSuspVelocity[1])));
 		const int evts = g_modele.mettreAJour(e);
 		if (evts & EVT_ATTERRISSAGE) ++g_cpt.receptions;
 		if (evts & (EVT_CREVAISON_AV | EVT_CREVAISON_AR)) ++g_cpt.crevaisons;
@@ -5248,7 +5485,7 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 		// Pneu arrière usé : moins de motricité ; pneu avant usé : moins de freinage
 		// 2.1 : guidon tordu, la moto tire d'un côté (plein effet à partir de 18 km/h)
 		const float guidon = g_chocs.guidon() * std::clamp(g_vitesse / 5.0f, 0.0f, 1.0f) + g_roues.battementDirection(g_vitesse);   // 3.2 : jante avant voilée
-		const float gaz = diagnosticGaz().facteur, frein = facteurFreinAvant();
+		float gaz = diagnosticGaz().facteur, frein = facteurFreinAvant();
 		if (g_enPiste && g_enMarche) {
 			g_bilan.gazMinimum = std::min(g_bilan.gazMinimum, gaz);
 			g_bilan.freinMinimum = std::min(g_bilan.freinMinimum, frein);
@@ -5267,7 +5504,12 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 			Lab_EtatMeca((g_joints.fuient() ? 1 : 0) | (g_roues.voilee(0) ? 2 : 0) | (g_roues.voilee(1) ? 4 : 0) |
 			             (g_amort.chaud() ? 8 : 0) | (g_roues.jeu(0) || g_roues.jeu(1) ? 16 : 0));
 		}
-		publier(gaz, std::clamp(g_modele.decalageDirection(g_vitesse) + guidon, -0.35f, 0.35f), g_enMarche ? 1 : 0,
+		float decalagePilote = 0.0f;
+		if (piloteActif()) {   // 3.0 RC7 : blessures et bras tétanisés sur les commandes
+			const pilote::Effets ep = g_pilote.effets();
+			gaz *= ep.gazMax; frein *= ep.freinMax; decalagePilote = ep.direction;
+		}
+		publier(gaz, std::clamp(g_modele.decalageDirection(g_vitesse) + guidon + decalagePilote, -0.35f, 0.35f), g_enMarche ? 1 : 0,
 		        frein, g_enMarche ? vibG * force : 0.0f, g_enMarche ? vibD * force : 0.0f);
 		ecrirePont(_fTime, g_modele.decalageDirection(g_vitesse) + guidon);
 	} catch (...) {}
@@ -5294,6 +5536,7 @@ void Draw(int _iState, int* _piNumQuads, void** _ppQuad, int* _piNumString, void
 
 	try {
 		if (!_piNumQuads || !_ppQuad || !_piNumString || !_ppString) return;
+		avancerPilote(g_enPiste && g_enMarche && g_vitesse > 1.0f);   // 3.0 RC7 : guérison, repos
 		// SetupPilot MX d'abord (dessous) : son panneau et sa fiche ; il gère aussi les flèches de sa fiche
 		Lab_SetLangue(g_langue);
 		nomRaccourci(g_cfg.toucheMenu, Lab_NomToucheMenu, sizeof(Lab_NomToucheMenu));

@@ -631,6 +631,38 @@ int main(){
             assert(g_freins.usure() == 60.0f && GetPrivateProfileIntA("demande", "pieces", 9, gf) == 0);
             g_cfg.actif = 1; g_freins.user(0.0f); g_credits = c0; g_commandes = g0; g_piecesEnCours = p0; g_renforts = r0; g_occasions = o0; g_cfg.economie = 1;
         }
+        {   // 3.0 RC7 : fatigue et blessures du pilote intégrées
+            const int c0 = g_credits; const bool e0 = g_cfg.economie;
+            g_cfg.actif = 1; g_niveauPilote = 2; g_pilote.intensite = INTENSITE_PILOTE[2];
+            g_pilote.blessures.clear(); g_pilote.fixerFatigue(0.0f);
+            for (int i = 0; i < 600; ++i) roulerPilote(0.1f, 1.0f, 0.0f, 0.0f, 0.0f);   // 1 min plein gaz
+            assert(g_pilote.fatigue() > 1.0f && g_pilote.fatigue() < 10.0f);
+            for (int k = 0; k < 40 && g_pilote.blessures.empty(); ++k) chutePilote(25.0f);   // grosses chutes : une blessure finit par arriver
+            assert(!g_pilote.blessures.empty());
+            // sauvegarde / relecture (+ temps qui passe jeu fermé : guérison)
+            g_pilote.blessures.resize(1); g_pilote.blessures[0] = {pilote::POIGNET_DROIT, pilote::MOYENNE, 7200.0, 1};
+            sauverPilote();
+            g_pilote.blessures.clear(); g_pilote.fixerFatigue(0.0f);
+            chargerPilote();
+            assert(g_pilote.blessures.size() == 1 && g_pilote.blessures[0].type == pilote::POIGNET_DROIT && g_pilote.blessures[0].restant > 7000.0);
+            // effets : poignet moyen = gaz bridé à 80 %
+            assert(std::fabs(g_pilote.effets().gazMax - 0.80f) < 0.001f);
+            // médecin : payé avec les crédits si l'économie est active
+            g_cfg.economie = 1; g_credits = 1000;
+            soignerPilote();
+            assert(g_pilote.blessures.empty() && g_credits == 1000 - pilote::PRIX_SOIN[pilote::MOYENNE]);
+            g_pilote.blessures.push_back({pilote::CHEVILLE, pilote::GRAVE, 100000.0, 1});
+            g_credits = 10; soignerPilote();
+            assert(g_pilote.blessures.size() == 1 && g_credits == 10);    // pas assez : rien
+            g_cfg.economie = 0; soignerPilote();
+            assert(g_pilote.blessures.size() == 1 && g_pilote.blessures[0].gravite == pilote::MOYENNE);   // grave -> moyenne, gratuit
+            // menu : les deux lignes ont un libellé, le niveau tourne en boucle
+            { char v[64]; const char* lib = nullptr; unsigned long c = 0; texteElement(EL_MEDECIN, lib, v, sizeof(v), c); assert(lib && v[0]); }
+            modifierElement(EL_PILOTE, 1); modifierElement(EL_PILOTE, 1); assert(g_niveauPilote == 0 && !piloteActif());
+            modifierElement(EL_PILOTE, -1); assert(g_niveauPilote == 3);
+            g_niveauPilote = 2; g_pilote.blessures.clear(); g_pilote.fixerFatigue(0.0f); sauverPilote();
+            g_credits = c0; g_cfg.economie = e0;
+        }
         sauverMoto();
         snprintf(g_event.m_szBikeName, sizeof(g_event.m_szBikeName), "Bike 32b"); chargerMoto();
         assert(g_renforts == 0 && g_roues.renfort[0] == 1.0f);

@@ -51,9 +51,26 @@ set "AVEC_DLI="
 choice /C NY /D N /T 60 /M "Install it? L'installer ? (N = no/non [default/defaut], Y = yes/oui)"
 if errorlevel 2 set "AVEC_DLI=1"
 
+rem ---- Optional: workshop in the game's Garage (3.0 RC7, experimental) ----
+echo.
+echo OPTIONAL (experimental): workshop in the game's Garage, "Others" tab
+echo   Tick worn parts there; they are fitted when you go on track. Goes beyond the
+echo   plugin API (gives the game copies of its menus kept in Documents; the game
+echo   files are not modified). A game update can stop it working.
+echo OPTION (experimental) : atelier dans le Garage du jeu, onglet "Autres"
+echo   On y coche les pieces usees ; elles sont posees a la sortie en piste. Sort de
+echo   l'API des plugins (donne au jeu des copies de ses menus, rangees dans
+echo   Documents ; les fichiers du jeu ne sont pas modifies). Une mise a jour du jeu
+echo   peut l'empecher de marcher.
+set "AVEC_GARAGE="
+choice /C NY /D N /T 60 /M "Install it? L'installer ? (N = no/non [default/defaut], Y = yes/oui)"
+if errorlevel 2 set "AVEC_GARAGE=1"
+set "RETIRER_GARAGE="
+if not defined AVEC_GARAGE if exist "%PL%\mxb_garage_info.dlo" set "RETIRER_GARAGE=1"
+
 rem ---- What will be changed: shown first, nothing is done before you say yes ----
 set "ANCIENS="
-for %%F in (mxb_casse.dlo mxb_casse.dli mxb_casse_data suspension_lab.dlo suspension_lab_data mxb_garage.dlo mxb_garage_data) do if exist "%PL%\%%F" set "ANCIENS=1"
+for %%F in (mxb_casse.dlo mxb_casse.dli mxb_casse_data suspension_lab.dlo suspension_lab_data mxb_garage.dlo mxb_garage_data mxb_rider_fatigue.dlo mxb_rider_fatigue_data) do if exist "%PL%\%%F" set "ANCIENS=1"
 set "XI="
 if defined AVEC_DLI if exist "%PL%\xinput64.dli" set "XI=1"
 set "RETIRER_DLI="
@@ -64,6 +81,8 @@ echo ===== What INSTALL.bat will do / Ce que INSTALL.bat va faire =====
 if defined AVEC_DLI echo  1. Copy / Copier : mxb_engine_damage.dlo, mxb_engine_damage.dli, mxb_engine_damage_data
 if not defined AVEC_DLI echo  1. Copy / Copier : mxb_engine_damage.dlo, mxb_engine_damage_data (no controller plugin / sans plugin manette)
 echo     into / dans : %PL%
+if defined AVEC_GARAGE echo     + mxb_garage_info.dlo (workshop in the Garage / atelier dans le Garage)
+if defined RETIRER_GARAGE echo     - mxb_garage_info.dlo removed (not wanted) / retire (pas voulu)
 if not defined RETIRER_DLI goto liste_xi
 echo  2. The controller plugin installed before is removed and the game's xinput64.dli is put back.
 echo     Le plugin manette installe avant est retire et le xinput64.dli du jeu est remis.
@@ -78,9 +97,9 @@ if not defined ANCIENS goto liste_fin
 echo  3. Old separate versions found. They are MOVED (not deleted) to:
 echo     Anciennes versions separees trouvees. Elles sont DEPLACEES (pas supprimees) dans :
 echo     %JEU%\mxb_engine_damage_backup
-for %%F in (mxb_casse.dlo mxb_casse.dli mxb_casse_data suspension_lab.dlo suspension_lab_data mxb_garage.dlo mxb_garage_data) do if exist "%PL%\%%F" echo        - %%F
-echo     (SetupPilot MX is now inside this mod: otherwise it would run twice)
-echo     (SetupPilot MX est maintenant dans ce mod : sinon il tournerait deux fois)
+for %%F in (mxb_casse.dlo mxb_casse.dli mxb_casse_data suspension_lab.dlo suspension_lab_data mxb_garage.dlo mxb_garage_data mxb_rider_fatigue.dlo mxb_rider_fatigue_data) do if exist "%PL%\%%F" echo        - %%F
+echo     (SetupPilot MX and rider fatigue are now inside this mod: otherwise they would run twice)
+echo     (SetupPilot MX et la fatigue du pilote sont dans ce mod : sinon ils tourneraient deux fois)
 :liste_fin
 echo  Desktop / Bureau : "SetupPilot MX - Analyseur.html" (a web page / une page web)
 echo  Nothing else is changed. Rien d'autre n'est modifie.
@@ -92,11 +111,13 @@ rem ---- Old versions: moved to a backup folder outside "plugins" ----
 if not defined ANCIENS goto anciens_ok
 set "SAUV=%JEU%\mxb_engine_damage_backup"
 if not exist "%SAUV%" mkdir "%SAUV%" || goto erreur
-for %%F in (mxb_casse.dlo mxb_casse.dli mxb_casse_data suspension_lab.dlo suspension_lab_data mxb_garage.dlo mxb_garage_data) do call :sauver "%%F" || goto erreur
+for %%F in (mxb_casse.dlo mxb_casse.dli mxb_casse_data suspension_lab.dlo suspension_lab_data mxb_garage.dlo mxb_garage_data mxb_rider_fatigue.dlo mxb_rider_fatigue_data) do call :sauver "%%F" || goto erreur
 :anciens_ok
 
 copy /Y "%ICI%plugins\mxb_engine_damage.dlo" "%PL%\mxb_engine_damage.dlo" >nul || goto erreur
-xcopy /E /I /Y /Q "%ICI%plugins\mxb_engine_damage_data" "%PL%\mxb_engine_damage_data" >nul || goto erreur
+xcopy /E /I /Y /Q "%ICI%plugins\mxb_engine_damage_data" "%PL%\mxb_engine_damage_data" <nul >nul || goto erreur
+if defined AVEC_GARAGE copy /Y "%ICI%plugins\mxb_garage_info.dlo" "%PL%\mxb_garage_info.dlo" >nul || goto erreur
+if defined RETIRER_GARAGE del /F /Q "%PL%\mxb_garage_info.dlo" || goto erreur
 
 rem ---- Controller plugin not wanted: remove ours, put the game's back ----
 if not defined RETIRER_DLI goto retrait_ok

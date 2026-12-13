@@ -14,7 +14,7 @@ tasklist /FI "IMAGENAME eq mxbikes.exe" 2>nul | find /I "mxbikes.exe" >nul
 if not errorlevel 1 ( echo Close MX Bikes first / Ferme d'abord MX Bikes. & pause & exit /b 1 )
 
 echo Removes only this mod's files / Retire seulement les fichiers de ce mod :
-echo   mxb_engine_damage.dlo, mxb_engine_damage.dli, mxb_engine_damage_data
+echo   mxb_engine_damage.dlo, mxb_engine_damage.dli, mxb_engine_damage_data, mxb_garage_info.dlo
 echo and puts the game's xinput64.dli back / et remet le xinput64.dli du jeu.
 echo Your settings, wear and reports are kept unless you say otherwise below.
 echo Tes reglages, usures et rapports sont gardes, sauf si tu choisis de les retirer ensuite.
@@ -24,6 +24,7 @@ if errorlevel 2 ( echo Nothing changed / Rien n'a change. & pause & exit /b 0 )
 if exist "%PL%\mxb_engine_damage.dlo" del /F /Q "%PL%\mxb_engine_damage.dlo" || goto erreur
 if exist "%PL%\mxb_engine_damage_data" rmdir /S /Q "%PL%\mxb_engine_damage_data"
 if exist "%PL%\mxb_engine_damage.dli" del /F /Q "%PL%\mxb_engine_damage.dli" || goto erreur
+if exist "%PL%\mxb_garage_info.dlo" del /F /Q "%PL%\mxb_garage_info.dlo" || goto erreur
 if not exist "%PL%\xinput64.dli.off" goto xi_fin
 if exist "%PL%\xinput64.dli" goto xi_deux
 ren "%PL%\xinput64.dli.off" xinput64.dli || goto erreur
@@ -54,7 +55,8 @@ echo   mxb_engine_damage_garage.ini
 echo Supprimer aussi les reglages, l'usure des motos, les credits et les journaux de ce mod ?
 choice /C YN /M "(Y = delete/supprimer, N = keep/garder)"
 if errorlevel 2 goto suspension
-for %%F in (mxb_engine_damage.ini mxb_engine_damage_motos.ini mxb_engine_damage.log mxb_engine_damage_manette.log mxb_engine_damage.log.old mxb_engine_damage_rapport.txt mxb_engine_damage_garage.ini) do if exist "%DOCS%\%%F" del /F /Q "%DOCS%\%%F" && echo Deleted / Supprime : %%F
+for %%F in (mxb_engine_damage.ini mxb_engine_damage_motos.ini mxb_engine_damage.log mxb_engine_damage_manette.log mxb_engine_damage.log.old mxb_engine_damage_rapport.txt mxb_engine_damage_garage.ini mxb_garage_info.log) do if exist "%DOCS%\%%F" del /F /Q "%DOCS%\%%F" && echo Deleted / Supprime : %%F
+if exist "%DOCS%\mxb_garage_info_menus" rmdir /S /Q "%DOCS%\mxb_garage_info_menus" && echo Deleted / Supprime : mxb_garage_info_menus
 
 :suspension
 if not exist "%DOCS%\suspension_lab" goto auto

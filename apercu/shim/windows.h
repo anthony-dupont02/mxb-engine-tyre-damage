@@ -29,6 +29,7 @@ inline std::string mxb_test_ini_ecriture_en_echec;
 inline int WritePrivateProfileStringA(const char* section, const char* key, const char* value, const char* path) {
     const auto adresse = iniKey(section, key, path);
     if (adresse == mxb_test_ini_ecriture_en_echec) return 0;
+    if (!value) { mxb_test_ini.erase(adresse); return 1; }   // valeur nulle : la clé est effacée (comme Windows)
     mxb_test_ini[adresse] = value;
     return 1;
 }

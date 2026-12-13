@@ -64,7 +64,7 @@ if(MSVC)
 endif()
 
 # --- Mod de test séparé : MXB Rider Fatigue (fatigue et blessures du pilote) -> mxb_rider_fatigue.dlo
-add_library(mxb_rider_fatigue SHARED mods/rider_fatigue/src/rider_fatigue.cpp mods/rider_fatigue/src/pilote.h)
+add_library(mxb_rider_fatigue SHARED mods/rider_fatigue/src/rider_fatigue.cpp src/pilote.h)
 target_include_directories(mxb_rider_fatigue PRIVATE src mods/rider_fatigue/src)
 target_compile_definitions(mxb_rider_fatigue PRIVATE NOMINMAX)
 set_target_properties(mxb_rider_fatigue PROPERTIES OUTPUT_NAME "mxb_rider_fatigue" SUFFIX ".dlo" PREFIX "")
@@ -106,7 +106,7 @@ if(MXB_TESTS)
   add_test(NAME mecanique COMMAND tests)
 
   add_executable(test_pilote mods/rider_fatigue/tests/test_pilote.cpp)
-  target_include_directories(test_pilote PRIVATE mods/rider_fatigue/src)
+  target_include_directories(test_pilote PRIVATE src mods/rider_fatigue/src)
   add_test(NAME rider_fatigue COMMAND test_pilote)
 
   add_executable(test_garage mods/garage_info/tests/test_garage.cpp)

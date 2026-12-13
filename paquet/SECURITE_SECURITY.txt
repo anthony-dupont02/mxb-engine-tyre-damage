@@ -87,7 +87,8 @@ dossier mxb_garage, il PROPOSE de copier ses donnees dans suspension_lab
 Sur le Bureau, par INSTALL.bat : "SetupPilot MX - Analyseur.html" (page
 lue dans ton navigateur, hors ligne).
 Dans Documents\PiBoSo\MX Bikes, par le mod en jeu :
-- mxb_engine_damage.ini (reglages), mxb_engine_damage_motos.ini (usure,
+- mxb_engine_damage.ini (reglages ; section [pilote] : fatigue et blessures du
+  pilote, 3.0 RC7), mxb_engine_damage_motos.ini (usure,
   heures, credits, saison, historique des chutes et de l'atelier,
   statistiques par moto), mxb_engine_damage.log et
   mxb_engine_damage_manette.log (journaux) ;
@@ -239,7 +240,8 @@ the original stays. The mod in game no longer renames that folder.
 On the Desktop, by INSTALL.bat: "SetupPilot MX - Analyseur.html" (a page
 read in your browser, offline).
 In Documents\PiBoSo\MX Bikes, by the mod in game:
-- mxb_engine_damage.ini (settings), mxb_engine_damage_motos.ini (wear,
+- mxb_engine_damage.ini (settings; [pilote] section: rider fatigue and
+  injuries, 3.0 RC7), mxb_engine_damage_motos.ini (wear,
   hours, credits, season, crash and workshop history, per-bike
   statistics), mxb_engine_damage.log and
   mxb_engine_damage_manette.log (logs);

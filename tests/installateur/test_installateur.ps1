@@ -36,11 +36,15 @@ New-Item -ItemType Directory -Path $pl -Force | Out-Null
 Set-Content -LiteralPath (Join-Path $jeu 'mxbikes.exe') -Value 'fake'
 Set-Content -LiteralPath (Join-Path $pl 'xinput64.dli') -Value 'GAME'
 Set-Content -LiteralPath (Join-Path $pl 'mxb_casse.dlo') -Value 'OLD'
+Set-Content -LiteralPath (Join-Path $pl 'mxb_rider_fatigue.dlo') -Value 'RIDER'
 Set-Content -LiteralPath (Join-Path $pl 'autre_mod.dlo') -Value 'OTHER'
 
 Write-Host "1. INSTALL sans plugin manette (N), puis Y pour continuer"
-Lancer 'INSTALL.bat' @('N', 'Y')
+Lancer 'INSTALL.bat' @('N', 'N', 'Y')
 Verifier (Test-Path "$pl\mxb_engine_damage.dlo") 'mxb_engine_damage.dlo copié'
+Verifier (-not (Test-Path "$pl\mxb_garage_info.dlo")) 'atelier du Garage pas installé (N)'
+Verifier (-not (Test-Path "$pl\mxb_rider_fatigue.dlo")) 'ancien mod fatigue retiré de plugins'
+Verifier ((Contenu "$jeu\mxb_engine_damage_backup\mxb_rider_fatigue.dlo") -eq 'RIDER') 'ancien mod fatigue déplacé, pas supprimé'
 Verifier (Test-Path "$pl\mxb_engine_damage_data\THIRD_PARTY_LICENCES.txt") 'dossier de données copié'
 Verifier (-not (Test-Path "$pl\mxb_engine_damage.dli")) 'pas de plugin manette'
 Verifier ((Contenu "$pl\xinput64.dli") -eq 'GAME') 'xinput64.dli du jeu intact'
@@ -50,26 +54,28 @@ Verifier ((Contenu "$pl\autre_mod.dlo") -eq 'OTHER') 'autre mod intact'
 
 Write-Host "2. INSTALL refusé (N au récapitulatif) : rien ne change"
 $avant = (Get-ChildItem -LiteralPath $pl -Recurse | Measure-Object).Count
-Lancer 'INSTALL.bat' @('Y', 'N')
+Lancer 'INSTALL.bat' @('Y', 'N', 'N')
 Verifier ((Get-ChildItem -LiteralPath $pl -Recurse | Measure-Object).Count -eq $avant) 'aucun fichier ajouté ni retiré'
 Verifier (-not (Test-Path "$pl\mxb_engine_damage.dli")) 'toujours pas de plugin manette'
 
 Write-Host "3. INSTALL avec plugin manette (Y), puis Y"
-Lancer 'INSTALL.bat' @('Y', 'Y')
+Lancer 'INSTALL.bat' @('Y', 'Y', 'Y')
 Verifier (Test-Path "$pl\mxb_engine_damage.dli") 'plugin manette copié'
+Verifier (Test-Path "$pl\mxb_garage_info.dlo") 'atelier du Garage installé (Y)'
 Verifier (-not (Test-Path "$pl\xinput64.dli")) 'xinput64.dli mis de côté'
 Verifier ((Contenu "$pl\xinput64.dli.off") -eq 'GAME') 'xinput64.dli.off = celui du jeu, pas supprimé'
 
 Write-Host "4. INSTALL de nouveau sans plugin manette (N) : il est retiré, celui du jeu remis"
-Lancer 'INSTALL.bat' @('N', 'Y')
+Lancer 'INSTALL.bat' @('N', 'N', 'Y')
 Verifier (-not (Test-Path "$pl\mxb_engine_damage.dli")) 'plugin manette retiré'
+Verifier (-not (Test-Path "$pl\mxb_garage_info.dlo")) 'atelier du Garage retiré (N)'
 Verifier ((Contenu "$pl\xinput64.dli") -eq 'GAME') 'xinput64.dli du jeu remis'
 Verifier (-not (Test-Path "$pl\xinput64.dli.off")) 'plus de copie .off'
 
 Write-Host "5. Mise à jour du jeu pendant que le plugin manette est là"
-Lancer 'INSTALL.bat' @('Y', 'Y')
+Lancer 'INSTALL.bat' @('Y', 'N', 'Y')
 Set-Content -LiteralPath (Join-Path $pl 'xinput64.dli') -Value 'GAME2'
-Lancer 'INSTALL.bat' @('Y', 'Y')
+Lancer 'INSTALL.bat' @('Y', 'N', 'Y')
 Verifier ((Contenu "$pl\xinput64.dli.off") -eq 'GAME') 'première copie gardée'
 Verifier ((Contenu "$pl\xinput64.dli.off2") -eq 'GAME2') 'nouvelle copie gardée sous .off2, rien de supprimé'
 
