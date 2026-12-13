@@ -23,6 +23,7 @@
 #include <cstring>
 #include <ctime>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include "mxb_api.h"
 #include "garage_menus.h"
@@ -31,7 +32,7 @@
 namespace
 {
 	#define NOM "mxb_garage_info"
-	#define VERSION_TEST "0.2 test"
+	#define VERSION_TEST "0.3 test"
 
 	char g_dossier[MAX_PATH] = "";       // Documents\PiBoSo\MX Bikes
 	char g_copies[MAX_PATH] = "";        // ...\mxb_garage_info_menus
@@ -374,7 +375,19 @@ namespace
 
 	void ajouterZone(uintptr_t base) { if (std::find(g_zones.begin(), g_zones.end(), base) == g_zones.end() && g_zones.size() < 32) g_zones.push_back(base); }
 
-	void chercherDans(uintptr_t base, size_t taille, std::vector<Emplacement>& lignes, std::vector<Case>& cases)
+	// Textes déjà écrits par nous (longueur fixe, finis par des espaces) : le jeu en refait des
+	// copies quand il affiche l'onglet ; on les retrouve par leur contenu exact.
+	constexpr size_t LONGUEUR_TEXTE = static_cast<size_t>(gm::LARGEUR_MARQUE) - 1;
+	struct Origine { int ligne; char langue; };
+	std::unordered_map<std::string, Origine> g_connus;
+	std::string fixe(std::string t)
+	{
+		if (t.size() > LONGUEUR_TEXTE - 3) t.resize(LONGUEUR_TEXTE - 3);
+		t.append(LONGUEUR_TEXTE - t.size(), ' ');
+		return t;
+	}
+
+	void chercherDans(uintptr_t base, size_t taille, std::vector<Emplacement>& lignes, std::vector<Case>& cases, bool copies = false)
 	{
 		for (size_t off = 0; off < taille; off += MORCEAU) {
 			if (g_fin || g_enPiste) return;   // en piste : on arrête (reprise plus tard)
@@ -404,6 +417,20 @@ namespace
 				}
 				i = j + 1;
 			}
+			// Copies de nos textes (zones connues seulement : rapide)
+			if (copies && !g_connus.empty()) {
+				for (size_t i = LONGUEUR_TEXTE; i < n;) {
+					const void* q = memchr(p + i, 0, n - i);
+					if (!q) break;
+					const size_t j = static_cast<size_t>(static_cast<const unsigned char*>(q) - p);
+					if (j >= LONGUEUR_TEXTE && j - LONGUEUR_TEXTE < limite && p[j - 1] == ' ' && p[j - 2] == ' ' && p[j - 3] == ' ') {
+						const auto k = g_connus.find(std::string(reinterpret_cast<const char*>(p + j - LONGUEUR_TEXTE), LONGUEUR_TEXTE));
+						if (k != g_connus.end() && lignes.size() < 400)
+							lignes.push_back({base + off + j - LONGUEUR_TEXTE, LONGUEUR_TEXTE + 1, k->second.ligne, k->second.langue, k->first});
+					}
+					i = j + 1;
+				}
+			}
 		}
 	}
 	// Toute la mémoire du jeu (quelques secondes, dans ce fil) ou seulement les zones connues
@@ -413,7 +440,7 @@ namespace
 			for (uintptr_t z : std::vector<uintptr_t>(g_zones)) {
 				MEMORY_BASIC_INFORMATION m;
 				if (VirtualQuery(reinterpret_cast<void*>(z), &m, sizeof(m)) == sizeof(m) && reinterpret_cast<uintptr_t>(m.BaseAddress) == z && zoneValide(m))
-					chercherDans(z, m.RegionSize, lignes, cases);
+					chercherDans(z, m.RegionSize, lignes, cases, true);
 			}
 			return;
 		}
@@ -455,9 +482,14 @@ namespace
 	gm::Rect rectCase(int id) { return id < 0 ? gm::Rect{0.0125f, gm::Y_CASE, 0.5125f, gm::Y_CASE + 0.022222f} : gm::rectPiece(id); }
 	void message(const std::string& m) { g_message = m; g_finMessage = GetTickCount64() + 4000; }
 
-	// Clic sur une case : activer / couper, ou cocher / décocher une pièce à changer
+	// Clic sur une case : activer / couper, ou cocher / décocher une pièce à changer.
+	// Un même clic peut être vu deux fois (case recréée par le jeu) : on en garde un par 0,7 s.
+	ULONGLONG g_dernierClic[gm::NB_PIECES + 1] = {};
 	void clic(int id)
 	{
+		const ULONGLONG t = GetTickCount64();
+		if (t - g_dernierClic[id + 1] < 700) return;
+		g_dernierClic[id + 1] = t;
 		if (id < 0) {
 			const std::string ini = chemin("mxb_engine_damage.ini");
 			const bool actif = GetPrivateProfileIntA("general", "actif", 1, ini.c_str()) != 0;
@@ -498,8 +530,8 @@ namespace
 	{
 		SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
 		const ULONGLONG debut = GetTickCount64();
-		ULONGLONG prochaineRecherche = debut + 4000, prochainesDonnees = 0;
-		int recherches = 0;
+		ULONGLONG prochaineRecherche = debut + 4000, prochainesDonnees = 0, prochainesCopies = 0;
+		int recherches = 0, copiesJournal = 0;
 		std::vector<std::string> textes[2];   // [0] français, [1] anglais
 		while (!g_fin) {
 			Sleep(150);
@@ -522,6 +554,13 @@ namespace
 				gm::Donnees d = lireDonnees();
 				d.fr = true; textes[0] = gm::lignes(d);
 				d.fr = false; textes[1] = gm::lignes(d);
+				if (g_connus.size() > 3000) g_connus.clear();
+				for (int lg = 0; lg < 2; ++lg)
+					for (size_t k = 0; k < textes[lg].size(); ++k) {
+						if (!gm::ligneUtilisee(static_cast<int>(k))) continue;
+						textes[lg][k] = fixe(textes[lg][k]);
+						g_connus[textes[lg][k]] = {static_cast<int>(k), lg ? 'E' : 'F'};
+					}
 				prochainesDonnees = t + 2000;
 			}
 			// Lignes : mise à jour ; emplacement perdu = on cherche à nouveau
@@ -531,11 +570,20 @@ namespace
 				if (static_cast<size_t>(e.ligne) >= tx.size()) continue;
 				if (!mettreAJour(e, tx[static_cast<size_t>(e.ligne)])) { g_emplacements.erase(g_emplacements.begin() + static_cast<long>(i)); --i; perdu = true; }
 			}
-			if (perdu && !g_zones.empty()) {
+			if ((perdu || changement || t >= prochainesCopies) && !g_zones.empty()) {
 				std::vector<Emplacement> l; std::vector<Case> c;
 				chercher(false, l, c);
-				for (auto& x : l) g_emplacements.push_back(x);
+				int nouvelles = 0;
+				for (auto& x : l)
+					if (std::none_of(g_emplacements.begin(), g_emplacements.end(), [&](const Emplacement& k) { return k.adresse == x.adresse; })) {
+						const std::vector<std::string>& tx = textes[x.langue == 'F' ? 0 : 1];
+						if (static_cast<size_t>(x.ligne) < tx.size()) mettreAJour(x, tx[static_cast<size_t>(x.ligne)]);
+						g_emplacements.push_back(x);
+						++nouvelles;
+					}
+				if (nouvelles && ++copiesJournal <= 30) journal("%d copie(s) de lignes retrouvée(s) (%d suivies)", nouvelles, static_cast<int>(g_emplacements.size()));
 				if (ajouterCases(c)) prochainesDonnees = 0;
+				prochainesCopies = GetTickCount64() + 2500;
 			}
 			if ((g_emplacements.empty() || g_cases.empty()) && t >= prochaineRecherche) {
 				const ULONGLONG t0 = GetTickCount64();

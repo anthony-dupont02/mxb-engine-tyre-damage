@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions
-title MXB Garage Info 0.2 (test) - Installation
+title MXB Garage Info 0.3 (test) - Installation
 set "ICI=%~dp0"
 if not exist "%ICI%plugins\mxb_garage_info.dlo" ( echo Extract the zip first. / Decompresse d'abord le zip. & pause & exit /b 1 )
 set "JEU="
@@ -13,7 +13,7 @@ set "PL=%JEU%\plugins"
 tasklist /FI "IMAGENAME eq mxbikes.exe" 2>nul | find /I "mxbikes.exe" >nul
 if not errorlevel 1 ( echo Close MX Bikes first / Ferme d'abord MX Bikes. & pause & exit /b 1 )
 echo.
-echo MXB Garage Info 0.2 - TEST VERSION / VERSION DE TEST
+echo MXB Garage Info 0.3 - TEST VERSION / VERSION DE TEST
 echo Adds a parts workshop to the game's Garage (Others tab). Needs E^&TD 3.0 RC7.
 echo Ajoute un atelier de pieces au Garage du jeu (onglet Autres). Il faut E^&TD 3.0 RC7.
 echo The game's ui folder and ui.pkz are NOT modified: the plugin gives the game

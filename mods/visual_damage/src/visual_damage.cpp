@@ -29,7 +29,7 @@
 namespace
 {
 	#define NOM "mxb_visual_damage"
-	#define VERSION_TEST "0.1 test (reperage)"
+	#define VERSION_TEST "0.2 test (reperage)"
 
 	bool g_fr = true;
 	inline const char* L(const char* fr, const char* en) { return g_fr ? fr : en; }
@@ -116,6 +116,8 @@ namespace
 	PActiveTex g_vActiveTex = nullptr;
 
 	constexpr GLenum TAMPON_SOMMETS = 0x8892, TAMPON_INDICES = 0x8893, TEXTURE0 = 0x84C0;
+	uint32_t empreinteRelue(GLenum cible, GLuint id);
+	std::atomic<bool> g_extensionsBranchees{false};
 
 	// --- État suivi (fil de rendu du jeu)
 	std::unordered_map<GLuint, uint32_t> g_empTextures, g_empTampons;
@@ -124,33 +126,44 @@ namespace
 	std::atomic<uint64_t> g_image{0};
 	std::atomic<bool> g_reperage{false};
 	std::atomic<uint32_t> g_dessins{0}, g_dessinsImage{0};
+	// Compteurs de l'image en cours / précédente (diagnostic) : par fonction, 2D/ombres, proches
+	enum { C_ELEMENTS, C_RANGE, C_RANGE_BASE, C_ORTHO, C_PROCHE, C_LOIN, C_TEX, C_VBO, NB_C };
+	std::atomic<uint32_t> g_cpt[NB_C];
+	uint32_t g_cptImage[NB_C] = {};
 	vd::Proches g_proches;
 	vd::Signature g_cachee;            // pièce cachée en ce moment (repérage)
 	std::atomic<bool> g_cacher{false};
 	constexpr float DISTANCE_MOTO = 6.0f;   // m de la caméra : moto, pilote (vue derrière ou casque)
 
-	void dessin(GLsizei nombre, const void* indices, bool& sauter)
+	void dessin(int fonction, GLsizei nombre, const void* indices, bool& sauter)
 	{
 		sauter = false;
 		++g_dessins;
 		if (!g_reperage) return;
+		++g_cpt[fonction];
 		vd::Signature s;
 		{
 			const auto t = g_empTextures.find(g_texture0);
 			s.texture = t == g_empTextures.end() ? 0 : t->second;
-			const auto v = g_empTampons.find(g_sommets);
+			auto v = g_empTampons.find(g_sommets);
+			if (v == g_empTampons.end() && g_sommets) v = g_empTampons.emplace(g_sommets, empreinteRelue(TAMPON_SOMMETS, g_sommets)).first;
 			s.sommets = v == g_empTampons.end() ? 0 : v->second;
-			const auto i = g_empTampons.find(g_indices);
+			auto i = g_empTampons.find(g_indices);
+			if (i == g_empTampons.end() && g_indices) i = g_empTampons.emplace(g_indices, empreinteRelue(TAMPON_INDICES, g_indices)).first;
 			s.indices = i == g_empTampons.end() ? 0 : i->second;
 		}
+		if (s.texture) ++g_cpt[C_TEX];
+		if (s.sommets) ++g_cpt[C_VBO];
 		s.nombre = static_cast<uint32_t>(nombre);
 		s.debut = g_indices ? static_cast<uint32_t>(reinterpret_cast<uintptr_t>(indices)) : 0;
 		float m[16] = {}, p[16] = {};
 		if (g_vGetFloatv) { g_vGetFloatv(GL_MODELVIEW_MATRIX, m); g_vGetFloatv(GL_PROJECTION_MATRIX, p); }
 		// projection en perspective seulement : pas l'interface 2D ni les passes d'ombre (orthographiques)
-		if (std::fabs(p[11]) < 0.5f) return;
+		if (std::fabs(p[11]) < 0.5f) { ++g_cpt[C_ORTHO]; return; }
 		const float d = std::sqrt(m[12] * m[12] + m[13] * m[13] + m[14] * m[14]);
-		if (std::isfinite(d) && d < DISTANCE_MOTO) {
+		if (!(std::isfinite(d) && d < DISTANCE_MOTO)) ++g_cpt[C_LOIN];
+		else {
+			++g_cpt[C_PROCHE];
 			EnterCriticalSection(&g_cs);
 			g_proches.noter(s, d, g_image);
 			sauter = g_cacher && s == g_cachee;
@@ -160,21 +173,23 @@ namespace
 
 	void APIENTRY crDrawElements(GLenum mode, GLsizei n, GLenum type, const void* ind)
 	{
-		bool sauter; dessin(n, ind, sauter);
+		bool sauter; dessin(C_ELEMENTS, n, ind, sauter);
 		if (!sauter) g_vDrawElements(mode, n, type, ind);
 	}
 	void APIENTRY crDrawRange(GLenum mode, GLuint a, GLuint b, GLsizei n, GLenum type, const void* ind)
 	{
-		bool sauter; dessin(n, ind, sauter);
+		bool sauter; dessin(C_RANGE, n, ind, sauter);
 		if (!sauter) g_vDrawRange(mode, a, b, n, type, ind);
 	}
 	void APIENTRY crDrawRangeBase(GLenum mode, GLuint a, GLuint b, GLsizei n, GLenum type, const void* ind, GLint base)
 	{
-		bool sauter; dessin(n, ind, sauter);
+		bool sauter; dessin(C_RANGE_BASE, n, ind, sauter);
 		if (!sauter) g_vDrawRangeBase(mode, a, b, n, type, ind, base);
 	}
+	void brancherExtensions();
 	void APIENTRY crBindTexture(GLenum cible, GLuint id)
 	{
+		if (!g_extensionsBranchees) brancherExtensions();
 		if (cible == GL_TEXTURE_2D && g_unite == TEXTURE0) g_texture0 = id;
 		g_vBindTexture(cible, id);
 	}
@@ -212,25 +227,25 @@ namespace
 
 	// Extensions OpenGL : le jeu les demande à wglGetProcAddress, on lui donne nos versions
 	std::atomic<int> g_extensions{0};
+	struct ExtensionSuivie { const char* n; void** vrai; void* crochet; };
+	const ExtensionSuivie EXTENSIONS[] = {
+		{"glBindBufferARB", reinterpret_cast<void**>(&g_vBindBuffer), reinterpret_cast<void*>(&crBindBuffer)},
+		{"glBindBuffer", reinterpret_cast<void**>(&g_vBindBuffer), reinterpret_cast<void*>(&crBindBuffer)},
+		{"glBufferDataARB", reinterpret_cast<void**>(&g_vBufferData), reinterpret_cast<void*>(&crBufferData)},
+		{"glBufferData", reinterpret_cast<void**>(&g_vBufferData), reinterpret_cast<void*>(&crBufferData)},
+		{"glDrawRangeElementsEXT", reinterpret_cast<void**>(&g_vDrawRange), reinterpret_cast<void*>(&crDrawRange)},
+		{"glDrawRangeElements", reinterpret_cast<void**>(&g_vDrawRange), reinterpret_cast<void*>(&crDrawRange)},
+		{"glDrawRangeElementsBaseVertex", reinterpret_cast<void**>(&g_vDrawRangeBase), reinterpret_cast<void*>(&crDrawRangeBase)},
+		{"glCompressedTexImage2DARB", reinterpret_cast<void**>(&g_vCompTex), reinterpret_cast<void*>(&crCompTex)},
+		{"glCompressedTexImage2D", reinterpret_cast<void**>(&g_vCompTex), reinterpret_cast<void*>(&crCompTex)},
+		{"glActiveTextureARB", reinterpret_cast<void**>(&g_vActiveTex), reinterpret_cast<void*>(&crActiveTex)},
+		{"glActiveTexture", reinterpret_cast<void**>(&g_vActiveTex), reinterpret_cast<void*>(&crActiveTex)},
+	};
 	PROC WINAPI crGetProc(LPCSTR nom)
 	{
 		PROC r = g_vGetProc(nom);
 		if (!r || !nom || reinterpret_cast<uintptr_t>(nom) < 0x10000) return r;
-		struct E { const char* n; void** vrai; void* crochet; };
-		static const E LISTE[] = {
-			{"glBindBufferARB", reinterpret_cast<void**>(&g_vBindBuffer), reinterpret_cast<void*>(&crBindBuffer)},
-			{"glBindBuffer", reinterpret_cast<void**>(&g_vBindBuffer), reinterpret_cast<void*>(&crBindBuffer)},
-			{"glBufferDataARB", reinterpret_cast<void**>(&g_vBufferData), reinterpret_cast<void*>(&crBufferData)},
-			{"glBufferData", reinterpret_cast<void**>(&g_vBufferData), reinterpret_cast<void*>(&crBufferData)},
-			{"glDrawRangeElementsEXT", reinterpret_cast<void**>(&g_vDrawRange), reinterpret_cast<void*>(&crDrawRange)},
-			{"glDrawRangeElements", reinterpret_cast<void**>(&g_vDrawRange), reinterpret_cast<void*>(&crDrawRange)},
-			{"glDrawRangeElementsBaseVertex", reinterpret_cast<void**>(&g_vDrawRangeBase), reinterpret_cast<void*>(&crDrawRangeBase)},
-			{"glCompressedTexImage2DARB", reinterpret_cast<void**>(&g_vCompTex), reinterpret_cast<void*>(&crCompTex)},
-			{"glCompressedTexImage2D", reinterpret_cast<void**>(&g_vCompTex), reinterpret_cast<void*>(&crCompTex)},
-			{"glActiveTextureARB", reinterpret_cast<void**>(&g_vActiveTex), reinterpret_cast<void*>(&crActiveTex)},
-			{"glActiveTexture", reinterpret_cast<void**>(&g_vActiveTex), reinterpret_cast<void*>(&crActiveTex)},
-		};
-		for (const E& e : LISTE)
+		for (const ExtensionSuivie& e : EXTENSIONS)
 			if (!strcmp(nom, e.n)) {
 				// une seule fonction d'origine par crochet (si le jeu demande les deux noms, on garde la première)
 				if (!*e.vrai) *e.vrai = reinterpret_cast<void*>(r);
@@ -241,7 +256,6 @@ namespace
 			}
 		return r;
 	}
-
 	Crochet g_crochets[] = {
 		{"glDrawElements", reinterpret_cast<void*>(&crDrawElements), reinterpret_cast<void**>(&g_vDrawElements), nullptr},
 		{"glBindTexture", reinterpret_cast<void*>(&crBindTexture), reinterpret_cast<void**>(&g_vBindTexture), nullptr},
@@ -250,10 +264,66 @@ namespace
 	};
 	bool g_crochetsPoses = false;
 
+	// Le jeu a souvent demandé ses extensions (dessins 3D, tampons) AVANT le chargement du plugin
+	// et gardé leurs adresses dans ses variables : on remplace ces adresses, dans les zones
+	// modifiables de mxbikes.exe, par nos versions. À faire dans le fil de rendu (contexte actif).
+	void brancherExtensions()
+	{
+		if (g_extensionsBranchees.exchange(true) || !g_vGetProc) return;
+		auto* base = reinterpret_cast<unsigned char*>(GetModuleHandleA(nullptr));
+		auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
+		IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
+		for (const ExtensionSuivie& e : EXTENSIONS) {
+			void* vrai = reinterpret_cast<void*>(g_vGetProc(e.n));
+			if (!vrai) continue;
+			if (*e.vrai && *e.vrai != vrai) continue;   // l'autre nom de la même fonction, déjà branché
+			int remplaces = 0;
+			for (unsigned k = 0; k < nt->FileHeader.NumberOfSections; ++k) {
+				if (!(sec[k].Characteristics & IMAGE_SCN_MEM_WRITE)) continue;
+				auto* debut = reinterpret_cast<void**>(base + sec[k].VirtualAddress);
+				const size_t n = std::max(sec[k].Misc.VirtualSize, sec[k].SizeOfRawData) / sizeof(void*);
+				for (size_t i = 0; i < n; ++i) {
+					if (debut[i] != vrai) continue;
+					DWORD vieux;
+					if (!VirtualProtect(&debut[i], sizeof(void*), PAGE_READWRITE, &vieux)) continue;
+					InterlockedExchangePointer(&debut[i], e.crochet);
+					VirtualProtect(&debut[i], sizeof(void*), vieux, &vieux);
+					++remplaces;
+				}
+			}
+			if (!*e.vrai) *e.vrai = vrai;
+			if (remplaces) g_extensions += remplaces;
+			journal("extension %s : %d adresse(s) du jeu remplacée(s)", e.n, remplaces);
+		}
+	}
+
+	// Tampon envoyé avant le branchement : on relit son contenu une fois (mode repérage seulement)
+	using PGetBufParam = void(APIENTRY*)(GLenum, GLenum, GLint*);
+	using PGetBufSub = void(APIENTRY*)(GLenum, ptrdiff_t, ptrdiff_t, void*);
+	uint32_t empreinteRelue(GLenum cible, GLuint id)
+	{
+		static PGetBufParam param = nullptr; static PGetBufSub lire = nullptr; static bool cherche = false;
+		if (!cherche) {
+			cherche = true;
+			param = reinterpret_cast<PGetBufParam>(reinterpret_cast<void*>(g_vGetProc("glGetBufferParameterivARB")));
+			lire = reinterpret_cast<PGetBufSub>(reinterpret_cast<void*>(g_vGetProc("glGetBufferSubDataARB")));
+		}
+		if (!param || !lire || !id) return 0;
+		GLint taille = 0;
+		param(cible, 0x8764 /*GL_BUFFER_SIZE*/, &taille);
+		if (taille <= 0) return 0;
+		std::vector<unsigned char> d(static_cast<size_t>(taille));
+		const size_t t = d.size();
+		if (t <= 8192) lire(cible, 0, static_cast<ptrdiff_t>(t), d.data());
+		else { lire(cible, 0, 4096, d.data()); lire(cible, static_cast<ptrdiff_t>(t - 4096), 4096, d.data() + t - 4096); }
+		return vd::empreinte(d.data(), t);
+	}
+
 	// ================================================================================
 	// Repérage : choix au clavier, catégories, profil par moto
 	// ================================================================================
 	char g_moto[100] = "";
+	uint64_t g_imageActivation = 0;
 	vd::Profil g_profil;
 	int g_choix = 0;
 	std::vector<vd::Vu> g_liste;
@@ -296,8 +366,15 @@ namespace
 		DWORD pid = 0; GetWindowThreadProcessId(GetForegroundWindow(), &pid);
 		return pid == GetCurrentProcessId();
 	}
+	void journalCompteurs()
+	{
+		journal("image : %u dessins (glDrawElements %u, RangeElements %u, BaseVertex %u) ; 2D/ombres %u, proches %u, loin %u ; avec texture connue %u, avec tampon %u",
+		        g_dessinsImage.load(), g_cptImage[C_ELEMENTS], g_cptImage[C_RANGE], g_cptImage[C_RANGE_BASE], g_cptImage[C_ORTHO], g_cptImage[C_PROCHE],
+		        g_cptImage[C_LOIN], g_cptImage[C_TEX], g_cptImage[C_VBO]);
+	}
 	void viderJournalImage()
 	{
+		journalCompteurs();
 		journal("--- pièces vues près de la caméra (%d) ---", static_cast<int>(g_liste.size()));
 		for (size_t i = 0; i < g_liste.size(); ++i)
 			journal("%3d  %s  %u triangles  %.2f m  %s", static_cast<int>(i + 1), g_liste[i].sig.texte().c_str(), g_liste[i].triangles, g_liste[i].distance,
@@ -314,7 +391,7 @@ namespace
 			g_cacher = false;
 			if (g_reperage) {
 				EnterCriticalSection(&g_cs); g_proches.vider(); LeaveCriticalSection(&g_cs);
-				chargerProfil(); g_choix = 0;
+				chargerProfil(); g_choix = 0; g_imageActivation = g_image;
 				journal("repérage activé (%s) : %d texture(s), %d tampon(s) suivis, %d extension(s)", g_moto, static_cast<int>(g_empTextures.size()),
 				        static_cast<int>(g_empTampons.size()), g_extensions.load());
 			} else journal("repérage désactivé");
@@ -454,12 +531,15 @@ void Draw(int, int* _piNumQuads, void** _ppQuad, int* _piNumString, void** _ppSt
 {
 	g_nq = g_ns = 0;
 	g_dessinsImage = g_dessins.exchange(0);
+	for (int i = 0; i < NB_C; ++i) g_cptImage[i] = g_cpt[i].exchange(0);
 	++g_image;
+	if (g_crochetsPoses && !g_extensionsBranchees) brancherExtensions();
 	clavier();
 	if (g_reperage) {
 		EnterCriticalSection(&g_cs);
 		g_liste = g_proches.liste(g_image, 30);   // vus dans la dernière demi-seconde
 		LeaveCriticalSection(&g_cs);
+		if (g_image - g_imageActivation == 90) { journalCompteurs(); viderJournalImage(); }   // bilan automatique après 1,5 s
 		// le morceau caché reste dans la liste même s'il n'est plus dessiné : on garde son rang
 		dessinerPanneau();
 	}

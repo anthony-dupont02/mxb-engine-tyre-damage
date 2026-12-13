@@ -1,4 +1,4 @@
-﻿MXB Visual Damage 0.1 - TEST VERSION (step 1: part finder) - by cross6200
+﻿MXB Visual Damage 0.2 - TEST VERSION (step 1: part finder) - by cross6200
 =========================================================================
 
 Goal: VISIBLE damage on the bike (plastics that crack or fall off, bent bar,

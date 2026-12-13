@@ -1,4 +1,4 @@
-﻿MXB Garage Info 0.2 - VERSION DE TEST - par cross6200
+﻿MXB Garage Info 0.3 - VERSION DE TEST - par cross6200
 =====================================================
 
 Plugin MX Bikes séparé, à tester avant de l'ajouter à MXB Engine & Tyre Damage.
