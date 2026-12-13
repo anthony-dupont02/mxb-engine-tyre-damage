@@ -1,4 +1,4 @@
-﻿MXB Rider Fatigue 0.1 - VERSION DE TEST - par cross6200
+﻿MXB Rider Fatigue 0.2 - VERSION DE TEST - par cross6200
 =======================================================
 
 Plugin MX Bikes séparé, à tester avant de l'ajouter à MXB Engine & Tyre
@@ -28,11 +28,16 @@ seront appliqués quand le module sera intégré à MXB Engine & Tyre Damage
 (avec son plugin manette optionnel, hors ligne seulement).
 
 EN JEU
-- Panneau PILOTE en bas à gauche, pendant que tu roules.
+- Panneau PILOTE en bas à gauche par défaut, pendant que tu roules.
 - Ctrl+F7 : menu. Haut / Bas pour choisir, Gauche / Droite ou Entrée pour
   changer, Ctrl+F7 ou Échap pour fermer.
-- Réglages : activé, intensité (douce, normale, dure), panneau, médecin,
-  remise à zéro.
+- Réglages : activé, intensité (douce, normale, dure), panneau, position
+  du panneau, médecin, remise à zéro.
+- Déplacer le panneau : dans le menu, va sur « Position du panneau » puis
+  Gauche / Droite (touche maintenue = rapide). Le panneau reste affiché
+  avec un cadre orange pendant le réglage. Pour la ligne « haut / bas »,
+  Gauche monte et Droite descend. « Position par défaut » le remet en
+  bas à gauche. La position est gardée pour les prochaines sessions.
 
 INSTALLATION
 Ferme MX Bikes, décompresse le zip, double-clique INSTALL.bat (il montre

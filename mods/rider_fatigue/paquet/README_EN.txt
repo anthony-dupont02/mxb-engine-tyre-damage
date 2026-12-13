@@ -1,4 +1,4 @@
-﻿MXB Rider Fatigue 0.1 - TEST VERSION - by cross6200
+﻿MXB Rider Fatigue 0.2 - TEST VERSION - by cross6200
 ====================================================
 
 A separate MX Bikes plugin, to test before it goes into MXB Engine & Tyre
@@ -26,9 +26,14 @@ when the module joins MXB Engine & Tyre Damage (with its optional
 controller plugin, offline only).
 
 IN GAME
-- RIDER panel, bottom left, while riding.
+- RIDER panel, bottom left by default, while riding.
 - Ctrl+F7: menu. Up / Down to choose, Left / Right or Enter to change,
   Ctrl+F7 or Esc to close.
+- Moving the panel: in the menu, go to "Panel position" and press
+  Left / Right (hold for speed). The panel stays visible with an orange
+  frame while you adjust it. On the "up / down" line, Left moves it up and
+  Right moves it down. "Default position" puts it back bottom left. The
+  position is kept for your next sessions.
 
 INSTALL
 Close MX Bikes, extract the zip, double-click INSTALL.bat (it shows what it

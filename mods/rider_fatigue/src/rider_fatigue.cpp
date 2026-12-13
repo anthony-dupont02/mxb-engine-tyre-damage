@@ -19,7 +19,7 @@ namespace
 {
 	using namespace pilote;
 	#define NOM "mxb_rider_fatigue"
-	#define VERSION_TEST "0.1 test"
+	#define VERSION_TEST "0.2 test"
 
 	// --- Langue : français si Windows est en français, anglais sinon -------------
 	bool g_fr = true;
@@ -40,6 +40,12 @@ namespace
 	char  g_message[100] = ""; unsigned long g_couleurMessage = 0xFFFFFFFF; ULONGLONG g_finMessage = 0;
 	bool  g_menu = false; int g_sel = 0;
 	bool  g_touches[256] = {};
+	ULONGLONG g_repete[256] = {};
+	// Position du panneau (coin haut gauche, 0..1 de l'écran) ; réglable dans le menu
+	constexpr float POS_X_DEFAUT = 0.012f, POS_Y_DEFAUT = 0.62f, PAS_POS = 0.01f, LARGEUR_HUD = 0.240f;
+	float g_posX = POS_X_DEFAUT, g_posY = POS_Y_DEFAUT;
+	constexpr int L_POS_X = 3, L_POS_Y = 4, L_POS_DEFAUT = 5, FIXES = 6;   // lignes du menu avant les blessures
+	bool reglePosition() { return g_menu && g_sel >= L_POS_X && g_sel <= L_POS_DEFAUT; }
 
 	constexpr float NIVEAUX[3] = {0.5f, 1.0f, 1.5f};
 	const char* const NOMS_BLESSURES[2][NB_TYPES] = {
@@ -73,6 +79,8 @@ namespace
 		if (!g_dossier[0]) return;
 		ecrireInt("reglages", "actif", g_actif); ecrireInt("reglages", "hud", g_hud); ecrireInt("reglages", "niveau", g_niveau);
 		char b[64];
+		snprintf(b, sizeof(b), "%.3f", g_posX); ecrire("reglages", "position_x", b);
+		snprintf(b, sizeof(b), "%.3f", g_posY); ecrire("reglages", "position_y", b);
 		snprintf(b, sizeof(b), "%.2f", g_pilote.fatigue()); ecrire("pilote", "fatigue", b);
 		ecrireInt("pilote", "horodatage", static_cast<long long>(time(nullptr)));
 		ecrireInt("pilote", "frais", g_frais); ecrireInt("pilote", "chutes", g_chutes); ecrireInt("pilote", "blessures_vie", g_blessuresVie);
@@ -95,6 +103,10 @@ namespace
 		g_niveau = std::clamp(static_cast<int>(GetPrivateProfileIntA("reglages", "niveau", 1, c)), 0, 2);
 		g_pilote.intensite = NIVEAUX[g_niveau];
 		char b[64];
+		GetPrivateProfileStringA("reglages", "position_x", "", b, sizeof(b), c);
+		g_posX = b[0] ? std::clamp(static_cast<float>(atof(b)), 0.0f, 1.0f - LARGEUR_HUD) : POS_X_DEFAUT;
+		GetPrivateProfileStringA("reglages", "position_y", "", b, sizeof(b), c);
+		g_posY = b[0] ? std::clamp(static_cast<float>(atof(b)), 0.0f, 0.95f) : POS_Y_DEFAUT;
 		GetPrivateProfileStringA("pilote", "fatigue", "0", b, sizeof(b), c);
 		g_pilote.fixerFatigue(static_cast<float>(atof(b)));
 		g_frais = std::max(0, static_cast<int>(GetPrivateProfileIntA("pilote", "frais", 0, c)));
@@ -174,10 +186,12 @@ namespace
 	void dessinerHud()
 	{
 		const Effets e = g_pilote.effets();
-		const float x = 0.012f, l = 0.240f, lh = 0.024f;   // sous le panneau de MXB Engine & Tyre Damage
+		const float l = LARGEUR_HUD, lh = 0.024f;   // par défaut sous le panneau de MXB Engine & Tyre Damage
 		const int n = static_cast<int>(g_pilote.blessures.size());
 		const float h = 0.012f + lh * (3 + n) + 0.008f;
-		float y = 0.62f;
+		const float x = std::clamp(g_posX, 0.0f, 1.0f - l);
+		float y = std::clamp(g_posY, 0.0f, std::max(0.0f, 1.0f - h));   // reste entier à l'écran même avec beaucoup de blessures
+		if (reglePosition()) rect(x - 0.003f, y - 0.003f, l + 0.006f, h + 0.006f, ACCENT);   // cadre pendant le réglage
 		rect(x, y, l, h, FOND);
 		rect(x, y, l, 0.003f, ACCENT);
 		y += 0.010f;
@@ -203,17 +217,20 @@ namespace
 	}
 
 	// Menu (Ctrl+F7) : flèches haut / bas pour choisir, gauche / droite ou Entrée pour changer
-	int nbLignes() { return 4 + static_cast<int>(g_pilote.blessures.size()); }
+	int nbLignes() { return FIXES + 1 + static_cast<int>(g_pilote.blessures.size()); }
 	void ligneMenu(int i, char* lib, size_t nl, char* val, size_t nv)
 	{
 		const int nb = static_cast<int>(g_pilote.blessures.size());
 		if (i == 0) { snprintf(lib, nl, "%s", L("Fatigue et blessures", "Fatigue and injuries")); snprintf(val, nv, "%s", g_actif ? L("Oui", "Yes") : L("Non", "No")); }
 		else if (i == 1) { snprintf(lib, nl, "%s", L("Intensité", "Intensity")); snprintf(val, nv, "%s", g_niveau == 0 ? L("Douce", "Mild") : g_niveau == 1 ? L("Normale", "Normal") : L("Dure", "Hard")); }
 		else if (i == 2) { snprintf(lib, nl, "%s", L("Afficher le panneau", "Show the panel")); snprintf(val, nv, "%s", g_hud ? L("Oui", "Yes") : L("Non", "No")); }
-		else if (i < 3 + nb) {
-			const Blessure& x = g_pilote.blessures[static_cast<size_t>(i - 3)];
+		else if (i == L_POS_X) { snprintf(lib, nl, "%s", L("Position du panneau : gauche / droite", "Panel position: left / right")); snprintf(val, nv, "%.0f %%", g_posX * 100.0f); }
+		else if (i == L_POS_Y) { snprintf(lib, nl, "%s", L("Position du panneau : haut / bas", "Panel position: up / down")); snprintf(val, nv, "%.0f %%", g_posY * 100.0f); }
+		else if (i == L_POS_DEFAUT) { snprintf(lib, nl, "%s", L("Position par défaut", "Default position")); snprintf(val, nv, "%s", L("Remettre", "Restore")); }
+		else if (i < FIXES + nb) {
+			const Blessure& x = g_pilote.blessures[static_cast<size_t>(i - FIXES)];
 			snprintf(lib, nl, L("Médecin : %s (%s)", "Doctor: %s (%s)"), nomBlessure(x.type), nomGravite(x.gravite));
-			snprintf(val, nv, L("Soigner %d cr", "Treat %d cr"), g_pilote.prixSoin(static_cast<size_t>(i - 3)));
+			snprintf(val, nv, L("Soigner %d cr", "Treat %d cr"), g_pilote.prixSoin(static_cast<size_t>(i - FIXES)));
 		} else { snprintf(lib, nl, "%s", L("Remettre à zéro (test)", "Reset (test)")); snprintf(val, nv, "%s", L("Effacer", "Clear")); }
 	}
 	void agir(int i, int sens)
@@ -222,14 +239,18 @@ namespace
 		if (i == 0) g_actif = !g_actif;
 		else if (i == 1) { g_niveau = (g_niveau + sens + 3) % 3; g_pilote.intensite = NIVEAUX[g_niveau]; }
 		else if (i == 2) g_hud = !g_hud;
-		else if (i < 3 + nb) {
-			const size_t k = static_cast<size_t>(i - 3);
+		else if (i == L_POS_X) g_posX = std::clamp(std::round((g_posX + sens * PAS_POS) * 100.0f) / 100.0f, 0.0f, 1.0f - LARGEUR_HUD);
+		else if (i == L_POS_Y) g_posY = std::clamp(std::round((g_posY + sens * PAS_POS) * 100.0f) / 100.0f, 0.0f, 0.95f);
+		else if (i == L_POS_DEFAUT) { g_posX = POS_X_DEFAUT; g_posY = POS_Y_DEFAUT; message(L("POSITION PAR DÉFAUT", "DEFAULT POSITION"), GRIS, 2000); }
+		else if (i < FIXES + nb) {
+			const size_t k = static_cast<size_t>(i - FIXES);
 			const int prix = g_pilote.prixSoin(k);
 			journal("Soin : %s (%s), %d crédits simulés", NOMS_BLESSURES[0][g_pilote.blessures[k].type], NOMS_GRAVITE[0][g_pilote.blessures[k].gravite], prix);
 			g_pilote.soigner(k); g_frais += prix;
 			message(L("SOIGNÉ PAR LE MÉDECIN", "TREATED BY THE DOCTOR"), VERT, 2500);
 		} else { g_pilote.blessures.clear(); g_pilote.fixerFatigue(0.0f); message(L("REMIS À ZÉRO", "RESET"), GRIS, 2000); journal("Remise à zéro"); }
-		sauver();
+		if (i == L_POS_X || i == L_POS_Y) g_prochaineSauvegarde = GetTickCount64() + 1000;   // touche maintenue : on sauve une fois arrêté
+		else sauver();
 		g_sel = std::clamp(g_sel, 0, nbLignes() - 1);
 	}
 	void dessinerMenu()
@@ -267,6 +288,16 @@ namespace
 		g_touches[vk] = bas;
 		return nouveau;
 	}
+	// Touche maintenue : répète après 0,4 s, toutes les 0,05 s (pour déplacer le panneau vite)
+	bool appuiRepete(int vk)
+	{
+		const bool bas = (GetAsyncKeyState(vk) & 0x8000) != 0;
+		const ULONGLONG t = GetTickCount64();
+		if (!bas) { g_touches[vk] = false; return false; }
+		if (!g_touches[vk]) { g_touches[vk] = true; g_repete[vk] = t + 400; return true; }
+		if (t >= g_repete[vk]) { g_repete[vk] = t + 50; return true; }
+		return false;
+	}
 	void clavier()
 	{
 		if (!premierPlan()) return;
@@ -276,8 +307,9 @@ namespace
 		const int n = nbLignes();
 		if (appui(VK_UP)) g_sel = (g_sel + n - 1) % n;
 		if (appui(VK_DOWN)) g_sel = (g_sel + 1) % n;
-		if (appui(VK_LEFT)) agir(g_sel, -1);
-		if (appui(VK_RIGHT)) agir(g_sel, 1);
+		const bool pos = g_sel == L_POS_X || g_sel == L_POS_Y;
+		if (pos ? appuiRepete(VK_LEFT) : appui(VK_LEFT)) agir(g_sel, -1);
+		if (pos ? appuiRepete(VK_RIGHT) : appui(VK_RIGHT)) agir(g_sel, 1);
 		if (appui(VK_RETURN)) agir(g_sel, 1);
 		if (appui(VK_ESCAPE)) g_menu = false;
 	}
@@ -363,8 +395,9 @@ void Draw(int _iState, int* _piNumQuads, void** _ppQuad, int* _piNumString, void
 	g_nq = g_ns = 0;
 	avancerTempsReel();
 	clavier();
-	if (g_actif && g_hud && _iState == 0 && g_enPiste && !g_menu) dessinerHud();   // 0 = en piste (1 spectateur, 2 replay)
 	if (g_menu) dessinerMenu();
+	// 0 = en piste (1 spectateur, 2 replay). Pendant le réglage de la position, le panneau reste visible par-dessus le menu.
+	if (reglePosition() || (g_actif && g_hud && _iState == 0 && g_enPiste && !g_menu)) dessinerHud();
 	if (g_message[0] && GetTickCount64() < g_finMessage) {
 		rect(0.35f, 0.08f, 0.30f, 0.040f, FOND);
 		texte(g_message, 0.5f, 0.089f, TP * 1.1f, 1, g_couleurMessage, 2);

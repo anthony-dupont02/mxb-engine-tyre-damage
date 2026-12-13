@@ -33,5 +33,5 @@ x86_64-w64-mingw32-objdump -p build-win/mxb_engine_damage.dlo | grep -qi "DLL Na
 # 4. Zip public
 python3 scripts/paquet.py build-win "$VERSION" dist
 # Mod de test séparé : MXB Rider Fatigue (sa propre version)
-python3 scripts/paquet_rider.py build-win "0.1 test" dist
+python3 scripts/paquet_rider.py build-win "0.2 test" dist
 ( cd build-win && sha256sum mxb_engine_damage.dlo mxb_engine_damage.dli )
