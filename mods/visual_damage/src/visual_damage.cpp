@@ -29,7 +29,7 @@
 namespace
 {
 	#define NOM "mxb_visual_damage"
-	#define VERSION_TEST "0.3 test (reperage)"
+	#define VERSION_TEST "0.4 test (reperage)"
 
 	bool g_fr = true;
 	inline const char* L(const char* fr, const char* en) { return g_fr ? fr : en; }
@@ -355,7 +355,7 @@ namespace
 			const std::string t = g_profil.ecrire(g_moto);
 			fwrite(t.data(), 1, t.size(), f);
 			fclose(f);
-		}
+		} else journal("ERREUR : profil impossible à écrire (%s)", cheminProfil().c_str());
 	}
 	bool appui(int vk)
 	{
@@ -407,19 +407,23 @@ namespace
 			g_choix = std::clamp(g_choix, 0, n - 1);
 			const vd::Signature s = g_liste[static_cast<size_t>(g_choix)].sig;
 			const int c = g_profil.categorie(s);
-			if (appui(VK_END)) { g_profil.fixer(s, (c + 1) % vd::NB_CATEGORIES); sauverProfil(); }
-			if (appui(VK_HOME)) { g_profil.fixer(s, (c + vd::NB_CATEGORIES - 1) % vd::NB_CATEGORIES); sauverProfil(); }
+			if (appui(VK_END)) { g_profil.fixer(s, (c + 1) % vd::NB_CATEGORIES); sauverProfil(); journal("morceau %d : %s", g_choix + 1, vd::nomCategorie((c + 1) % vd::NB_CATEGORIES, true)); }
+			if (appui(VK_HOME)) { g_profil.fixer(s, (c + vd::NB_CATEGORIES - 1) % vd::NB_CATEGORIES); sauverProfil(); journal("morceau %d : %s", g_choix + 1, vd::nomCategorie((c + vd::NB_CATEGORIES - 1) % vd::NB_CATEGORIES, true)); }
 			// Touches directes : 1..9 = catégories 1..9, 0 = jante AR (10), Suppr = non classée
-			for (int k = 0; k <= 9; ++k)
-				if (appui('0' + k)) {
+			// (rangée du haut ou pavé numérique)
+			for (int k = 0; k <= 9; ++k) {
+				const bool haut = appui('0' + k), pave = appui(VK_NUMPAD0 + k);
+				if (haut || pave) {
 					g_profil.fixer(s, k == 0 ? 10 : k); sauverProfil();
+					journal("morceau %d (%s) classé : %s", g_choix + 1, s.texte().c_str(), vd::nomCategorie(k == 0 ? 10 : k, true));
 					if (g_choix + 1 < n) ++g_choix;   // passe tout de suite au morceau suivant
 				}
+			}
 			if (appui(VK_DELETE)) { g_profil.fixer(s, 0); sauverProfil(); }
 			EnterCriticalSection(&g_cs); g_cachee = s; g_cacher = true; LeaveCriticalSection(&g_cs);
 		} else {
 			appui(VK_NEXT); appui(VK_PRIOR); appui(VK_END); appui(VK_HOME); appui(VK_DELETE);
-			for (int k = 0; k <= 9; ++k) appui('0' + k);
+			for (int k = 0; k <= 9; ++k) { appui('0' + k); appui(VK_NUMPAD0 + k); }
 			g_cacher = false;
 		}
 		if (appui(VK_F10) && ctrl) viderJournalImage();
