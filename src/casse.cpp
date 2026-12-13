@@ -175,6 +175,7 @@ namespace
 		int lunettes = 1;            // 0 désactivées, 1 boue des chutes, 2 chutes + roulage
 		Raccourci toucheLunettes = {VK_F5, MODIF_CTRL};   // tear-off
 		Raccourci toucheFiche = {'5', 0};                // 3.8 : fiche de réglage SetupPilot (0 = aucune)
+		Raccourci toucheSoin = {'6', 0};                 // 3.0 RC7 : médecin rapide (soigne la pire blessure ; 0 = aucune)
 		int boutonLunettes = 0;      // bouton de manette du tear-off (index dans MASQUES_MANETTE)
 	} g_cfg;
 	const float MULT_USURE_PNEUS[4] = {6.0f, 1.0f, 0.5f, 0.25f};          // Fragile : ~50 % en 10 min
@@ -748,6 +749,8 @@ namespace
 		g_cfg.toucheLunettes.mod = GetPrivateProfileIntA("touches", "lunettes_modif", MODIF_CTRL, chemin) & 7;
 		g_cfg.toucheFiche.vk  = GetPrivateProfileIntA("touches", "fiche_touche", '5', chemin) & 0xFF;   // 3.8
 		g_cfg.toucheFiche.mod = GetPrivateProfileIntA("touches", "fiche_modif", 0, chemin) & 7;
+		g_cfg.toucheSoin.vk  = GetPrivateProfileIntA("touches", "soin_touche", '6', chemin) & 0xFF;   // 3.0 RC7
+		g_cfg.toucheSoin.mod = GetPrivateProfileIntA("touches", "soin_modif", 0, chemin) & 7;
 		appliquerNiveauChaine();
 		appliquerUsurePneus();
 
@@ -2414,7 +2417,7 @@ namespace
 		EL_COURSE, EL_DUREE, EL_CONSERVER, EL_ECONOMIE,
 		EL_PILOTE, EL_MEDECIN,   // 3.0 RC7 : fatigue et blessures du pilote
 		// Onglet RÉGLAGES
-		EL_TOUCHE_REPARATION, EL_TOUCHE_MENU, EL_TOUCHE_LUNETTES, EL_TOUCHE_FICHE, EL_BOUTON_LUNETTES, EL_AXE, EL_AXE_FREIN, EL_TEST,
+		EL_TOUCHE_REPARATION, EL_TOUCHE_MENU, EL_TOUCHE_LUNETTES, EL_TOUCHE_FICHE, EL_TOUCHE_SOIN, EL_BOUTON_LUNETTES, EL_AXE, EL_AXE_FREIN, EL_TEST,
 		EL_VIBRATIONS, EL_SONS, EL_SON_POT, EL_BIP_DANGER, EL_FUMEE, EL_LUNETTES, EL_ALERTES, EL_EFFETS_COMMANDES, EL_EFFETS_EN_LIGNE, EL_PONT,
 		EL_WIDGET, EL_HUD_UNIQUE, EL_ENGINE_VISIBLE, EL_OMBRE, EL_TAILLE, EL_OPACITE, EL_DETAILS_MECA, EL_RIDE_VISIBLE, EL_RIDE_RAPPORT, EL_RIDE_SIZE, EL_RIDE_OPACITY, EL_ALERT_VISIBLE, EL_ALERT_SIZE, EL_ALERT_OPACITY, EL_LANGUE, EL_THEME, EL_ACCENT_R, EL_ACCENT_G, EL_ACCENT_B, EL_RAPPORT_BUG,
 		// Onglet ATELIER : qualité des pièces (3.2), puis une ligne par pièce
@@ -2808,6 +2811,7 @@ namespace
 		case EL_TOUCHE_MENU:
 		case EL_TOUCHE_LUNETTES:
 		case EL_TOUCHE_FICHE:   // 3.8
+		case EL_TOUCHE_SOIN:    // 3.0 RC7
 			g_capture = e;
 			break;
 		case EL_BOUTON_LUNETTES:
@@ -3093,6 +3097,11 @@ namespace
 			libelle = L("Touche fiche de réglage", "Setup sheet key");
 			if (g_capture == e) { snprintf(valeur, taille, "%s", L("Appuie... (Suppr : aucune)", "Press... (Del: none)")); couleur = ACCENT; }
 			else nomRaccourci(g_cfg.toucheFiche, valeur, taille);
+			break;
+		case EL_TOUCHE_SOIN:   // 3.0 RC7 : médecin rapide, sans ouvrir le menu
+			libelle = L("Touche médecin rapide", "Quick doctor key");
+			if (g_capture == e) { snprintf(valeur, taille, "%s", L("Appuie... (Suppr : aucune)", "Press... (Del: none)")); couleur = ACCENT; }
+			else nomRaccourci(g_cfg.toucheSoin, valeur, taille);
 			break;
 		case EL_BOUTON_LUNETTES:
 			libelle = L("Bouton manette tear-off", "Controller tear-off button");
@@ -4345,7 +4354,7 @@ namespace
 				const float fl = std::min(fs, fs*(xc-xContenu()-0.010f)/(std::max<size_t>(1,strlen(libelle))*LARGEUR_CAR));
 				texte(libelle, xContenu(), y+(MENU_LIGNE-fl)/2.0f, fl, 0, choisi ? PRIMAIRE : SECONDAIRE);
 				// Contrôle « <  valeur  > » (les touches s'ouvrent en capture, sans flèches)
-				const bool capture = (e == EL_TOUCHE_REPARATION || e == EL_TOUCHE_MENU || e == EL_TOUCHE_LUNETTES || e == EL_TOUCHE_FICHE || estPiece(e) || e == EL_NOUVELLE_SAISON || e == EL_RAPPORT_BUG ||
+				const bool capture = (e == EL_TOUCHE_REPARATION || e == EL_TOUCHE_MENU || e == EL_TOUCHE_LUNETTES || e == EL_TOUCHE_FICHE || e == EL_TOUCHE_SOIN || estPiece(e) || e == EL_NOUVELLE_SAISON || e == EL_RAPPORT_BUG ||
 				                       e == EL_CARB_ACHAT || e == EL_HUILE_ACHAT || e == EL_VIDANGE || (estSusp(e) && suspBouton(e)));
 				rectangle(xc, y + 0.004f, MENU_CONTROLE, MENU_LIGNE - 0.008f, avecAlpha(PRIMAIRE, choisi ? 0.10f : 0.05f));
 				if (!capture) {
@@ -4507,14 +4516,16 @@ namespace
 				    vk == VK_XBUTTON1 || vk == VK_XBUTTON2 || !vientDetreAppuyee(vk)) continue;
 				if (vk == VK_ESCAPE) { g_capture = -1; return; }
 				Raccourci nouveau{vk, modsActuels()};
-				Raccourci* touches[4] = {&g_cfg.toucheReparation, &g_cfg.toucheMenu, &g_cfg.toucheLunettes, &g_cfg.toucheFiche};
-				static const char* const cles[4] = {"reparation", "menu", "lunettes", "fiche"};
-				const int k = g_capture == EL_TOUCHE_MENU ? 1 : g_capture == EL_TOUCHE_LUNETTES ? 2 : g_capture == EL_TOUCHE_FICHE ? 3 : 0;
-				if (k == 3 && vk == VK_DELETE && nouveau.mod == 0) nouveau = {0, 0};   // 3.8 : Suppr = pas de touche pour la fiche
-				for (int j = 0; j < 4 && nouveau.vk; ++j)   // 3.8 : doublons vérifiés sur les 4 raccourcis
+				Raccourci* touches[5] = {&g_cfg.toucheReparation, &g_cfg.toucheMenu, &g_cfg.toucheLunettes, &g_cfg.toucheFiche, &g_cfg.toucheSoin};
+				static const char* const cles[5] = {"reparation", "menu", "lunettes", "fiche", "soin"};
+				static const int elements[5] = {EL_TOUCHE_REPARATION, EL_TOUCHE_MENU, EL_TOUCHE_LUNETTES, EL_TOUCHE_FICHE, EL_TOUCHE_SOIN};
+				int k = 0;
+				for (int j = 0; j < 5; ++j) if (g_capture == elements[j]) k = j;
+				if ((k == 3 || k == 4) && vk == VK_DELETE && nouveau.mod == 0) nouveau = {0, 0};   // 3.8 / RC7 : Suppr = pas de touche
+				for (int j = 0; j < 5 && nouveau.vk; ++j)   // doublons vérifiés sur les 5 raccourcis
 					if (j != k && touches[j]->vk == nouveau.vk && touches[j]->mod == nouveau.mod) {
 						const char* autre = ""; char v[64]; unsigned long c = 0;
-						texteElement(j == 1 ? EL_TOUCHE_MENU : j == 2 ? EL_TOUCHE_LUNETTES : j == 3 ? EL_TOUCHE_FICHE : EL_TOUCHE_REPARATION, autre, v, sizeof(v), c);
+						texteElement(elements[j], autre, v, sizeof(v), c);
 						char msg[96]; snprintf(msg, sizeof(msg), L("DÉJÀ PRISE : %s", "ALREADY USED: %s"), autre);
 						afficherMessage(msg, ATTENTION, 2500);
 						return;
@@ -4535,6 +4546,13 @@ namespace
 		if (g_cfg.toucheFiche.vk && (raccourciDeclenche(g_cfg.toucheFiche) ||
 		    (g_cfg.toucheFiche.vk == '5' && g_cfg.toucheFiche.mod == 0 && modsActuels() == 0 && vientDetreAppuyee(VK_NUMPAD5)))) {
 			Lab_BasculerFiche();
+			return;
+		}
+		// 3.0 RC7 : médecin rapide (6 par défaut, le 6 du pavé numérique aussi) : soigne la pire blessure, comme le bouton du menu
+		if (g_cfg.toucheSoin.vk && (raccourciDeclenche(g_cfg.toucheSoin) ||
+		    (g_cfg.toucheSoin.vk == '6' && g_cfg.toucheSoin.mod == 0 && modsActuels() == 0 && vientDetreAppuyee(VK_NUMPAD6)))) {
+			if (piloteActif()) soignerPilote();
+			else afficherMessage(L("FATIGUE PILOTE DÉSACTIVÉE", "RIDER FATIGUE OFF"), ATTENTION, 2000);
 			return;
 		}
 		if (raccourciDeclenche(g_cfg.toucheMenu)) {

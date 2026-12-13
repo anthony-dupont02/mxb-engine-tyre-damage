@@ -71,6 +71,8 @@ WHAT THE MOD DOES (REMINDER)
 - Chain: wears, jumps at 80 %, snaps at 100 %.
 - Crashes: holed radiators, bent handlebar, mud on goggles (Ctrl+F5 or a
   controller button = tear-off).
+- Rider: fatigue, arm pump, crash injuries; key 6 = quick doctor (treats
+  the worst injury, paid with credits when the economy is on).
 - Workshop ("Economy" option): credits earned by riding, paid parts, race
   mode (pit repairs only).
 - Ride summary, career, trophies, goals.

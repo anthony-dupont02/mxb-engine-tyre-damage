@@ -658,6 +658,24 @@ int main(){
             assert(g_pilote.blessures.size() == 1 && g_pilote.blessures[0].gravite == pilote::MOYENNE);   // grave -> moyenne, gratuit
             // menu : les deux lignes ont un libellé, le niveau tourne en boucle
             { char v[64]; const char* lib = nullptr; unsigned long c = 0; texteElement(EL_MEDECIN, lib, v, sizeof(v), c); assert(lib && v[0]); }
+            // touche médecin rapide (6 par défaut, 6 du pavé aussi) : soigne sans ouvrir le menu
+            {
+                char v[64]; const char* lib = nullptr; unsigned long c = 0; texteElement(EL_TOUCHE_SOIN, lib, v, sizeof(v), c);
+                assert(lib && v[0] && g_cfg.toucheSoin.vk == '6' && g_cfg.toucheSoin.mod == 0);
+                g_cfg.economie = 1; g_credits = 1000; g_menuOuvert = false;
+                g_pilote.blessures.clear(); g_pilote.blessures.push_back({pilote::GENOU, pilote::LEGERE, 600.0, 1});
+                gererEntrees();                                   // touches relâchées
+                g_keys['6'] = true; gererEntrees(); g_keys['6'] = false; gererEntrees();
+                assert(g_pilote.blessures.empty() && g_credits == 1000 - pilote::PRIX_SOIN[pilote::LEGERE] && !g_menuOuvert);
+                g_pilote.blessures.push_back({pilote::GENOU, pilote::LEGERE, 600.0, 1});
+                g_keys[VK_NUMPAD6] = true; gererEntrees(); g_keys[VK_NUMPAD6] = false; gererEntrees();
+                assert(g_pilote.blessures.empty());
+                g_pilote.blessures.push_back({pilote::GENOU, pilote::LEGERE, 600.0, 1});
+                g_keys[VK_CONTROL] = g_keys['6'] = true; gererEntrees(); g_keys[VK_CONTROL] = g_keys['6'] = false; gererEntrees();
+                assert(g_pilote.blessures.size() == 1);           // Ctrl+6 : rien
+                g_pilote.blessures.clear();
+                g_cfg.economie = 0;
+            }
             modifierElement(EL_PILOTE, 1); modifierElement(EL_PILOTE, 1); assert(g_niveauPilote == 0 && !piloteActif());
             modifierElement(EL_PILOTE, -1); assert(g_niveauPilote == 3);
             g_niveauPilote = 2; g_pilote.blessures.clear(); g_pilote.fixerFatigue(0.0f); sauverPilote();

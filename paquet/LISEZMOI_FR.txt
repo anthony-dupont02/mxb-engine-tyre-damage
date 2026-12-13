@@ -73,6 +73,8 @@ CE QUE FAIT LE MOD (RAPPEL)
 - Chaîne : s'use, saute à 80 %, casse à 100 %.
 - Chutes : radiateurs percés, guidon tordu, boue sur les lunettes
   (Ctrl+F5 ou un bouton de manette = tear-off).
+- Pilote : fatigue, bras tétanisés, blessures en chute ; touche 6 =
+  médecin rapide (soigne la pire blessure, payant si l'économie est active).
 - Atelier (option "Économie") : crédits gagnés en roulant, pièces
   payantes, mode course (réparation au stand seulement).
 - Bilan de la sortie, carrière, trophées, objectifs.
