@@ -81,6 +81,8 @@ jobs:
           Expand-Archive $rider.FullName -DestinationPath rider_test
           $garage = Get-ChildItem artefact -Recurse -Filter 'MXB_Garage_Info_*.zip' | Select-Object -First 1
           Expand-Archive $garage.FullName -DestinationPath garage_test
+          $visual = Get-ChildItem artefact -Recurse -Filter 'MXB_Visual_Damage_*.zip' | Select-Object -First 1
+          Expand-Archive $visual.FullName -DestinationPath visual_test
       - name: INSTALL.bat and UNINSTALL.bat
         shell: pwsh
         run: |
@@ -96,6 +98,11 @@ jobs:
         run: |
           $dir = (Get-ChildItem garage_test -Directory | Select-Object -First 1).FullName
           powershell -NoProfile -ExecutionPolicy Bypass -File tests\installateur\test_garage.ps1 $dir
+      - name: MXB Visual Damage (test mod) INSTALL.bat and UNINSTALL.bat
+        shell: pwsh
+        run: |
+          $dir = (Get-ChildItem visual_test -Directory | Select-Object -First 1).FullName
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests\installateur\test_visual.ps1 $dir
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')

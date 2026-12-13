@@ -85,6 +85,18 @@ else()
   target_compile_options(mxb_garage_info PRIVATE -finput-charset=UTF-8 -fexec-charset=CP1252)
 endif()
 
+# --- Mod de test séparé : MXB Visual Damage (casse visible ; étape 1 : repérage des pièces) -> mxb_visual_damage.dlo
+add_library(mxb_visual_damage SHARED mods/visual_damage/src/visual_damage.cpp mods/visual_damage/src/reperage.h)
+target_include_directories(mxb_visual_damage PRIVATE src mods/visual_damage/src)
+target_compile_definitions(mxb_visual_damage PRIVATE NOMINMAX)
+target_link_libraries(mxb_visual_damage PRIVATE opengl32)
+set_target_properties(mxb_visual_damage PROPERTIES OUTPUT_NAME "mxb_visual_damage" SUFFIX ".dlo" PREFIX "")
+if(MSVC)
+  target_compile_options(mxb_visual_damage PRIVATE /source-charset:utf-8 /execution-charset:windows-1252 /W4 /EHsc)
+else()
+  target_compile_options(mxb_visual_damage PRIVATE -finput-charset=UTF-8 -fexec-charset=CP1252)
+endif()
+
 # --- Tests de la logique (sans le jeu) : cmake -DMXB_TESTS=ON
 option(MXB_TESTS "Compiler les tests de la logique" OFF)
 if(MXB_TESTS)
@@ -100,6 +112,10 @@ if(MXB_TESTS)
   add_executable(test_garage mods/garage_info/tests/test_garage.cpp)
   target_include_directories(test_garage PRIVATE mods/garage_info/src)
   add_test(NAME garage_info COMMAND test_garage)
+
+  add_executable(test_reperage mods/visual_damage/tests/test_reperage.cpp)
+  target_include_directories(test_reperage PRIVATE mods/visual_damage/src)
+  add_test(NAME visual_damage COMMAND test_reperage)
 
   add_executable(test_stp tests/setuppilot_t_stp.c src/setuppilot/stp.c)
   target_include_directories(test_stp PRIVATE src/setuppilot)
