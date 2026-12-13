@@ -29,7 +29,7 @@
 namespace
 {
 	#define NOM "mxb_visual_damage"
-	#define VERSION_TEST "0.2 test (reperage)"
+	#define VERSION_TEST "0.3 test (reperage)"
 
 	bool g_fr = true;
 	inline const char* L(const char* fr, const char* en) { return g_fr ? fr : en; }
@@ -153,6 +153,9 @@ namespace
 			s.indices = i == g_empTampons.end() ? 0 : i->second;
 		}
 		if (s.texture) ++g_cpt[C_TEX];
+		// Un morceau = sa forme (maillage + plage d'indices). Le jeu dessine parfois le même morceau
+		// avec une autre texture (propre / sale...) : on ne la compte pas dans la signature.
+		s.texture = 0;
 		if (s.sommets) ++g_cpt[C_VBO];
 		s.nombre = static_cast<uint32_t>(nombre);
 		s.debut = g_indices ? static_cast<uint32_t>(reinterpret_cast<uintptr_t>(indices)) : 0;
@@ -406,8 +409,19 @@ namespace
 			const int c = g_profil.categorie(s);
 			if (appui(VK_END)) { g_profil.fixer(s, (c + 1) % vd::NB_CATEGORIES); sauverProfil(); }
 			if (appui(VK_HOME)) { g_profil.fixer(s, (c + vd::NB_CATEGORIES - 1) % vd::NB_CATEGORIES); sauverProfil(); }
+			// Touches directes : 1..9 = catégories 1..9, 0 = jante AR (10), Suppr = non classée
+			for (int k = 0; k <= 9; ++k)
+				if (appui('0' + k)) {
+					g_profil.fixer(s, k == 0 ? 10 : k); sauverProfil();
+					if (g_choix + 1 < n) ++g_choix;   // passe tout de suite au morceau suivant
+				}
+			if (appui(VK_DELETE)) { g_profil.fixer(s, 0); sauverProfil(); }
 			EnterCriticalSection(&g_cs); g_cachee = s; g_cacher = true; LeaveCriticalSection(&g_cs);
-		} else { appui(VK_NEXT); appui(VK_PRIOR); appui(VK_END); appui(VK_HOME); g_cacher = false; }
+		} else {
+			appui(VK_NEXT); appui(VK_PRIOR); appui(VK_END); appui(VK_HOME); appui(VK_DELETE);
+			for (int k = 0; k <= 9; ++k) appui('0' + k);
+			g_cacher = false;
+		}
 		if (appui(VK_F10) && ctrl) viderJournalImage();
 	}
 
@@ -436,7 +450,7 @@ namespace
 	void dessinerPanneau()
 	{
 		const float l = 0.46f, x = 0.5f - l / 2.0f, y0 = 0.03f, lh = 0.026f, t = 0.0175f;
-		rect(x, y0, l, 0.215f, FOND); rect(x, y0, l, 0.004f, ACCENT);
+		rect(x, y0, l, 0.300f, FOND); rect(x, y0, l, 0.004f, ACCENT);
 		char b[128];
 		const int n = static_cast<int>(g_liste.size());
 		texte(L("MXB VISUAL DAMAGE - REPERAGE", "MXB VISUAL DAMAGE - PART FINDER"), x + 0.012f, y0 + 0.012f, t * 1.1f, 0, BLANC, 2);
@@ -461,9 +475,11 @@ namespace
 			snprintf(b, sizeof(b), L("Classes : %d / %d   Moto : %.40s", "Sorted: %d / %d   Bike: %.40s"), classees, n, g_moto);
 			texte(b, x + 0.012f, y, t * 0.9f, 0, GRIS); y += lh;
 		}
-		y = y0 + 0.215f - lh * 1.6f;
-		texte(L("Page prec./suiv. : morceau   Debut/Fin : categorie", "Page Up/Down: piece   Home/End: category"), x + 0.012f, y, t * 0.8f, 0, MUET); y += lh * 0.8f;
-		texte(L("Ctrl+F10 : liste dans le journal   Ctrl+F9 : quitter", "Ctrl+F10: list to the log   Ctrl+F9: exit"), x + 0.012f, y, t * 0.8f, 0, MUET);
+		y = y0 + 0.300f - lh * 3.9f;
+		texte(L("1 Garde-boue AV  2 Garde-boue AR  3 Ouies  4 Plaque numero", "1 Front fender  2 Rear fender  3 Shrouds  4 Number plate"), x + 0.012f, y, t * 0.8f, 0, GRIS); y += lh * 0.8f;
+		texte(L("5 Guidon  6 Leviers  7 Radiateur  8 Echappement", "5 Handlebar  6 Levers  7 Radiator  8 Exhaust"), x + 0.012f, y, t * 0.8f, 0, GRIS); y += lh * 0.8f;
+		texte(L("9 Jante AV  0 Jante AR  Debut/Fin : autres  Suppr : effacer", "9 Front rim  0 Rear rim  Home/End: others  Del: clear"), x + 0.012f, y, t * 0.8f, 0, GRIS); y += lh * 0.8f;
+		texte(L("Page prec./suiv. : morceau  Ctrl+F10 : journal  Ctrl+F9 : quitter", "Page Up/Down: piece  Ctrl+F10: log  Ctrl+F9: exit"), x + 0.012f, y, t * 0.8f, 0, MUET);
 	}
 
 	char g_polices[] = "mxb_visual_damage_data\\fonts\\RobotoMono-Regular.fnt\0mxb_visual_damage_data\\fonts\\RobotoMono-Bold.fnt\0";
