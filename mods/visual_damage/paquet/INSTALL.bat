@@ -23,7 +23,7 @@ echo Nothing else is changed or deleted. Rien d'autre n'est modifie ni supprime.
 choice /C YN /M "Continue? Continuer ? (Y/N)"
 if errorlevel 2 ( echo Nothing changed / Rien n'a change. & pause & exit /b 0 )
 copy /Y "%ICI%plugins\mxb_visual_damage.dlo" "%PL%\mxb_visual_damage.dlo" >nul || goto erreur
-xcopy /E /I /Y /Q "%ICI%plugins\mxb_visual_damage_data" "%PL%\mxb_visual_damage_data" >nul || goto erreur
+xcopy /E /I /Y /Q "%ICI%plugins\mxb_visual_damage_data" "%PL%\mxb_visual_damage_data" <nul >nul || goto erreur
 echo.
 if not exist "%PL%\mxb_damage.dlo" goto fini
 echo.
