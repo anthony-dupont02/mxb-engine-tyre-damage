@@ -51,11 +51,12 @@ echo.
 echo Also delete this mod's settings, bike wear, credits and logs?
 echo   %DOCS%\mxb_engine_damage.ini, mxb_engine_damage_motos.ini,
 echo   mxb_engine_damage.log, mxb_engine_damage_manette.log, mxb_engine_damage_rapport.txt,
-echo   mxb_engine_damage_garage.ini
+echo   mxb_engine_damage_garage.ini, copies de secours / backups (*.sauvegarde, *.sauvegarde2, *.corrompu)
 echo Supprimer aussi les reglages, l'usure des motos, les credits et les journaux de ce mod ?
 choice /C YN /M "(Y = delete/supprimer, N = keep/garder)"
 if errorlevel 2 goto suspension
 for %%F in (mxb_engine_damage.ini mxb_engine_damage_motos.ini mxb_engine_damage.log mxb_engine_damage_manette.log mxb_engine_damage.log.old mxb_engine_damage_rapport.txt mxb_engine_damage_garage.ini mxb_garage_info.log) do if exist "%DOCS%\%%F" del /F /Q "%DOCS%\%%F" && echo Deleted / Supprime : %%F
+for %%B in (mxb_engine_damage.ini mxb_engine_damage_motos.ini) do for %%X in (sauvegarde sauvegarde2 corrompu sauvegarde.tmp) do if exist "%DOCS%\%%B.%%X" del /F /Q "%DOCS%\%%B.%%X" && echo Deleted / Supprime : %%B.%%X
 if exist "%DOCS%\mxb_garage_info_menus" rmdir /S /Q "%DOCS%\mxb_garage_info_menus" && echo Deleted / Supprime : mxb_garage_info_menus
 
 :suspension

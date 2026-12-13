@@ -99,6 +99,12 @@ Dans Documents\PiBoSo\MX Bikes, par le mod en jeu :
 - mxb_engine_damage_garage.ini (3.0 RC7) : etat des pieces, prix et credits
   pour le Garage du jeu, et les pieces cochees dans le Garage (mod de test
   MXB Garage Info). Sans ce mod, le fichier est ecrit mais rien ne le lit.
+- mxb_engine_damage.ini.sauvegarde / .sauvegarde2 et
+  mxb_engine_damage_motos.ini.sauvegarde / .sauvegarde2 (3.0 RC7) : copies
+  de secours faites au lancement du jeu. Si un de ces deux fichiers est
+  abime (vide, octets nuls, ligne coupee apres un plantage ou une coupure de
+  courant), il est garde sous .corrompu et remplace par la derniere copie
+  saine. Un fichier efface n'est jamais recree.
 - suspension_lab\ (SetupPilot MX : config.ini, reglages.ini, rapports,
   telemetrie, historique.csv). Si un ancien dossier mxb_garage (MXB
   Garage) existe et que suspension_lab n'existe pas encore, son contenu
@@ -252,6 +258,12 @@ In Documents\PiBoSo\MX Bikes, by the mod in game:
 - mxb_engine_damage_garage.ini (3.0 RC7): part state, prices and credits
   for the game Garage, and parts ticked in the Garage (MXB Garage Info test
   mod). Without that mod the file is written but nothing reads it.
+- mxb_engine_damage.ini.sauvegarde / .sauvegarde2 and
+  mxb_engine_damage_motos.ini.sauvegarde / .sauvegarde2 (3.0 RC7): backup
+  copies made when the game starts. If one of those two files is damaged
+  (empty, null bytes, line cut after a crash or power cut), it is kept as
+  .corrompu and replaced by the last good copy. A deleted file is never
+  recreated.
 - suspension_lab\ (SetupPilot MX: config.ini, reglages.ini, reports,
   telemetry, historique.csv). If an old mxb_garage folder (MXB Garage)
   exists and suspension_lab does not yet, its content is COPIED once into

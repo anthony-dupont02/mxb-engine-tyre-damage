@@ -16,8 +16,8 @@ cmp -s /tmp/traductions_lab_verif.h src/setuppilot/traductions_lab.h || { echo "
 
 # 2. Tests de la logique (Linux, sans le jeu)
 cmake -S . -B build-tests -DMXB_TESTS=ON -DCMAKE_BUILD_TYPE=Release >/dev/null
-cmake --build build-tests -j"$(nproc)" --target tests test_stp test_alpha2 test_alpha3 test_equilibre test_pilote test_garage test_reperage >/dev/null
-for t in tests test_stp test_alpha2 test_alpha3 test_equilibre test_pilote test_garage test_reperage; do
+cmake --build build-tests -j"$(nproc)" --target tests test_stp test_alpha2 test_alpha3 test_equilibre test_pilote test_secours test_garage test_reperage >/dev/null
+for t in tests test_stp test_alpha2 test_alpha3 test_equilibre test_pilote test_secours test_garage test_reperage; do
   d="$(mktemp -d)"; (cd "$d" && "$RACINE/build-tests/$t" >"$d/sortie.txt" 2>&1) || { cat "$d/sortie.txt"; echo "ÉCHEC : $t"; exit 1; }
   echo "OK  $t"; rm -rf "$d"
 done

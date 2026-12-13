@@ -46,6 +46,7 @@
 #include "traductions.h"
 #include "etat_partage.h"
 #include "pilote.h"   // 3.0 RC7 : fatigue et blessures du pilote
+#include "secours.h"   // 3.0 RC7 : copie de secours des sauvegardes
 
 namespace
 {
@@ -2225,6 +2226,28 @@ namespace
 	// mxb_engine_damage_garage.ini : [etat] écrit ici (état de chaque pièce, prix, crédits),
 	// [demande] écrit par le Garage (pièces cochées), [resultat] écrit ici après la commande.
 	void cheminGarage(char* buf, size_t taille) { snprintf(buf, taille, "%s\\" NOM_PLUGIN "_garage.ini", g_dossier); }
+
+	// 3.0 RC7 : au lancement, réglages et sauvegarde des motos vérifiés ; abîmés -> dernière copie saine
+	bool g_sauvegardeReparee = false;   // message montré à la 1re épreuve (langue connue)
+	void protegerSauvegardes()
+	{
+		if (!g_dossier[0]) return;
+		char chemins[2][MAX_PATH];
+		cheminIni(chemins[0], MAX_PATH);
+		cheminMotos(chemins[1], MAX_PATH);
+		for (const char* c : chemins) {
+			const secours::Resultat r = secours::proteger(c);
+			const char* nom = strrchr(c, '\\') ? strrchr(c, '\\') + 1 : c;
+			if (r.restaure) {
+				journal("ATTENTION : %s abîmé, remis depuis la copie de secours %d (l'abîmé est gardé en .corrompu)", nom, r.copie);
+				g_sauvegardeReparee = true;
+			} else if (r.etat == secours::CORROMPU) {
+				journal("ATTENTION : %s semble abîmé et aucune copie de secours saine n'existe", nom);
+			} else if (r.sauvegarde) {
+				journal("Copie de secours : %s", nom);
+			}
+		}
+	}
 
 	void ecrireEtatGarage()
 	{
@@ -4794,6 +4817,7 @@ int Startup(char* _szSavePath)
 		snprintf(chemin, sizeof(chemin), "%s\\" NOM_PLUGIN ".log", g_dossier);
 		fopen_s(&g_log, chemin, "w");
 		journal("MXB Engine & Tyre Damage " VERSION_MOD " (cross6200) démarré");
+		protegerSauvegardes();   // 3.0 RC7 : avant toute lecture
 		g_modele = ModeleDegats(static_cast<uint32_t>(GetTickCount64()));
 		chargerReglages();
 		chargerPortefeuille();
@@ -4866,6 +4890,10 @@ void EventInit(void* _pData, int _iDataSize)
 		}
 		chargerMoto();
 		ecrireEtatGarage();   // 3.0 RC7 : état des pièces pour le Garage du jeu
+		if (g_sauvegardeReparee) {   // 3.0 RC7
+			afficherMessage(L("SAUVEGARDE RÉPARÉE (COPIE DE SECOURS)", "SAVE REPAIRED (BACKUP COPY)"), ATTENTION, 6000);
+			g_sauvegardeReparee = false;
+		}
 	} catch (...) {}
 }
 

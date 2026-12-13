@@ -26,6 +26,12 @@ FR
 - Touche medecin rapide (6 par defaut, 6 du pave numerique aussi) : soigne
   la pire blessure du pilote sans ouvrir le menu (credits si l'economie est
   active). Reglable dans COMMANDES (Suppr = aucune).
+- Copie de secours des sauvegardes : au lancement du jeu, les reglages et
+  la sauvegarde des motos (usure, credits, saison) sont verifies et copies
+  (.sauvegarde, .sauvegarde2). Un fichier abime par un plantage ou une
+  coupure de courant est remis depuis la derniere copie saine (l'abime est
+  garde en .corrompu) et un message le signale. UNINSTALL.bat supprime ces
+  copies avec les reglages si tu reponds Y.
 EN
 - Rider fatigue and injuries built in (was the MXB Rider Fatigue test mod):
   fatigue while riding and on landings, arm pump, 7 crash injuries (minor /
@@ -48,6 +54,12 @@ EN
 - Quick doctor key (6 by default, numpad 6 too): treats the rider's worst
   injury without opening the menu (credits with the economy on). Set it in
   CONTROLS (Del = none).
+- Save backups: when the game starts, the settings and the bike save
+  (wear, credits, season) are checked and copied (.sauvegarde,
+  .sauvegarde2). A file damaged by a crash or power cut is restored from
+  the last good copy (the damaged one is kept as .corrompu) and a message
+  says so. UNINSTALL.bat deletes these copies with the settings if you
+  answer Y.
 
 3.0 RC6 (decembre 2026) - version candidate / release candidate
 FR

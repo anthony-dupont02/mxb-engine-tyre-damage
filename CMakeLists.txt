@@ -105,6 +105,10 @@ if(MXB_TESTS)
   enable_testing()
   add_test(NAME mecanique COMMAND tests)
 
+  add_executable(test_secours tests/test_secours.cpp)
+  target_include_directories(test_secours PRIVATE src)
+  add_test(NAME secours COMMAND test_secours)
+
   add_executable(test_pilote mods/rider_fatigue/tests/test_pilote.cpp)
   target_include_directories(test_pilote PRIVATE src mods/rider_fatigue/src)
   add_test(NAME rider_fatigue COMMAND test_pilote)

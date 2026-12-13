@@ -546,6 +546,7 @@ T = {
 '%s · gaz %.0f %%': ('%s · gas %.0f %%', '%s · gas %.0f %%', '%s · Gas %.0f %%', '%s · acel. %.0f %%'),
 'Pour corriger': ('Para corregir', 'Per correggere', 'Abhilfe', 'Para corrigir'),
 'Touche fiche de réglage': ('Tecla ficha de ajuste', 'Tasto scheda setup', 'Taste Setup-Blatt', 'Tecla ficha de afinação'),
+'SAUVEGARDE RÉPARÉE (COPIE DE SECOURS)': ('PARTIDA REPARADA (COPIA DE SEGURIDAD)', 'SALVATAGGIO RIPARATO (COPIA DI RISERVA)', 'SPEICHERSTAND REPARIERT (SICHERUNG)', 'GRAVAÇÃO REPARADA (CÓPIA DE SEGURANÇA)'),
 'Touche médecin rapide': ('Tecla médico rápido', 'Tasto medico rapido', 'Taste Schnell-Arzt', 'Tecla médico rápido'),
 'FATIGUE PILOTE DÉSACTIVÉE': ('FATIGA DEL PILOTO DESACTIVADA', 'FATICA PILOTA DISATTIVATA', 'FAHRERMÜDIGKEIT AUS', 'FADIGA DO PILOTO DESATIVADA'),
 'Aucune': ('Ninguna', 'Nessuno', 'Keine', 'Nenhuma'),
