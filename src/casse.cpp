@@ -24,6 +24,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <mmsystem.h>
 #include <vector>
 #include <sstream>
@@ -88,7 +89,7 @@ namespace
 
 	// Noms des fichiers (dossier plugins et dossier de sauvegarde du jeu)
 	#define NOM_PLUGIN "mxb_engine_damage"
-	#define VERSION_MOD "3.0 RC6"
+	#define VERSION_MOD "3.0 RC7"
 
 	// --- Polices et sprites (chemins relatifs au dossier plugins) ----------------
 	enum { POLICE_TITRE = 1, POLICE_NORMALE = 2, POLICE_GRASSE = 3 };
@@ -2037,6 +2038,76 @@ namespace
 			sauverPortefeuille();
 			lancerReparation(bit, "atelier");
 		}
+	}
+
+	// --- 3.0 RC7 : échange avec le Garage du jeu (mod de test MXB Garage Info) --------------
+	// mxb_engine_damage_garage.ini : [etat] écrit ici (état de chaque pièce, prix, crédits),
+	// [demande] écrit par le Garage (pièces cochées), [resultat] écrit ici après la commande.
+	void cheminGarage(char* buf, size_t taille) { snprintf(buf, taille, "%s\\" NOM_PLUGIN "_garage.ini", g_dossier); }
+
+	void ecrireEtatGarage()
+	{
+		if (!g_dossier[0] || !g_motoConnue) return;
+		char f[MAX_PATH], cle[16], v[160], etat[32];
+		cheminGarage(f, sizeof(f));
+		WritePrivateProfileStringA("etat", "moto", g_event.m_szBikeName, f);
+		snprintf(v, sizeof(v), "%d", g_cfg.economie ? 1 : 0); WritePrivateProfileStringA("etat", "economie", v, f);
+		snprintf(v, sizeof(v), "%d", g_credits); WritePrivateProfileStringA("etat", "credits", v, f);
+		snprintf(v, sizeof(v), "%d", g_commandes | g_piecesEnCours); WritePrivateProfileStringA("etat", "commandees", v, f);
+		snprintf(v, sizeof(v), "%.1f", g_heuresTotal); WritePrivateProfileStringA("etat", "heures", v, f);
+		for (int i = 0; i < NB_PIECES; ++i) {
+			const bool utile = etatPiece(i, etat, sizeof(etat));
+			snprintf(cle, sizeof(cle), "p%02d", i);
+			snprintf(v, sizeof(v), "%d|%d|%s", utile ? 1 : 0, prixPiece(i, qualitePour(BITS_PIECES[i])), etat);
+			WritePrivateProfileStringA("etat", cle, v, f);
+		}
+		snprintf(v, sizeof(v), "%lld", static_cast<long long>(time(nullptr))); WritePrivateProfileStringA("etat", "horodatage", v, f);
+	}
+
+	// Au début de la sortie en piste : pièces cochées dans le Garage = achetées et posées
+	void traiterDemandeGarage()
+	{
+		if (!g_dossier[0]) return;
+		char f[MAX_PATH], moto[100], res[200];
+		cheminGarage(f, sizeof(f));
+		const int demande = static_cast<int>(GetPrivateProfileIntA("demande", "pieces", 0, f)) & P_TOUT;
+		if (!demande) return;
+		GetPrivateProfileStringA("demande", "moto", "", moto, sizeof(moto), f);
+		WritePrivateProfileStringA("demande", "pieces", "0", f);
+		if (!g_cfg.actif || !g_motoConnue || strcmp(moto, g_event.m_szBikeName) != 0) {
+			snprintf(res, sizeof(res), "%s", !g_cfg.actif ? L("Commande ignorée : casse coupée", "Order ignored: damage off")
+			                                                : L("Commande ignorée : autre moto", "Order ignored: other bike"));
+			WritePrivateProfileStringA("resultat", "texte", res, f);
+			journal("Garage : %s", res);
+			return;
+		}
+		int posees = 0, total = 0, manque = 0, gratuites = 0;
+		for (int i = 0; i < NB_PIECES; ++i) {
+			const int bit = BITS_PIECES[i];
+			if (!(demande & bit)) continue;
+			char etat[32];
+			if (!etatPiece(i, etat, sizeof(etat)) || ((g_commandes | g_piecesEnCours) & bit)) continue;
+			if (bit == P_CHAINE && g_cfg.niveauChaine == CHAINE_DESACTIVEE) continue;
+			if (bit == P_PISTON && g_modele.moteurCasse()) continue;
+			if (g_cfg.economie) {
+				const int qualite = qualitePour(bit), prix = prixPiece(i, qualite);
+				if (g_credits < prix) { ++manque; continue; }
+				g_credits -= prix; total += prix;
+				if (qualite == QUALITE_RENFORCEE) g_renfortsCommandes |= bit;
+				if (qualite == QUALITE_OCCASION) g_occasionsCommandes |= bit;
+				noterDepense(N(NOMS_PIECES, i), prix, qualite);
+				g_commandes |= bit;   // posée juste après, au stand (RunInit)
+			} else gratuites |= bit;
+			++posees;
+			journal("Garage : %s commandée", NOMS_PIECES[0][i]);
+		}
+		if (g_cfg.economie) sauverPortefeuille();
+		else if (gratuites) lancerReparation(gratuites, "garage");
+		if (g_cfg.economie) snprintf(res, sizeof(res), L("Dernière commande : %d pièce(s) posée(s), %d cr%s", "Last order: %d part(s) fitted, %d cr%s"), posees, total,
+		                             manque ? L(" (crédits insuffisants pour certaines)", " (not enough credits for some)") : "");
+		else snprintf(res, sizeof(res), L("Dernière commande : %d pièce(s) posée(s) (gratuit)", "Last order: %d part(s) fitted (free)"), posees);
+		WritePrivateProfileStringA("resultat", "texte", res, f);
+		journal("Garage : %s", res);
 	}
 
 	struct Besoin { int i; bool utile; };
@@ -4543,13 +4614,14 @@ void EventInit(void* _pData, int _iDataSize)
 			journal("Terrain : %s (%s)", NOMS_TERRAINS[0][g_terrain], g_terrainChoix ? "choisi" : "deviné d'après le nom");
 		}
 		chargerMoto();
+		ecrireEtatGarage();   // 3.0 RC7 : état des pièces pour le Garage du jeu
 	} catch (...) {}
 }
 
 void EventDeinit()
 {
 	Lab_EventDeinit();
-	try { sauverMoto(); g_motoConnue = false; } catch (...) {}
+	try { sauverMoto(); ecrireEtatGarage(); g_motoConnue = false; } catch (...) {}
 }
 
 void RunInit(void* _pData, int _iDataSize)
@@ -4576,6 +4648,7 @@ void RunInit(void* _pData, int _iDataSize)
 		g_embrayage.remettreCompteurs();
 		g_finPanneauBilan = 0;
 		g_chocs.nouvellesLunettes();   // 2.1 : lunettes propres à chaque sortie du stand
+		traiterDemandeGarage();   // 3.0 RC7 : pièces cochées dans le Garage du jeu
 		// Économie : au stand, on pose seulement les pièces commandées (achetées)
 		if (g_cfg.economie && g_cfg.actif) {
 			if (g_commandes) {
@@ -4612,6 +4685,7 @@ void RunDeinit()
 	try {
 		if (g_bilan.temps > 5.0f) journalBilan("Bilan de la sortie");
 		sauverMoto();
+		ecrireEtatGarage();   // 3.0 RC7
 		g_enPiste = false; g_enMarche = false; g_menuOuvert = false; g_nbVolutes = 0; g_finPanneauBilan = 0;
 		publier(1.0f, 0.0f, 0);
 		ecrirePont(g_tempsJeu, 0.0f);

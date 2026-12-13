@@ -58,7 +58,7 @@ The same commands give byte-identical plugins on any machine:
 
 ```sh
 sudo apt install cmake g++ python3 g++-mingw-w64-x86-64-posix gcc-mingw-w64-x86-64-posix
-scripts/compiler.sh "3.0 RC6"
+scripts/compiler.sh "3.0 RC7"
 sha256sum build-win/mxb_engine_damage.dlo build-win/mxb_engine_damage.dli
 ```
 
@@ -87,4 +87,4 @@ Third-party parts: [THIRD_PARTY.md](THIRD_PARTY.md) and `data/mxb_engine_damage_
 
 **FR** : plugin de casse pour MX Bikes, par cross6200, sous licence GNU GPL v3. Le plugin manette
 (perte de puissance) est optionnel : INSTALL.bat le propose, Non par défaut. Guide du code :
-[docs/CODE_FR.md](docs/CODE_FR.md). Compilation reproductible : `scripts/compiler.sh "3.0 RC6"`.
+[docs/CODE_FR.md](docs/CODE_FR.md). Compilation reproductible : `scripts/compiler.sh "3.0 RC7"`.

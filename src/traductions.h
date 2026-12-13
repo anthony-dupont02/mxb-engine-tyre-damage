@@ -12,6 +12,7 @@ static const char* const NOMS_LANGUES[NB_LANGUES] = {"Français", "English", "Es
 
 struct Traduction { const char* fr; const char* autres[4]; };   // es, it, de, pt
 static const Traduction TRADUCTIONS[] = {
+	{" (crédits insuffisants pour certaines)", {" (créditos insuficientes para algunas)", " (crediti insufficienti per alcuni)", " (nicht genug Credits für einige)", " (créditos insuficientes para algumas)"}},
 	{"%.0f %% (env. %.1f h)", {"%.0f %% (aprox. %.1f h)", "%.0f %% (circa %.1f h)", "%.0f %% (ca. %.1f h)", "%.0f %% (aprox. %.1f h)"}},
 	{"%.0f %% usée  (%.1f / %.0f h)", {"%.0f %% usado  (%.1f / %.0f h)", "%.0f %% usato  (%.1f / %.0f h)", "%.0f %% verbraucht  (%.1f / %.0f h)", "%.0f %% usado  (%.1f / %.0f h)"}},
 	{"%.1f L  %d cr (+%d à crédit)", {"%.1f L  %d cr (+%d a crédito)", "%.1f L  %d cr (+%d a credito)", "%.1f L  %d cr (+%d offen)", "%.1f L  %d cr (+%d a crédito)"}},
@@ -129,6 +130,8 @@ static const Traduction TRADUCTIONS[] = {
 	{"Clic stick droit", {"Clic stick derecho", "Clic stick destro", "Rechter Stick-Klick", "Clique analógico direito"}},
 	{"Clic stick gauche", {"Clic stick izquierdo", "Clic stick sinistro", "Linker Stick-Klick", "Clique analógico esquerdo"}},
 	{"Clic sur une pièce : elle seule est réparée (gratuit)", {"Clic en una pieza: solo se repara esa (gratis)", "Clic su un pezzo: si ripara solo quello (gratis)", "Klick auf ein Teil: nur dieses wird repariert (gratis)", "Clique numa peça: só ela é consertada (grátis)"}},
+	{"Commande ignorée : autre moto", {"Pedido ignorado: otra moto", "Ordine ignorato: altra moto", "Bestellung ignoriert: anderes Motorrad", "Pedido ignorado: outra moto"}},
+	{"Commande ignorée : casse coupée", {"Pedido ignorado: daños desactivados", "Ordine ignorato: danni disattivati", "Bestellung ignoriert: Schäden aus", "Pedido ignorado: danos desativados"}},
 	{"Commandée", {"Pedida", "Ordinato", "Bestellt", "Encomendada"}},
 	{"Commencer", {"Empezar", "Inizia", "Starten", "Começar"}},
 	{"Consommation", {"Consumo", "Consumo", "Verbrauch", "Consumo"}},
@@ -146,6 +149,8 @@ static const Traduction TRADUCTIONS[] = {
 	{"DERNIÈRES CHUTES", {"ÚLTIMAS CAÍDAS", "ULTIME CADUTE", "LETZTE STÜRZE", "ÚLTIMAS QUEDAS"}},
 	{"DERNIÈRES INTERVENTIONS", {"ÚLTIMAS REPARACIONES", "ULTIME RIPARAZIONI", "LETZTE REPARATUREN", "ÚLTIMOS REPAROS"}},
 	{"Dernier entretien", {"Última reparación", "Ultima riparazione", "Letzte Reparatur", "Último reparo"}},
+	{"Dernière commande : %d pièce(s) posée(s) (gratuit)", {"Último pedido: %d pieza(s) montada(s) (gratis)", "Ultimo ordine: %d pezzo/i montato/i (gratis)", "Letzte Bestellung: %d Teil(e) eingebaut (gratis)", "Último pedido: %d peça(s) instalada(s) (grátis)"}},
+	{"Dernière commande : %d pièce(s) posée(s), %d cr%s", {"Último pedido: %d pieza(s) montada(s), %d cr%s", "Ultimo ordine: %d pezzo/i montato/i, %d cr%s", "Letzte Bestellung: %d Teil(e) eingebaut, %d cr%s", "Último pedido: %d peça(s) instalada(s), %d cr%s"}},
 	{"Dernière course", {"Última carrera", "Ultima gara", "Letztes Rennen", "Última corrida"}},
 	{"Discret", {"Discreto", "Discreto", "Dezent", "Discreto"}},
 	{"Disposition du HUD", {"Disposición del HUD", "Disposizione HUD", "HUD-Anordnung", "Disposição do HUD"}},

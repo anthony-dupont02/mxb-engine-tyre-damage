@@ -12,9 +12,14 @@
 
 namespace gm
 {
-	constexpr int NB_LIGNES = 12;          // lignes d'informations (etd_garage_01 .. 12)
+	constexpr int NB_LIGNES = 40;          // repères ~ETD00~ à ~ETD39~ (tous ne sont pas utilisés)
+	constexpr int NB_PIECES = 17;          // pièces de MXB Engine & Tyre Damage (même ordre que son atelier)
 	constexpr int LARGEUR_MARQUE = 84;     // place réservée dans le texte de chaque ligne
-	constexpr const char* NOM_CASE = "ID_ETD_GARAGE";
+	constexpr const char* NOM_CASE = "ID_ETD_GARAGE";   // case activer / couper
+	constexpr const char* PREFIXE_CASE_PIECE = "ID_ETD_P";  // cases des pièces : ID_ETD_P00 .. ID_ETD_P16
+	// Lignes : 0 = case activer / couper, 1..17 = pièces, 20..22 = atelier, 30..35 = onglet Suspensions
+	constexpr int L_ACTIF = 0, L_PIECE0 = 1, L_CREDITS = 20, L_TOTAL = 21, L_RESULTAT = 22, L_SUSP0 = 30, NB_SUSP = 6;
+	inline bool ligneUtilisee(int l) { return l == L_ACTIF || (l >= L_PIECE0 && l < L_PIECE0 + NB_PIECES) || (l >= L_CREDITS && l <= L_RESULTAT) || (l >= L_SUSP0 && l < L_SUSP0 + NB_SUSP); }
 
 	// ---------------------------------------------------------------------------------
 	// Marqueur d'une ligne dans le texte du jeu : « ~ETD07F~...... » (F = fichier français,
@@ -27,14 +32,14 @@ namespace gm
 		s.append(static_cast<size_t>(LARGEUR_MARQUE) - s.size(), '.');
 		return s;
 	}
-	// Lit un marqueur au début de p (n octets lisibles) : ligne 0..NB_LIGNES, langue F / E
+	// Lit un marqueur au début de p (n octets lisibles) : ligne utilisée, langue F / E
 	inline bool lireMarque(const char* p, size_t n, int& ligne, char& langue)
 	{
 		if (n < 8 || memcmp(p, "~ETD", 4) != 0 || p[7] != '~') return false;
 		if (p[4] < '0' || p[4] > '9' || p[5] < '0' || p[5] > '9') return false;
 		ligne = (p[4] - '0') * 10 + (p[5] - '0');
 		langue = p[6];
-		return ligne <= NB_LIGNES && (langue == 'F' || langue == 'E');
+		return ligne < NB_LIGNES && ligneUtilisee(ligne) && (langue == 'F' || langue == 'E');
 	}
 
 	// ---------------------------------------------------------------------------------
@@ -83,7 +88,35 @@ namespace gm
 		return b;
 	}
 
-	constexpr float Y_TITRE = 0.544444f, Y_CASE = 0.572222f, Y_PREMIERE = 0.600000f, PAS_LIGNE = 0.025000f;
+	// Onglet Autres : titre, case activer / couper, crédits, 17 pièces sur 2 colonnes, total, résultat
+	constexpr float Y_TITRE = 0.544444f, Y_CASE = 0.572222f, Y_CREDITS = 0.600000f, Y_PIECES = 0.625000f, PAS_LIGNE = 0.025000f;
+	constexpr int RANGEES_PIECES = 9;
+	constexpr float Y_TOTAL = Y_PIECES + RANGEES_PIECES * PAS_LIGNE, Y_RESULTAT = Y_TOTAL + PAS_LIGNE;
+	// Onglet Suspensions : sous les réglages de l'amortisseur
+	constexpr float Y_STITRE = 0.722222f, Y_SLIGNES = 0.750000f;
+	struct Rect { float x0, y0, x1, y1; };
+	inline Rect rectPiece(int k)
+	{
+		const int col = k / RANGEES_PIECES, rang = k % RANGEES_PIECES;
+		const float x0 = col ? 0.262500f : 0.012500f, y = Y_PIECES + PAS_LIGNE * static_cast<float>(rang);
+		return {x0, y, x0 + 0.250000f, y + 0.022222f};
+	}
+
+	inline std::string blocCase(const char* nl, const char* nom, const Rect& r, const char* textid, const std::string& couleur)
+	{
+		// Case sans dessin (le texte montre [X] / [ ]) : un clic change sa valeur, le plugin le voit
+		char b[1400];
+		snprintf(b, sizeof(b),
+		         "\titem_checkbox%s\t{%s\t\tname %s%s\t\trect %.6f %.6f %.6f %.6f%s\t\tspriteposx 0.000000%s"
+		         "\t\tspriteposy 0.000000%s\t\tspritesizex 0.000000%s\t\tspritesizey 0.000000%s"
+		         "\t\tsprite1 check1.tga%s\t\tsprite2 check2.tga%s\t\tsample2 ui_checkbox.wav%s\t\ttext%s\t\t{%s"
+		         "\t\t\tfont main.fnt%s\t\t\tpos 0.006250 0.000000%s\t\t\tfontsize 0.020000%s\t\t\talign left%s\t\t}%s"
+		         "\t\ttextid %s%s\t\tcolor %s%s\t}%s",
+		         nl, nl, nom, nl, r.x0, r.y0, r.x1, r.y1, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl,
+		         textid, nl, couleur.c_str(), nl, nl);
+		return b;
+	}
+	inline std::string idLigne(int l) { char b[24]; snprintf(b, sizeof(b), "etd_garage_%02d", l); return b; }
 
 	// Retour : copie modifiée, ou vide si rien à faire (déjà faite ou boîtes introuvables)
 	inline std::string patchGarage(const std::string& mnu, int* nbBoites = nullptr)
@@ -100,22 +133,32 @@ namespace gm
 			const std::string titreFond = ligneCouleur(t, debut, fin, "ID_GEOMTEXT", "backcolor", "255 208 208 208");
 			const std::string texteCouleur = ligneCouleur(t, debut, fin, "ID_TEXT1", "color", "255 208 208 208");
 			std::string bloc = blocTexte(nl, "ID_ETD_HEAD", Y_TITRE, "etd_garage_head", titreCouleur, titreFond);
-			char b[1400];
-			// Case à cocher sans dessin (le texte dit ACTIF / COUPE) : un clic dessus change l'état
-			snprintf(b, sizeof(b),
-			         "\titem_checkbox%s\t{%s\t\tname %s%s\t\trect 0.012500 %.6f 0.512500 %.6f%s\t\tspriteposx 0.000000%s"
-			         "\t\tspriteposy 0.000000%s\t\tspritesizex 0.000000%s\t\tspritesizey 0.000000%s"
-			         "\t\tsprite1 check1.tga%s\t\tsprite2 check2.tga%s\t\tsample2 ui_checkbox.wav%s\t\ttext%s\t\t{%s"
-			         "\t\t\tfont main.fnt%s\t\t\tpos 0.006250 0.000000%s\t\t\tfontsize 0.020000%s\t\t\talign left%s\t\t}%s"
-			         "\t\ttextid etd_garage_00%s\t\tcolor %s%s\t}%s",
-			         nl, nl, NOM_CASE, nl, Y_CASE, Y_CASE + 0.022222f, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl,
-			         texteCouleur.c_str(), nl, nl);
-			bloc += b;
-			for (int i = 1; i <= NB_LIGNES; ++i) {
-				char nom[24], id[24];
-				snprintf(nom, sizeof(nom), "ID_ETD_L%02d", i);
-				snprintf(id, sizeof(id), "etd_garage_%02d", i);
-				bloc += blocTexte(nl, nom, Y_PREMIERE + PAS_LIGNE * static_cast<float>(i - 1), id, texteCouleur, "0 0 0 0");
+			bloc += blocCase(nl, NOM_CASE, {0.0125f, Y_CASE, 0.5125f, Y_CASE + 0.022222f}, idLigne(L_ACTIF).c_str(), texteCouleur);
+			bloc += blocTexte(nl, "ID_ETD_CREDITS", Y_CREDITS, idLigne(L_CREDITS).c_str(), texteCouleur, "0 0 0 0");
+			for (int k = 0; k < NB_PIECES; ++k) {
+				char nom[24]; snprintf(nom, sizeof(nom), "%s%02d", PREFIXE_CASE_PIECE, k);
+				bloc += blocCase(nl, nom, rectPiece(k), idLigne(L_PIECE0 + k).c_str(), texteCouleur);
+			}
+			bloc += blocTexte(nl, "ID_ETD_TOTAL", Y_TOTAL, idLigne(L_TOTAL).c_str(), texteCouleur, "0 0 0 0");
+			bloc += blocTexte(nl, "ID_ETD_RESULT", Y_RESULTAT, idLigne(L_RESULTAT).c_str(), texteCouleur, "0 0 0 0");
+			t.insert(fin, bloc);
+			++n;
+		}
+		for (const char* boite : {"idd_garage_suspensions2", "idd_garage_suspensions"}) {
+			size_t debut = 0, fin = 0;
+			if (!boiteDialogue(t, boite, debut, fin)) continue;
+			// style des titres « Fourche » / « Amortisseur » et des libellés de cette boîte
+			const size_t titre = t.find("backcolor 255", debut);
+			std::string titreCouleur = "255 37 37 37", titreFond = "255 208 208 208";
+			if (titre != std::string::npos && titre < fin) {
+				const size_t c = t.rfind("\tcolor ", titre);
+				if (c != std::string::npos && c > debut) titreCouleur = t.substr(c + 7, t.find_first_of("\r\n", c) - (c + 7));
+				titreFond = t.substr(titre + 10, t.find_first_of("\r\n", titre) - (titre + 10));
+			}
+			std::string bloc = blocTexte(nl, "ID_ETD_SHEAD", Y_STITRE, "etd_garage_shead", titreCouleur, titreFond);
+			for (int i = 0; i < NB_SUSP; ++i) {
+				char nom[24]; snprintf(nom, sizeof(nom), "ID_ETD_S%02d", i);
+				bloc += blocTexte(nl, nom, Y_SLIGNES + PAS_LIGNE * static_cast<float>(i), idLigne(L_SUSP0 + i).c_str(), "255 208 208 208", "0 0 0 0");
 			}
 			t.insert(fin, bloc);
 			++n;
@@ -133,13 +176,16 @@ namespace gm
 		std::string t = str;
 		if (!t.empty() && t.back() != '\n') t += nl;
 		t += "etd_garage_head"; t += nl;
-		t += "MXB Engine & Tyre Damage - Garage (test)"; t += nl;
-		for (int i = 0; i <= NB_LIGNES; ++i) {
-			char k[24]; snprintf(k, sizeof(k), "etd_garage_%02d", i);
-			t += k; t += nl; t += marque(i, langue); t += nl;
+		t += langue == 'F' ? "MXB Engine & Tyre Damage - Atelier (test)" : "MXB Engine & Tyre Damage - Workshop (test)"; t += nl;
+		t += "etd_garage_shead"; t += nl;
+		t += langue == 'F' ? "SetupPilot et pilote (test)" : "SetupPilot and rider (test)"; t += nl;
+		for (int i = 0; i < NB_LIGNES; ++i) {
+			if (!ligneUtilisee(i)) continue;
+			t += idLigne(i); t += nl; t += marque(i, langue); t += nl;
 		}
 		return t;
 	}
+
 	inline char langueFichier(const std::string& nom)
 	{
 		std::string n;
@@ -481,19 +527,34 @@ namespace gm
 	// ---------------------------------------------------------------------------------
 	// Lignes affichées dans le Garage
 	struct Blessure { int type = 0, gravite = 1; double restant = 0.0; };
+	struct Piece { bool connue = false, utile = false; int prix = 0; std::string etat; };
 	struct Donnees
 	{
 		bool fr = true;
 		bool etdActif = true;
 		std::string moto;            // vide : pas encore d'épreuve
-		bool usureConnue = false;
-		float moteur = 0, embrayage = 0, freins = 0, pneuAv = 0, pneuAr = 0, chaine = 0, filtre = 0, joints = 0;
-		float radiateurG = 0, radiateurD = 0, guidon = 0, heures = 0;
+		bool etatConnu = false;      // mxb_engine_damage_garage.ini écrit par E&TD pour cette moto
+		bool economie = false;
+		int credits = 0, commandees = 0, cochees = 0;   // masques de bits des pièces
+		float heures = 0;
+		Piece pieces[NB_PIECES];
+		std::string resultat, message;
 		RapportSetup setup;
 		bool piloteConnu = false;
 		float fatigue = 0;
 		std::vector<Blessure> blessures;
 	};
+	// Bits des pièces de MXB Engine & Tyre Damage (dans l'ordre de son atelier)
+	constexpr int BITS_PIECES[NB_PIECES] = {1, 2, 4, 8, 16, 32, 64, 128, 512, 256, 1024, 2048, 4096, 8192, 16384, 32768, 65536};
+	inline const char* nomPiece(int k, bool fr)
+	{
+		static const char* const N[2][NB_PIECES] = {
+			{"Pneu AV", "Pneu AR", "Plaquettes", "Embrayage", "Kit chaine", "Piston", "Moteur", "Radiateur G", "Radiateur D", "Guidon",
+			 "Filtre a air", "Joints fourche", "Jante AV", "Jante AR", "Roulements", "Echappement", "Liquide"},
+			{"Front tyre", "Rear tyre", "Brake pads", "Clutch", "Chain kit", "Piston", "Engine", "Left radiator", "Right radiator", "Handlebar",
+			 "Air filter", "Fork seals", "Front rim", "Rear rim", "Wheel bearings", "Exhaust", "Coolant"}};
+		return N[fr ? 0 : 1][k < 0 || k >= NB_PIECES ? 0 : k];
+	}
 
 	inline void dureeTexte(double s, char* b, size_t n)
 	{
@@ -501,68 +562,91 @@ namespace gm
 		else snprintf(b, n, "%d min", s < 60.0 ? 1 : static_cast<int>(s / 60.0 + 0.5));
 	}
 
-	// Ligne 0 = texte de la case ; 1..NB_LIGNES = informations. Toujours NB_LIGNES + 1 lignes.
+	// Coût des pièces cochées (seulement celles à changer)
+	inline int totalCoche(const Donnees& d, int* nb = nullptr)
+	{
+		int t = 0, n = 0;
+		for (int k = 0; k < NB_PIECES; ++k)
+			if ((d.cochees & BITS_PIECES[k]) && d.pieces[k].utile) { t += d.pieces[k].prix; ++n; }
+		if (nb) *nb = n;
+		return t;
+	}
+
+	// Toujours NB_LIGNES lignes (indice = numéro du repère)
 	inline std::vector<std::string> lignes(const Donnees& d)
 	{
 		const bool fr = d.fr;
 		auto L = [fr](const char* f, const char* e) { return fr ? f : e; };
-		std::vector<std::string> o;
+		std::vector<std::string> o(static_cast<size_t>(NB_LIGNES));
 		char b[160];
 		snprintf(b, sizeof(b), "%s %s", d.etdActif ? "[X]" : "[ ]",
 		         d.etdActif ? L("Casse et usure : ACTIF (clic pour couper)", "Damage and wear: ON (click to turn off)")
 		                    : L("Casse et usure : COUPE (clic pour activer)", "Damage and wear: OFF (click to turn on)"));
-		o.push_back(b);
-		if (d.moto.empty()) o.push_back(L("Moto : choisis une moto et une piste", "Bike: choose a bike and a track"));
+		o[L_ACTIF] = b;
+		const bool memeMoto = d.etatConnu;
+		if (d.moto.empty()) o[L_CREDITS] = L("Choisis une moto et une piste pour voir ses pieces", "Choose a bike and a track to see its parts");
+		else if (!memeMoto) o[L_CREDITS] = L("Pieces : sors une fois en piste avec cette moto (E&TD 3.0 RC7)", "Parts: ride this bike once (E&TD 3.0 RC7)");
 		else {
-			snprintf(b, sizeof(b), L("Moto : %s  -  %.1f h de roulage", "Bike: %s  -  %.1f h ridden"), asciiCp1252(d.moto).substr(0, 40).c_str(), d.heures);
-			o.push_back(b);
+			if (d.economie) snprintf(b, sizeof(b), L("Credits : %d  -  coche les pieces a changer :", "Credits: %d  -  tick the parts to replace:"), d.credits);
+			else snprintf(b, sizeof(b), "%s", L("Pieces gratuites  -  coche les pieces a changer :", "Free parts  -  tick the parts to replace:"));
+			o[L_CREDITS] = b;
+			for (int k = 0; k < NB_PIECES; ++k) {
+				const Piece& p = d.pieces[k];
+				const int bit = BITS_PIECES[k];
+				const char* marqueCase = (d.commandees & bit) ? "[=]" : (d.cochees & bit) && p.utile ? "[X]" : p.utile ? "[ ]" : " - ";
+				const std::string etat = asciiCp1252(p.etat);
+				if (d.economie && p.utile && !(d.commandees & bit)) snprintf(b, sizeof(b), "%s %s %s %dcr", marqueCase, nomPiece(k, fr), etat.c_str(), p.prix);
+				else snprintf(b, sizeof(b), "%s %s %s", marqueCase, nomPiece(k, fr), etat.c_str());
+				std::string s = b;
+				if (s.size() > 36) s.resize(36);   // une colonne
+				o[static_cast<size_t>(L_PIECE0 + k)] = s;
+			}
+			int nb = 0;
+			const int total = totalCoche(d, &nb);
+			if (!nb) o[L_TOTAL] = L("Rien de coche. [=] = deja commandee", "Nothing ticked. [=] = already ordered");
+			else if (d.economie) {
+				snprintf(b, sizeof(b), L("A changer : %d piece(s), %d cr%s - posees a la sortie en piste", "To replace: %d part(s), %d cr%s - fitted when you go on track"),
+				         nb, total, total > d.credits ? L(" (credits insuffisants)", " (not enough credits)") : "");
+				o[L_TOTAL] = b;
+			} else {
+				snprintf(b, sizeof(b), L("A changer : %d piece(s) - posees a la sortie en piste", "To replace: %d part(s) - fitted when you go on track"), nb);
+				o[L_TOTAL] = b;
+			}
 		}
-		if (!d.usureConnue) {
-			o.push_back(L("Usure : pas encore de donnees pour cette moto", "Wear: no data yet for this bike"));
-			o.push_back("");
-			o.push_back("");
-		} else {
-			snprintf(b, sizeof(b), L("Moteur %.0f %%   Embrayage %.0f %%   Freins %.0f %%", "Engine %.0f %%   Clutch %.0f %%   Brakes %.0f %%"), d.moteur, d.embrayage, d.freins);
-			o.push_back(b);
-			snprintf(b, sizeof(b), L("Pneu AV %.0f %%   Pneu AR %.0f %%   Chaine %.0f %%", "Front tyre %.0f %%   Rear tyre %.0f %%   Chain %.0f %%"), d.pneuAv, d.pneuAr, d.chaine);
-			o.push_back(b);
-			snprintf(b, sizeof(b), L("Filtre %.0f %%   Joints %.0f %%   Radiateurs %.0f / %.0f %%   Guidon %.0f %%", "Filter %.0f %%   Seals %.0f %%   Radiators %.0f / %.0f %%   Bar %.0f %%"),
-			         d.filtre, d.joints, d.radiateurG, d.radiateurD, d.guidon);
-			o.push_back(b);
+		o[L_RESULTAT] = !d.message.empty() ? d.message : d.resultat;
+		// Onglet Suspensions
+		size_t s = L_SUSP0;
+		if (!d.setup.lu) o[s++] = L("SetupPilot : pas encore de test (menu Ctrl+F8 en piste)", "SetupPilot: no test yet (Ctrl+F8 menu on track)");
+		else {
+			if (d.setup.score >= 0) snprintf(b, sizeof(b), L("Test %d (%s) : score %d / 100", "Test %d (%s): score %d / 100"), d.setup.numero, d.setup.piste.substr(0, 28).c_str(), d.setup.score);
+			else snprintf(b, sizeof(b), "Test %d (%s)", d.setup.numero, d.setup.piste.substr(0, 28).c_str());
+			o[s++] = b;
+			for (size_t i = 0; i < d.setup.conseils.size() && i < 2; ++i) o[s++] = "  " + d.setup.conseils[i];
 		}
-		if (!d.setup.lu) {
-			o.push_back(L("SetupPilot : pas encore de test (menu Ctrl+F8 en piste)", "SetupPilot: no test yet (Ctrl+F8 menu on track)"));
-			o.push_back(""); o.push_back("");
-		} else {
-			if (d.setup.score >= 0) snprintf(b, sizeof(b), L("SetupPilot test %d (%s) : score %d / 100", "SetupPilot test %d (%s): score %d / 100"), d.setup.numero, d.setup.piste.substr(0, 28).c_str(), d.setup.score);
-			else snprintf(b, sizeof(b), L("SetupPilot test %d (%s)", "SetupPilot test %d (%s)"), d.setup.numero, d.setup.piste.substr(0, 28).c_str());
-			o.push_back(b);
-			for (size_t i = 0; i < 2; ++i) o.push_back(i < d.setup.conseils.size() ? std::string(L("  Conseil : ", "  Advice: ")) + d.setup.conseils[i] : std::string());
-		}
-		if (!d.piloteConnu) {
-			o.push_back(L("Pilote : MXB Rider Fatigue pas installe", "Rider: MXB Rider Fatigue not installed"));
-		} else {
+		s = L_SUSP0 + 3;
+		if (!d.piloteConnu) o[s] = L("Pilote : MXB Rider Fatigue pas installe", "Rider: MXB Rider Fatigue not installed");
+		else {
 			snprintf(b, sizeof(b), L("Pilote : fatigue %.0f %%  -  %d blessure(s)", "Rider: fatigue %.0f %%  -  %d injur%s"), d.fatigue, static_cast<int>(d.blessures.size()),
 			         d.blessures.size() == 1 ? "y" : "ies");
-			o.push_back(b);
+			o[s++] = b;
+			static const char* const NOMS[2][7] = {{"Poignet droit", "Main gauche", "Epaule", "Cotes", "Genou", "Cheville", "Commotion"},
+			                                       {"Right wrist", "Left hand", "Shoulder", "Ribs", "Knee", "Ankle", "Concussion"}};
+			static const char* const GRAV[2][4] = {{"", "legere", "moyenne", "grave"}, {"", "minor", "moderate", "serious"}};
+			const int lg = fr ? 0 : 1;
+			std::string ligne;
+			for (size_t i = 0; i < d.blessures.size(); ++i) {
+				const Blessure& x = d.blessures[i];
+				char t[24]; dureeTexte(x.restant, t, sizeof(t));
+				snprintf(b, sizeof(b), "%s (%s, %s)", NOMS[lg][x.type < 0 || x.type > 6 ? 0 : x.type], GRAV[lg][x.gravite < 1 || x.gravite > 3 ? 1 : x.gravite], t);
+				if (!ligne.empty() && ligne.size() + strlen(b) + 3 > 70) {
+					if (s < static_cast<size_t>(L_SUSP0 + NB_SUSP)) o[s++] = "  " + ligne;
+					ligne.clear();
+				}
+				ligne += (ligne.empty() ? "" : "   ") + std::string(b);
+			}
+			if (!ligne.empty() && s < static_cast<size_t>(L_SUSP0 + NB_SUSP)) o[s++] = "  " + ligne;
 		}
-		static const char* const NOMS[2][7] = {{"Poignet droit", "Main gauche", "Epaule", "Cotes", "Genou", "Cheville", "Commotion"},
-		                                       {"Right wrist", "Left hand", "Shoulder", "Ribs", "Knee", "Ankle", "Concussion"}};
-		static const char* const GRAV[2][4] = {{"", "legere", "moyenne", "grave"}, {"", "minor", "moderate", "serious"}};
-		const int lg = fr ? 0 : 1;
-		std::string bl;
-		for (size_t i = 0; i < d.blessures.size() && i < 4; ++i) {
-			const Blessure& x = d.blessures[i];
-			char t[24]; dureeTexte(x.restant, t, sizeof(t));
-			snprintf(b, sizeof(b), "%s (%s, %s)", NOMS[lg][x.type < 0 || x.type > 6 ? 0 : x.type], GRAV[lg][x.gravite < 1 || x.gravite > 3 ? 1 : x.gravite], t);
-			if (i == 2) { o.push_back("  " + bl); bl.clear(); }
-			bl += (bl.empty() ? "" : "   ") + std::string(b);
-		}
-		if (d.piloteConnu && !d.blessures.empty()) o.push_back("  " + bl);
-		if (d.piloteConnu && !d.blessures.empty()) o.push_back(L("  Medecin : Ctrl+F7 en piste", "  Doctor: Ctrl+F7 on track"));
-		while (o.size() < static_cast<size_t>(NB_LIGNES) + 1) o.push_back("");
-		o.resize(static_cast<size_t>(NB_LIGNES) + 1);
-		for (std::string& s : o) if (s.size() > static_cast<size_t>(LARGEUR_MARQUE) - 1) s.resize(static_cast<size_t>(LARGEUR_MARQUE) - 1);
+		for (std::string& x : o) if (x.size() > static_cast<size_t>(LARGEUR_MARQUE) - 1) x.resize(static_cast<size_t>(LARGEUR_MARQUE) - 1);
 		return o;
 	}
 }

@@ -31,7 +31,7 @@
 namespace
 {
 	#define NOM "mxb_garage_info"
-	#define VERSION_TEST "0.1 test"
+	#define VERSION_TEST "0.2 test"
 
 	char g_dossier[MAX_PATH] = "";       // Documents\PiBoSo\MX Bikes
 	char g_copies[MAX_PATH] = "";        // ...\mxb_garage_info_menus
@@ -267,26 +267,41 @@ namespace
 		return meilleur;
 	}
 
+	// Message court affiché à la place du résultat (ex. « pièce en bon état »)
+	std::string g_message; ULONGLONG g_finMessage = 0;
+	std::string cheminGarageIni() { return chemin("mxb_engine_damage_garage.ini"); }
+
 	gm::Donnees lireDonnees()
 	{
 		gm::Donnees d;
 		const std::string ini = chemin("mxb_engine_damage.ini");
 		d.etdActif = GetPrivateProfileIntA("general", "actif", 1, ini.c_str()) != 0;
 		d.moto = g_moto;
-		if (!d.moto.empty()) {
-			char s[100]; snprintf(s, sizeof(s), "%s", g_moto);
-			for (char* p = s; *p; ++p) if (*p == '[' || *p == ']' || *p == '=' || *p == ';' || static_cast<unsigned char>(*p) < 32) *p = '_';   // comme MXB Engine & Tyre Damage
-			const std::string motos = chemin("mxb_engine_damage_motos.ini");
-			d.heures = lireFloat(s, "heures", motos, -1.0f);
-			d.usureConnue = d.heures >= 0.0f;
-			if (d.usureConnue) {
-				d.moteur = lireFloat(s, "moteur", motos, 0); d.embrayage = lireFloat(s, "embrayage", motos, 0); d.freins = lireFloat(s, "freins", motos, 0);
-				d.pneuAv = lireFloat(s, "usure_pneu_av", motos, 0); d.pneuAr = lireFloat(s, "usure_pneu_ar", motos, 0); d.chaine = lireFloat(s, "chaine", motos, 0);
-				d.filtre = lireFloat(s, "filtre", motos, 0); d.joints = lireFloat(s, "joints", motos, 0);
-				d.radiateurG = lireFloat(s, "radiateur", motos, 0); d.radiateurD = lireFloat(s, "radiateur_d", motos, 0);
-				d.guidon = std::min(100.0f, std::fabs(lireFloat(s, "guidon", motos, 0)) / 0.08f * 100.0f);
-			} else d.heures = 0.0f;
+		// État des pièces écrit par MXB Engine & Tyre Damage (3.0 RC7) pour la moto de l'épreuve
+		const std::string g = cheminGarageIni();
+		char b[200];
+		GetPrivateProfileStringA("etat", "moto", "", b, sizeof(b), g.c_str());
+		d.etatConnu = !d.moto.empty() && d.moto == b;
+		if (d.etatConnu) {
+			d.economie = GetPrivateProfileIntA("etat", "economie", 0, g.c_str()) != 0;
+			d.credits = static_cast<int>(GetPrivateProfileIntA("etat", "credits", 0, g.c_str()));
+			d.commandees = static_cast<int>(GetPrivateProfileIntA("etat", "commandees", 0, g.c_str()));
+			d.heures = lireFloat("etat", "heures", g, 0.0f);
+			for (int k = 0; k < gm::NB_PIECES; ++k) {
+				char cle[16]; snprintf(cle, sizeof(cle), "p%02d", k);
+				GetPrivateProfileStringA("etat", cle, "", b, sizeof(b), g.c_str());
+				int utile = 0, prix = 0, lu = 0;
+				if (sscanf(b, "%d|%d|%n", &utile, &prix, &lu) >= 2 && lu > 0) {
+					d.pieces[k].connue = true; d.pieces[k].utile = utile != 0; d.pieces[k].prix = prix;
+					d.pieces[k].etat = gm::asciiCp1252(b + lu);
+				}
+			}
+			GetPrivateProfileStringA("demande", "moto", "", b, sizeof(b), g.c_str());
+			if (d.moto == b) d.cochees = static_cast<int>(GetPrivateProfileIntA("demande", "pieces", 0, g.c_str()));
+			GetPrivateProfileStringA("resultat", "texte", "", b, sizeof(b), g.c_str());
+			d.resultat = gm::asciiCp1252(b);
 		}
+		if (GetTickCount64() < g_finMessage) d.message = g_message;
 		const std::string rapport = dernierRapport();
 		if (!rapport.empty()) d.setup = gm::lireRapport(lireFichier(rapport.c_str(), 1u << 20));
 		// Pilote (MXB Rider Fatigue) : état enregistré + temps passé depuis (repos, guérison)
@@ -323,8 +338,20 @@ namespace
 	struct Emplacement { uintptr_t adresse; size_t place; int ligne; char langue; std::string ecrit; };
 	std::vector<Emplacement> g_emplacements;
 	std::vector<uintptr_t> g_zones;         // zones mémoire où des lignes / la case ont été vues
-	struct Case { uintptr_t adresse; uint32_t valeur; };
+	struct Case { uintptr_t adresse; uint32_t valeur; int id; };   // id -1 = activer / couper, 0..16 = pièce
+	// Nom de case à l'adresse p : -1 activer / couper, 0..16 pièce, -2 autre chose
+	int idCase(const unsigned char* p, size_t n)
+	{
+		const size_t lc = strlen(gm::NOM_CASE) + 1, lp = strlen(gm::PREFIXE_CASE_PIECE);
+		if (n >= lc && !memcmp(p, gm::NOM_CASE, lc)) return -1;
+		if (n >= lp + 3 && !memcmp(p, gm::PREFIXE_CASE_PIECE, lp) && p[lp] >= '0' && p[lp] <= '9' && p[lp + 1] >= '0' && p[lp + 1] <= '9' && p[lp + 2] == 0) {
+			const int k = (p[lp] - '0') * 10 + (p[lp + 1] - '0');
+			return k < gm::NB_PIECES ? k : -2;
+		}
+		return -2;
+	}
 	std::vector<Case> g_cases;
+	uint32_t g_valeurs[gm::NB_PIECES + 1] = {2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2};   // dernière valeur vue par case (2 = jamais)
 	constexpr size_t DECALAGE_VALEUR = 64;  // valeur d'une case du jeu : 64 octets après son nom
 
 	bool copier(void* dst, uintptr_t src, size_t n)
@@ -349,7 +376,6 @@ namespace
 
 	void chercherDans(uintptr_t base, size_t taille, std::vector<Emplacement>& lignes, std::vector<Case>& cases)
 	{
-		const size_t lnCase = strlen(gm::NOM_CASE) + 1;
 		for (size_t off = 0; off < taille; off += MORCEAU) {
 			if (g_fin || g_enPiste) return;   // en piste : on arrête (reprise plus tard)
 			size_t n = std::min(taille - off, MORCEAU + RECOUVREMENT);
@@ -371,9 +397,10 @@ namespace
 					if (j + place < n && p[j + place] == 0 && place >= 12 && lignes.size() < 200)
 						lignes.push_back({base + off + j, place + 1, ligne, langue, std::string(reinterpret_cast<const char*>(p + j), place)});
 					ajouterZone(base);
-				} else if (p[j] == 'I' && j + lnCase + DECALAGE_VALEUR + 4 <= n && !memcmp(p + j, gm::NOM_CASE, lnCase)) {
+				} else if (p[j] == 'I' && j + DECALAGE_VALEUR + 4 <= n) {
+					const int id = idCase(p + j, n - j);
 					uint32_t v; memcpy(&v, p + j + DECALAGE_VALEUR, 4);
-					if (v <= 1) { cases.push_back({base + off + j, v}); ajouterZone(base); }
+					if (id >= -1 && v <= 1 && cases.size() < 200) { cases.push_back({base + off + j, v, id}); ajouterZone(base); }
 				}
 				i = j + 1;
 			}
@@ -415,7 +442,7 @@ namespace
 		return true;
 	}
 
-	bool sourisSurCase()
+	bool sourisSur(const gm::Rect& r)
 	{
 		HWND w = GetForegroundWindow();
 		DWORD pid = 0;
@@ -423,7 +450,48 @@ namespace
 		POINT pt; RECT rc;
 		if (!w || pid != GetCurrentProcessId() || !GetCursorPos(&pt) || !ScreenToClient(w, &pt) || !GetClientRect(w, &rc) || rc.right <= 0 || rc.bottom <= 0) return false;
 		const float x = static_cast<float>(pt.x) / rc.right, y = static_cast<float>(pt.y) / rc.bottom;
-		return x >= 0.0f && x <= 0.53f && y >= gm::Y_CASE - 0.02f && y <= gm::Y_CASE + 0.045f;
+		return x >= r.x0 - 0.01f && x <= r.x1 + 0.01f && y >= r.y0 - 0.01f && y <= r.y1 + 0.01f;
+	}
+	gm::Rect rectCase(int id) { return id < 0 ? gm::Rect{0.0125f, gm::Y_CASE, 0.5125f, gm::Y_CASE + 0.022222f} : gm::rectPiece(id); }
+	void message(const std::string& m) { g_message = m; g_finMessage = GetTickCount64() + 4000; }
+
+	// Clic sur une case : activer / couper, ou cocher / décocher une pièce à changer
+	void clic(int id)
+	{
+		if (id < 0) {
+			const std::string ini = chemin("mxb_engine_damage.ini");
+			const bool actif = GetPrivateProfileIntA("general", "actif", 1, ini.c_str()) != 0;
+			WritePrivateProfileStringA("general", "actif", actif ? "0" : "1", ini.c_str());
+			journal("Garage : casse et usure %s", actif ? "coupées" : "activées");
+			return;
+		}
+		const gm::Donnees d = lireDonnees();
+		const bool fr = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_FRENCH;
+		const int bit = gm::BITS_PIECES[id];
+		if (!d.etatConnu) { message(fr ? "Sors une fois en piste avec cette moto d'abord" : "Ride this bike once first"); return; }
+		if (d.commandees & bit) { message(std::string(gm::nomPiece(id, fr)) + (fr ? " : deja commandee" : ": already ordered")); return; }
+		if (!d.pieces[id].utile && !(d.cochees & bit)) { message(std::string(gm::nomPiece(id, fr)) + (fr ? " : en bon etat" : ": in good shape")); return; }
+		const int coche = d.cochees ^ bit;
+		const std::string g = cheminGarageIni();
+		char v[16]; snprintf(v, sizeof(v), "%d", coche);
+		WritePrivateProfileStringA("demande", "moto", g_moto, g.c_str());
+		WritePrivateProfileStringA("demande", "pieces", v, g.c_str());
+		journal("Garage : %s %s", gm::nomPiece(id, true), (coche & bit) ? "cochée" : "décochée");
+	}
+
+	// Cases trouvées par une recherche : une case recréée par le jeu après un clic arrive avec
+	// l'autre valeur ; si la souris est dessus, c'est ce clic.
+	bool ajouterCases(const std::vector<Case>& c)
+	{
+		bool clique = false;
+		for (const Case& x : c) {
+			if (std::any_of(g_cases.begin(), g_cases.end(), [&](const Case& k) { return k.adresse == x.adresse; })) continue;
+			g_cases.push_back(x);
+			uint32_t& avant = g_valeurs[x.id + 1];
+			if (avant <= 1 && x.valeur != avant && sourisSur(rectCase(x.id))) { clic(x.id); clique = true; }
+			avant = x.valeur;
+		}
+		return clique;
 	}
 
 	DWORD WINAPI filGarage(LPVOID)
@@ -437,22 +505,17 @@ namespace
 			Sleep(150);
 			if (g_enPiste) continue;   // en piste : rien (pas de ralentissement)
 			const ULONGLONG t = GetTickCount64();
-			bool changement = false;
+			bool changement = false, perdu = false;
 			// La case : un clic change sa valeur (le jeu la recrée parfois : on la recherche alors)
 			for (size_t i = 0; i < g_cases.size(); ++i) {
-				char nom[24] = {}; uint32_t v = 2;
-				if (!copier(nom, g_cases[i].adresse, strlen(gm::NOM_CASE) + 1) || strcmp(nom, gm::NOM_CASE) || !copier(&v, g_cases[i].adresse + DECALAGE_VALEUR, 4) || v > 1) {
-					g_cases.erase(g_cases.begin() + static_cast<long>(i)); --i; continue;
+				unsigned char nom[24] = {}; uint32_t v = 2;
+				if (!copier(nom, g_cases[i].adresse, sizeof(nom)) || idCase(nom, sizeof(nom)) != g_cases[i].id || !copier(&v, g_cases[i].adresse + DECALAGE_VALEUR, 4) || v > 1) {
+					g_cases.erase(g_cases.begin() + static_cast<long>(i)); --i; perdu = true; continue;
 				}
 				if (v != g_cases[i].valeur) {
 					g_cases[i].valeur = v;
-					if (sourisSurCase()) {
-						const std::string ini = chemin("mxb_engine_damage.ini");
-						const bool actif = GetPrivateProfileIntA("general", "actif", 1, ini.c_str()) != 0;
-						WritePrivateProfileStringA("general", "actif", actif ? "0" : "1", ini.c_str());
-						journal("Garage : casse et usure %s (clic sur la case)", actif ? "coupées" : "activées");
-						changement = true;
-					}
+					g_valeurs[g_cases[i].id + 1] = v;
+					if (sourisSur(rectCase(g_cases[i].id))) { clic(g_cases[i].id); changement = true; }
 				}
 			}
 			if (changement || t >= prochainesDonnees) {
@@ -462,18 +525,17 @@ namespace
 				prochainesDonnees = t + 2000;
 			}
 			// Lignes : mise à jour ; emplacement perdu = on cherche à nouveau
-			bool perdu = false;
 			for (size_t i = 0; i < g_emplacements.size(); ++i) {
 				Emplacement& e = g_emplacements[i];
 				const std::vector<std::string>& tx = textes[e.langue == 'F' ? 0 : 1];
-				if (tx.empty()) continue;
+				if (static_cast<size_t>(e.ligne) >= tx.size()) continue;
 				if (!mettreAJour(e, tx[static_cast<size_t>(e.ligne)])) { g_emplacements.erase(g_emplacements.begin() + static_cast<long>(i)); --i; perdu = true; }
 			}
 			if (perdu && !g_zones.empty()) {
 				std::vector<Emplacement> l; std::vector<Case> c;
 				chercher(false, l, c);
 				for (auto& x : l) g_emplacements.push_back(x);
-				for (auto& x : c) if (std::none_of(g_cases.begin(), g_cases.end(), [&](const Case& k) { return k.adresse == x.adresse; })) g_cases.push_back(x);
+				if (ajouterCases(c)) prochainesDonnees = 0;
 			}
 			if ((g_emplacements.empty() || g_cases.empty()) && t >= prochaineRecherche) {
 				const ULONGLONG t0 = GetTickCount64();
@@ -481,7 +543,7 @@ namespace
 				chercher(true, l, c);
 				++recherches;
 				for (auto& x : l) if (std::none_of(g_emplacements.begin(), g_emplacements.end(), [&](const Emplacement& k) { return k.adresse == x.adresse; })) g_emplacements.push_back(x);
-				for (auto& x : c) if (std::none_of(g_cases.begin(), g_cases.end(), [&](const Case& k) { return k.adresse == x.adresse; })) g_cases.push_back(x);
+				if (ajouterCases(c)) prochainesDonnees = 0;
 				if (recherches <= 20 || !l.empty())
 					journal("recherche n°%d dans la mémoire du jeu : %d ligne(s), %d case(s) trouvée(s) en %.1f s (ouvertures de menus vues : %d, remplacées : %d)",
 					        recherches, static_cast<int>(l.size()), static_cast<int>(c.size()), (GetTickCount64() - t0) / 1000.0, g_ouvertures.load(), g_remplacees.load());

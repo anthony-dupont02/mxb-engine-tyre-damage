@@ -1,19 +1,26 @@
-﻿MXB Garage Info 0.1 - VERSION DE TEST - par cross6200
+﻿MXB Garage Info 0.2 - VERSION DE TEST - par cross6200
 =====================================================
 
 Plugin MX Bikes séparé, à tester avant de l'ajouter à MXB Engine & Tyre Damage.
+Il a besoin de MXB Engine & Tyre Damage 3.0 RC7 ou plus récent.
 
 CE QU'IL FAIT
-Dans le Garage du jeu, onglet « Autres », sous la géométrie et le moteur :
-- une case « Casse et usure : ACTIF / COUPE » : un clic active ou coupe
-  MXB Engine & Tyre Damage (pris en compte à la prochaine sortie en piste
-  avec E&TD 3.0 RC7, au prochain lancement du jeu avec les versions d'avant) ;
-- l'usure enregistrée de la moto : moteur, embrayage, freins, pneus, chaîne,
-  filtre, joints, radiateurs, guidon, heures de roulage ;
-- le dernier test SetupPilot : score et prochain réglage conseillé ;
+Garage du jeu, onglet « Autres » (atelier) :
+- case « Casse et usure : ACTIF / COUPE » : un clic active ou coupe la casse
+  (pris en compte à la prochaine sortie en piste) ;
+- les 17 pièces de la moto avec leur état et leur prix : clique sur une
+  pièce usée ou abîmée pour la cocher [X], reclique pour la décocher.
+  « - » = pièce en bon état, [=] = déjà commandée ;
+- le total et tes crédits. Les pièces cochées sont achetées et posées au
+  moment où tu sors en piste (bouton du jeu), comme une commande au stand :
+  crédits si l'économie est active, gratuit sinon. La ligne du bas donne le
+  résultat de la dernière commande.
+Garage du jeu, onglet « Suspensions », sous l'amortisseur :
+- le dernier test SetupPilot (score, prochain réglage conseillé, réglage
+  automatique prêt) ;
 - la fatigue et les blessures du pilote (si MXB Rider Fatigue est installé).
-Les lignes se remplissent quelques secondes après le lancement du jeu, puis
-toutes les 2 secondes quand tu n'es pas en piste.
+La première fois avec une moto, sors une fois en piste : E&TD écrit alors
+l'état de ses pièces pour le Garage.
 
 COMMENT (À SAVOIR)
 Ce plugin sort de l'API des plugins de PiBoSo, comme MXRP Ragdoll :
@@ -22,16 +29,20 @@ Ce plugin sort de l'API des plugins de PiBoSo, comme MXRP Ragdoll :
   Documents\PiBoSo\MX Bikes\mxb_garage_info_menus ;
 - quand le jeu ouvre ces fichiers, il lui donne les copies. Le dossier ui
   et ui.pkz du jeu ne sont jamais modifiés ;
-- il retrouve ses lignes dans la mémoire du jeu (hors piste seulement) et
-  y écrit les valeurs.
+- il retrouve ses lignes et ses cases dans la mémoire du jeu (hors piste
+  seulement), y écrit les valeurs et voit tes clics.
+Les achats eux-mêmes sont faits par MXB Engine & Tyre Damage (fichier
+mxb_engine_damage_garage.ini), avec ses prix et tes crédits.
 Une mise à jour du jeu peut l'empêcher de marcher : les lignes restent
 alors avec des points (~ETD01~....). Désinstalle-le et préviens-moi.
 Il n'utilise pas le réseau et ne touche à aucun autre plugin.
+Les réglages automatiques de SetupPilot (fichiers _auto) ne sont pas
+concernés : ils marchent comme avant.
 
 SI ÇA NE MARCHE PAS
-Envoie-moi Documents\PiBoSo\MX Bikes\mxb_garage_info.log : il dit quels
-menus le jeu a ouverts, s'il a pris les copies et si les lignes ont été
-trouvées.
+Envoie-moi Documents\PiBoSo\MX Bikes\mxb_garage_info.log (et
+mxb_engine_damage.log) : ils disent quels menus le jeu a ouverts, si les
+lignes et les cases ont été trouvées et ce qui a été commandé.
 
 INSTALLATION
 Ferme MX Bikes, décompresse le zip, double-clique INSTALL.bat (il montre ce

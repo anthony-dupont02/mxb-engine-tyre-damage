@@ -596,6 +596,41 @@ int main(){
         g_cfg.qualite = 1; g_freins.user(50.0f); acheterPiece(2);
         assert((g_renforts & P_FREINS) && near(g_freins.reglages.multiplicateurUsure, MULT_USURE_FREINS[g_cfg.niveauFreins] * 0.6f));
         g_cfg.qualite = 0;
+        {   // 3.0 RC7 : pièces cochées dans le Garage du jeu (MXB Garage Info)
+            char gf[MAX_PATH], b[200]; cheminGarage(gf, sizeof(gf));
+            const int c0 = g_credits, g0 = g_commandes, p0 = g_piecesEnCours, r0 = g_renforts, o0 = g_occasions;
+            g_motoConnue = true; g_cfg.actif = 1; g_cfg.economie = 1; g_credits = 1000; g_commandes = 0; g_piecesEnCours = 0;
+            g_freins.user(60.0f); g_chocs.reparerGuidon();
+            ecrireEtatGarage();
+            GetPrivateProfileStringA("etat", "moto", "", b, sizeof(b), gf); assert(!strcmp(b, g_event.m_szBikeName));
+            GetPrivateProfileStringA("etat", "p02", "", b, sizeof(b), gf); assert(b[0] == '1' && strstr(b, "60 %"));    // plaquettes à changer
+            GetPrivateProfileStringA("etat", "p09", "", b, sizeof(b), gf); assert(b[0] == '0');                          // guidon droit
+            assert(GetPrivateProfileIntA("etat", "credits", 0, gf) == 1000);
+            // demande pour une autre moto : ignorée, effacée
+            WritePrivateProfileStringA("demande", "moto", "Autre moto", gf); WritePrivateProfileStringA("demande", "pieces", "4", gf);
+            traiterDemandeGarage();
+            assert(g_credits == 1000 && !g_commandes && GetPrivateProfileIntA("demande", "pieces", 9, gf) == 0);
+            // plaquettes + guidon (en bon état : pas acheté) : payées, posées au stand juste après
+            WritePrivateProfileStringA("demande", "moto", g_event.m_szBikeName, gf);
+            snprintf(b, sizeof(b), "%d", P_FREINS | P_GUIDON); WritePrivateProfileStringA("demande", "pieces", b, gf);
+            traiterDemandeGarage();
+            assert(g_credits == 1000 - prixPiece(2, qualitePour(P_FREINS)) && g_commandes == P_FREINS);
+            GetPrivateProfileStringA("resultat", "texte", "", b, sizeof(b), gf); assert(strstr(b, "1"));
+            // pas assez de crédits : rien n'est pris
+            g_commandes = 0; g_credits = 10;
+            snprintf(b, sizeof(b), "%d", P_FREINS); WritePrivateProfileStringA("demande", "pieces", b, gf);
+            traiterDemandeGarage();
+            assert(g_credits == 10 && !g_commandes);
+            // sans économie : réparée gratuitement tout de suite
+            g_cfg.economie = 0; WritePrivateProfileStringA("demande", "pieces", b, gf);
+            traiterDemandeGarage();
+            assert(g_freins.usure() == 0.0f || (g_piecesEnCours & P_FREINS));
+            // casse coupée : commande ignorée
+            g_cfg.actif = 0; g_freins.user(60.0f); WritePrivateProfileStringA("demande", "pieces", b, gf);
+            traiterDemandeGarage();
+            assert(g_freins.usure() == 60.0f && GetPrivateProfileIntA("demande", "pieces", 9, gf) == 0);
+            g_cfg.actif = 1; g_freins.user(0.0f); g_credits = c0; g_commandes = g0; g_piecesEnCours = p0; g_renforts = r0; g_occasions = o0; g_cfg.economie = 1;
+        }
         sauverMoto();
         snprintf(g_event.m_szBikeName, sizeof(g_event.m_szBikeName), "Bike 32b"); chargerMoto();
         assert(g_renforts == 0 && g_roues.renfort[0] == 1.0f);

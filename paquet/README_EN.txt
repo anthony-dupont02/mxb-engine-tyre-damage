@@ -1,4 +1,4 @@
-﻿MXB Engine & Tyre Damage 3.0 RC6 - by cross6200
+﻿MXB Engine & Tyre Damage 3.0 RC7 - by cross6200
 ================================================
 
 A plugin for MX Bikes: the engine wears out, tyres wear and go flat,

@@ -11,7 +11,8 @@ static const char* MNU =
 	"\titem_text\r\n\t{\r\n\t\tname ID_GEOMTEXT\r\n\t\trect 0 0 1 1\r\n\t\ttext\r\n\t\t{\r\n\t\t\tfont main.fnt\r\n\t\t}\r\n\t\ttextid geom_garage\r\n\t\tcolor 255 1 2 3\r\n\t\tbackcolor 255 4 5 6\r\n\t}\r\n"
 	"\titem_text\r\n\t{\r\n\t\tname ID_TEXT1\r\n\t\ttext\r\n\t\t{\r\n\t\t}\r\n\t\ttextid swingarm_garage\r\n\t\tcolor 255 7 8 9\r\n\t\tbackcolor 0 0 0 0\r\n\t}\r\n"
 	"}\r\n\r\ndialog\r\n{\r\n\tname idd_garage_others2\r\n\titem_text\r\n\t{\r\n\t\tname ID_GEOMTEXT\r\n\t\ttextid geom_garage\r\n\t\tcolor 255 1 2 3\r\n\t\tbackcolor 255 4 5 6\r\n\t}\r\n}\r\n"
-	"\r\ndialog\r\n{\r\n\tname idd_garage_othersX\r\n}\r\n";
+	"\r\ndialog\r\n{\r\n\tname idd_garage_othersX\r\n}\r\n"
+	"\r\ndialog\r\n{\r\n\tname idd_garage_suspensions\r\n\titem_text\r\n\t{\r\n\t\tname ID_FORK\r\n\t\ttextid fork\r\n\t\tcolor 255 11 12 13\r\n\t\tbackcolor 255 14 15 16\r\n\t}\r\n}\r\n";
 
 static int compter(const std::string& t, const std::string& m)
 {
@@ -25,10 +26,16 @@ int main()
 	// --- Menus
 	int boites = 0;
 	const std::string p = gm::patchGarage(MNU, &boites);
-	VERIF(boites == 2);
+	VERIF(boites == 3);
 	VERIF(compter(p, "name ID_ETD_GARAGE") == 2);
-	VERIF(compter(p, "textid etd_garage_12") == 2);
-	VERIF(compter(p, "name ID_ETD_L01\r\n") == 2);
+	VERIF(compter(p, "name ID_ETD_P16\r\n") == 2 && compter(p, "name ID_ETD_P17") == 0);
+	VERIF(compter(p, "textid etd_garage_17") == 2 && compter(p, "textid etd_garage_22") == 2);
+	VERIF(compter(p, "textid etd_garage_35") == 1 && compter(p, "textid etd_garage_36") == 0);
+	VERIF(p.find("backcolor 255 14 15 16") != std::string::npos);     // titre au style de l'onglet Suspensions
+	{   // colonnes des pièces : 9 à gauche, 8 à droite, dans le panneau
+		const gm::Rect a = gm::rectPiece(0), b = gm::rectPiece(8), c = gm::rectPiece(9), e = gm::rectPiece(16);
+		VERIF(a.x0 < c.x0 && b.y0 > a.y0 && c.y0 == a.y0 && e.y1 < gm::Y_TOTAL && e.x1 <= 0.5126f && gm::Y_RESULTAT + 0.0223f < 0.911f);
+	}
 	VERIF(compter(p, "{") == compter(p, "}"));
 	VERIF(p.find("color 255 7 8 9") != std::string::npos);          // couleur reprise du mod de menus
 	VERIF(p.find("backcolor 255 4 5 6") != std::string::npos);
@@ -47,6 +54,8 @@ int main()
 	const std::string s = gm::patchStr("yes\r\nYES\r\nno\r\nNO\r\n", 'F');
 	VERIF(s.find("etd_garage_head\r\nMXB Engine & Tyre Damage") != std::string::npos);
 	VERIF(s.find("etd_garage_07\r\n~ETD07F~....") != std::string::npos);
+	VERIF(s.find("etd_garage_18") == std::string::npos && s.find("etd_garage_30\r\n~ETD30F~") != std::string::npos);
+	VERIF(s.find("Atelier") != std::string::npos && gm::patchStr("a\nb\n", 'E').find("Workshop") != std::string::npos);
 	VERIF(gm::patchStr(s, 'F').empty());
 	VERIF(gm::langueFichier("Fran\xE7" "ais.str") == 'F' && gm::langueFichier("fran\xC3\xA7" "ais.str") == 'F' && gm::langueFichier("english.str") == 'E');
 	{
@@ -55,6 +64,7 @@ int main()
 		VERIF(m.size() == static_cast<size_t>(gm::LARGEUR_MARQUE));
 		VERIF(gm::lireMarque(m.c_str(), m.size(), l, g) && l == 9 && g == 'E');
 		VERIF(!gm::lireMarque("~ETD99F~", 8, l, g));
+		VERIF(!gm::lireMarque("~ETD19F~", 8, l, g));                   // numéro pas utilisé
 		VERIF(!gm::lireMarque("~ETD0", 5, l, g));
 	}
 
@@ -108,25 +118,53 @@ int main()
 	{
 		gm::Donnees d;
 		std::vector<std::string> l = gm::lignes(d);
-		VERIF(l.size() == static_cast<size_t>(gm::NB_LIGNES) + 1);
-		VERIF(l[0].find("ACTIF") != std::string::npos);
-		d.etdActif = false; d.moto = "Yamaha YZ450F \xE9t\xE9"; d.usureConnue = true; d.moteur = 42.4f; d.piloteConnu = true; d.fatigue = 70;
-		d.blessures = {{0, 3, 40000}, {5, 1, 300}, {3, 2, 7200}};
-		d.setup.lu = true; d.setup.numero = 3; d.setup.score = 70; d.setup.piste = "Club"; d.setup.conseils = {"Ressort AR : 54 -> 56"};
+		VERIF(l.size() == static_cast<size_t>(gm::NB_LIGNES));
+		VERIF(l[gm::L_ACTIF].find("ACTIF") != std::string::npos);
+		VERIF(l[gm::L_CREDITS].find("Choisis une moto") != std::string::npos);
+		d.moto = "Yamaha"; l = gm::lignes(d);
+		VERIF(l[gm::L_CREDITS].find("sors une fois") != std::string::npos || l[gm::L_CREDITS].find("sors") != std::string::npos);
+		d.etatConnu = true; d.economie = true; d.credits = 500; d.etdActif = false;
+		for (int k = 0; k < gm::NB_PIECES; ++k) d.pieces[k] = {true, false, 50, "2 %"};
+		d.pieces[6] = {true, true, 800, "45 %"};      // moteur
+		d.pieces[1] = {true, true, 60, "crev\xE9"};    // pneu AR (texte CP1252 de E&TD)
+		d.pieces[4] = {true, true, 120, "30 %"};
+		d.cochees = gm::BITS_PIECES[6] | gm::BITS_PIECES[1] | gm::BITS_PIECES[9];   // guidon coché mais en bon état : ignoré
+		d.commandees = gm::BITS_PIECES[4];
 		l = gm::lignes(d);
-		VERIF(l[0].find("COUPE") != std::string::npos);
-		VERIF(l[1].find("Yamaha YZ450F ete") != std::string::npos);
-		VERIF(l[2].find("Moteur 42 %") != std::string::npos);
-		bool blessures = false, conseil = false;
+		VERIF(l[gm::L_ACTIF].find("COUPE") != std::string::npos);
+		VERIF(l[gm::L_CREDITS].find("Credits : 500") != std::string::npos);
+		VERIF(l[gm::L_PIECE0 + 6] == "[X] Moteur 45 % 800cr");
+		VERIF(l[gm::L_PIECE0 + 4].rfind("[=] Kit chaine", 0) == 0 && l[gm::L_PIECE0 + 4].find("cr") == std::string::npos);
+		VERIF(l[gm::L_PIECE0 + 0].rfind(" -  Pneu AV", 0) == 0);
+		VERIF(l[gm::L_PIECE0 + 9].rfind(" -  Guidon", 0) == 0);
+		int nb = 0;
+		VERIF(gm::totalCoche(d, &nb) == 860 && nb == 2);
+		VERIF(l[gm::L_TOTAL].find("2 piece(s), 860 cr (credits insuffisants)") != std::string::npos);
+		d.economie = false; l = gm::lignes(d);
+		VERIF(l[gm::L_TOTAL].find("2 piece(s) - posees") != std::string::npos && l[gm::L_PIECE0 + 6] == "[X] Moteur 45 %");
+		d.resultat = "Derniere commande : 2 piece(s)"; d.message = ""; l = gm::lignes(d);
+		VERIF(l[gm::L_RESULTAT] == d.resultat);
+		d.message = "Guidon : en bon etat"; l = gm::lignes(d);
+		VERIF(l[gm::L_RESULTAT] == d.message);
+		d.piloteConnu = true; d.fatigue = 70;
+		d.blessures = {{0, 3, 40000}, {5, 1, 300}, {3, 2, 7200}};
+		d.setup.lu = true; d.setup.numero = 3; d.setup.score = 70; d.setup.piste = "Club"; d.setup.conseils = {"Ressort AR : 54 -> 56", ">>> Reglage pret : 450_auto2"};
+		l = gm::lignes(d);
+		VERIF(l[gm::L_SUSP0].find("Test 3 (Club) : score 70") != std::string::npos);
+		VERIF(l[gm::L_SUSP0 + 1] == "  Ressort AR : 54 -> 56");
+		VERIF(l[gm::L_SUSP0 + 3].find("fatigue 70 %  -  3 blessure(s)") != std::string::npos);
+		VERIF(l[gm::L_SUSP0 + 4].find("Poignet droit (grave, 11h06)") != std::string::npos);
+		bool cheville = false;
 		for (const std::string& x : l) {
-			blessures |= x.find("Cheville (legere") != std::string::npos;
-			conseil |= x.find("Ressort AR : 54 -> 56") != std::string::npos;
+			cheville |= x.find("Cheville (legere, 5 min)") != std::string::npos;
 			VERIF(x.size() < static_cast<size_t>(gm::LARGEUR_MARQUE));
-			for (unsigned char c : x) VERIF(c >= 32 && c < 128);       // ASCII seulement
+			for (unsigned char c : x) VERIF(c >= 32 && c < 128);
 		}
-		VERIF(blessures && conseil);
+		VERIF(cheville);
+		for (int k = 0; k < gm::NB_PIECES; ++k) VERIF(l[static_cast<size_t>(gm::L_PIECE0 + k)].size() <= 36);
 		d.fr = false; l = gm::lignes(d);
-		VERIF(l[0].find("OFF") != std::string::npos && l[2].find("Engine 42 %") != std::string::npos);
+		VERIF(l[gm::L_ACTIF].find("OFF") != std::string::npos && l[gm::L_PIECE0 + 6].find("Engine 45 %") != std::string::npos);
+		for (int i = 0; i < gm::NB_LIGNES; ++i) if (!gm::ligneUtilisee(i)) VERIF(l[static_cast<size_t>(i)].empty());
 	}
 
 	if (g_echecs) { printf("%d echec(s)\n", g_echecs); return 1; }

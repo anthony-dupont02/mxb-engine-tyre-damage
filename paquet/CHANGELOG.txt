@@ -2,11 +2,19 @@
 par / by cross6200
 ==============================================================
 
-3.0 RC7 (en preparation / in progress)
+3.0 RC7 (decembre 2026) - version candidate / release candidate
 FR
+- Garage du jeu (avec le mod de test MXB Garage Info) : les pieces cochees
+  dans l'onglet Autres sont achetees et posees a la sortie en piste (credits
+  si l'economie est active, sinon gratuites). Etat des pieces ecrit dans
+  mxb_engine_damage_garage.ini.
 - Le reglage « actif » est relu a chaque sortie en piste : la case du
   Garage du mod de test MXB Garage Info s'applique sans relancer le jeu.
 EN
+- Game Garage (with the MXB Garage Info test mod): parts ticked in the
+  Others tab are bought and fitted when you go on track (credits with the
+  economy on, free otherwise). Part state written to
+  mxb_engine_damage_garage.ini.
 - The "active" setting is read again at each run: the Garage box of the
   MXB Garage Info test mod applies without restarting the game.
 

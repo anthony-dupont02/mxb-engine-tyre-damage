@@ -1,4 +1,4 @@
-﻿MXB Engine & Tyre Damage 3.0 RC6 - par cross6200
+﻿MXB Engine & Tyre Damage 3.0 RC7 - par cross6200
 =================================================
 
 Un plugin pour MX Bikes : le moteur s'use, les pneus s'usent et crèvent,
