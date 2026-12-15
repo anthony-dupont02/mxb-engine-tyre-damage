@@ -1,4 +1,4 @@
-﻿MXB Engine & Tyre Damage 3.0 RC7 - par cross6200
+﻿MXB Engine & Tyre Damage 3.1 bêta 1 - par cross6200
 =================================================
 
 Un plugin pour MX Bikes : le moteur s'use, les pneus s'usent et crèvent,
@@ -75,6 +75,8 @@ CE QUE FAIT LE MOD (RAPPEL)
   (Ctrl+F5 ou un bouton de manette = tear-off).
 - Pilote : fatigue, bras tétanisés, blessures en chute ; touche 6 =
   médecin rapide (soigne la pire blessure, payant si l'économie est active).
+- Chaîne (3.1) : graisse et jeu à surveiller ; ATELIER > Entretien chaîne
+  pour graisser et retendre (5 cr avec l'économie).
 - Atelier (option "Économie") : crédits gagnés en roulant, pièces
   payantes, mode course (réparation au stand seulement).
 - Bilan de la sortie, carrière, trophées, objectifs.

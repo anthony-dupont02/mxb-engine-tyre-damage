@@ -681,6 +681,37 @@ int main(){
             g_niveauPilote = 2; g_pilote.blessures.clear(); g_pilote.fixerFatigue(0.0f); sauverPilote();
             g_credits = c0; g_cfg.economie = e0;
         }
+        {   // 3.1 : graisser et retendre la chaîne (ATELIER)
+            const int c0 = g_credits; const bool e0 = g_cfg.economie, en0 = g_enPiste, mc0 = g_cfg.modeCourse; const float v0 = g_vitesse;
+            g_cfg.niveauChaine = 1; g_chaine.reparer(); g_chaine.user(20.0f); g_chaine.restaurerEntretien(20.0f, 55.0f);
+            char v[96]; const char* lib = nullptr; unsigned long c = 0;
+            g_cfg.economie = 1; texteElement(EL_ENTRETIEN_CHAINE, lib, v, sizeof(v), c);
+            assert(lib && strstr(v, "20") && strstr(v, "55") && strstr(v, "cr") && c == ATTENTION);
+            // au stand, avec l'économie : payé, fait tout de suite
+            g_enPiste = false; g_credits = 100;
+            modifierElement(EL_ENTRETIEN_CHAINE, 1);
+            assert(g_chaine.graissage() == 100.0f && g_chaine.jeu() == 0.0f && g_credits == 100 - PRIX_ENTRETIEN_CHAINE && g_chaine.usure() == 20.0f);
+            modifierElement(EL_ENTRETIEN_CHAINE, 1); assert(g_credits == 100 - PRIX_ENTRETIEN_CHAINE);   // déjà fait : rien
+            // sauvegarde / relecture
+            g_chaine.restaurerEntretien(33.0f, 44.0f); sauverMoto();
+            g_chaine.restaurerEntretien(100.0f, 0.0f); chargerMoto();
+            assert(std::fabs(g_chaine.graissage() - 33.0f) < 0.1f && std::fabs(g_chaine.jeu() - 44.0f) < 0.1f);
+            // en piste en mode course : payé, fait au prochain stand ; gardé dans le portefeuille
+            g_enPiste = true; g_vitesse = 20.0f; g_cfg.modeCourse = true; g_credits = 100;
+            modifierElement(EL_ENTRETIEN_CHAINE, 1);
+            assert(g_entretienChainePrevu && g_credits == 95 && g_chaine.graissage() < 50.0f);
+            g_entretienChainePrevu = false; chargerPortefeuille(); assert(g_entretienChainePrevu);
+            const int apres = g_credits; modifierElement(EL_ENTRETIEN_CHAINE, 1); assert(g_credits == apres);   // déjà prévu : pas payé deux fois
+            // hors mode course, en roulant : il faut s'arrêter ; sans l'économie : gratuit
+            g_entretienChainePrevu = false; g_cfg.modeCourse = false; g_cfg.economie = 0; g_credits = 7;
+            modifierElement(EL_ENTRETIEN_CHAINE, 1); assert(g_chaine.graissage() < 50.0f && !g_entretienChainePrevu);
+            g_vitesse = 0.0f; modifierElement(EL_ENTRETIEN_CHAINE, 1);
+            assert(g_chaine.graissage() == 100.0f && g_credits == 7);
+            // chaîne cassée : rien ; neuve (réparée) : graissée et tendue
+            g_chaine.casser(); g_chaine.restaurerEntretien(0.0f, 90.0f); modifierElement(EL_ENTRETIEN_CHAINE, 1); assert(g_chaine.graissage() == 0.0f);
+            g_chaine.reparer(); assert(g_chaine.graissage() == 100.0f && g_chaine.jeu() == 0.0f);
+            g_credits = c0; g_cfg.economie = e0; g_enPiste = en0; g_cfg.modeCourse = mc0; g_vitesse = v0; sauverPortefeuille();
+        }
         sauverMoto();
         snprintf(g_event.m_szBikeName, sizeof(g_event.m_szBikeName), "Bike 32b"); chargerMoto();
         assert(g_renforts == 0 && g_roues.renfort[0] == 1.0f);

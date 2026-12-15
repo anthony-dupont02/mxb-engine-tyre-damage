@@ -467,18 +467,42 @@ int main()
 	}
 	// 26e. Chaîne (1.5) : ~5 h en Normal, ~1 h en Fragile, saute à 80 %, casse à 100 %
 	{
-		auto heures = [](float mult) {
+		// 3.1 : entretien = graisser et retendre toutes les heures de roulage (0 = jamais)
+		auto heures = [](float mult, int entretienS) {
 			ModeleChaine c; c.reglages.multiplicateur = mult;
 			for (int s = 1; s <= 20 * 3600 * 10; ++s) {   // pas de 0,1 s
 				c.mettreAJour(true, (s % 10) < 6 ? 1.0f : 0.2f, (s % 40) < 10 ? 2.0f : 0.0f, 0.1f);
+				if (entretienS && s % (entretienS * 10) == 0) c.entretenir();
 				if (c.cassee()) return s / 36000.0f;
 			}
 			return 99.0f;
 		};
-		const float fr = heures(5.0f), no = heures(1.0f);
-		printf("Chaine cassee apres : Fragile %.1f h, Normal %.1f h\n", fr, no);
+		const float fr = heures(5.0f, 720), no = heures(1.0f, 3600), neglige = heures(1.0f, 0), frNeglige = heures(5.0f, 0);
+		printf("Chaine cassee apres : Fragile %.1f h (sans entretien %.1f h), Normal %.1f h (sans entretien %.1f h)\n", fr, frNeglige, no, neglige);
 		VERIFIER(fr > 0.8f && fr < 1.6f);
 		VERIFIER(no > 4.0f && no < 8.0f);
+		VERIFIER(neglige > 2.5f && neglige < no - 0.5f && frNeglige < fr);   // 3.1 : chaîne sèche = usure plus rapide
+		{	// 3.1 : graisse partie en ~1 h 30, jeu à 80 % après ~32 % d'usure : la chaîne saute
+			ModeleChaine d;
+			for (int s = 0; s < 3600 * 10; ++s) d.mettreAJour(true, 0.5f, 0.0f, 0.1f);
+			printf("Chaine apres 1 h : graisse %.0f %%, jeu %.0f %%, usure %.0f %%\n", d.graissage(), d.jeu(), d.usure());
+			VERIFIER(d.graissage() > 15.0f && d.graissage() < 60.0f);
+			for (int s = 0; s < 1800 * 10; ++s) d.mettreAJour(true, 0.5f, 0.0f, 0.1f);
+			VERIFIER(d.aEntretenir());                  // après 1 h 30 : à graisser / retendre
+			d.entretenir();
+			VERIFIER(d.graissage() == 100.0f && d.jeu() == 0.0f && !d.aEntretenir() && d.usure() > 10.0f);
+			ModeleChaine j; j.user(30.0f); j.restaurerEntretien(100.0f, 85.0f);
+			int sautsJeu = 0;
+			for (int i = 0; i < 6000; ++i) { j.mettreAJour(true, 1.0f, 0.0f, 0.01f); if (j.facteurGaz() == 0.0f) ++sautsJeu; }
+			VERIFIER(sautsJeu > 10);                     // détendue : saute même peu usée
+			j.entretenir(); sautsJeu = 0;
+			for (int i = 0; i < 6000; ++i) { j.mettreAJour(true, 1.0f, 0.0f, 0.01f); if (j.facteurGaz() == 0.0f && i > 100) ++sautsJeu; }
+			VERIFIER(sautsJeu == 0);                     // retendue : plus de sauts
+			ModeleChaine n; n.user(60.0f); n.restaurerEntretien(10.0f, 70.0f); n.reparer();
+			VERIFIER(n.graissage() == 100.0f && n.jeu() == 0.0f);   // chaîne neuve : graissée et tendue
+			n.restaurerEntretien(NAN, -5.0f);
+			VERIFIER(n.graissage() == 100.0f && n.jeu() == 0.0f);
+		}
 		ModeleChaine c; c.user(85.0f);
 		int sauts = 0;
 		for (int i = 0; i < 6000; ++i) { c.mettreAJour(true, 1.0f, 0.0f, 0.01f); if (c.facteurGaz() == 0.0f) ++sauts; }

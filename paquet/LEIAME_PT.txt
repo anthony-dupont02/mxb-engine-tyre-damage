@@ -1,4 +1,4 @@
-﻿MXB Engine & Tyre Damage 3.0 RC7 - por cross6200
+﻿MXB Engine & Tyre Damage 3.1 bêta 1 - por cross6200
 =================================================
 
 Plugin para MX Bikes: o motor gasta-se, os pneus desgastam-se e furam,

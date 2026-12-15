@@ -2,6 +2,29 @@
 par / by cross6200
 ==============================================================
 
+3.1 beta 1 (decembre 2026) - version de test / test build
+FR
+- Entretien de la chaine : la graisse part en roulant (~1 h 30 en Normal,
+  plus vite dans la boue et le sable) et une chaine seche s'use jusqu'a 2
+  fois plus vite. En s'usant, la chaine se detend : a 80 % de jeu elle saute
+  sur la couronne, meme peu usee. Menu ATELIER, ligne « Entretien chaine
+  (graisse / jeu) » : graisser et retendre (5 cr si l'economie est active).
+  A l'arret tout de suite ; en piste en mode course, fait au prochain stand.
+  Une chaine neuve est graissee et tendue. Messages « CHAINE SECHE » et
+  « CHAINE DETENDUE », rappel a la sortie du stand. Anciennes sauvegardes :
+  chaine consideree graissee et tendue.
+- Les lignes Medecin et Entretien chaine s'affichent comme des boutons.
+EN
+- Chain care: the oil goes as you ride (~1.5 h on Normal, faster in mud and
+  sand) and a dry chain wears up to 2 times faster. As it wears the chain
+  gets slack: at 80 % slack it jumps on the sprocket, even if not worn out.
+  WORKSHOP menu, "Chain care (oil / slack)" line: oil and adjust (5 cr with
+  the economy on). Stopped: done at once; on track in race mode: done at the
+  next pit stop. A new chain is oiled and adjusted. "DRY CHAIN" and "CHAIN
+  SLACK" messages, reminder when leaving the pits. Old saves: chain counted
+  as oiled and adjusted.
+- The Doctor and Chain care lines are shown as buttons.
+
 3.0 RC7 (decembre 2026) - version candidate / release candidate
 FR
 - Fatigue et blessures du pilote integrees (ex-mod de test MXB Rider

@@ -91,7 +91,7 @@ namespace
 
 	// Noms des fichiers (dossier plugins et dossier de sauvegarde du jeu)
 	#define NOM_PLUGIN "mxb_engine_damage"
-	#define VERSION_MOD "3.0 RC7"
+	#define VERSION_MOD "3.1 bêta 1"
 
 	// --- Polices et sprites (chemins relatifs au dossier plugins) ----------------
 	enum { POLICE_TITRE = 1, POLICE_NORMALE = 2, POLICE_GRASSE = 3 };
@@ -228,6 +228,8 @@ namespace
 	int   g_credits = CREDITS_DEPART;
 	double g_gainDistance = 0.0;   // mètres pas encore payés (double : pas d'erreur d'arrondi)
 	int   g_commandes = 0;         // pièces commandées en mode course : posées au prochain passage au stand
+	bool  g_entretienChainePrevu = false;   // 3.1 : graissage + tension payé, fait au prochain passage au stand
+	constexpr int PRIX_ENTRETIEN_CHAINE = 5;   // 3.1 : bombe de graisse
 	int   g_piecesEnCours = 0;     // pièces en train d'être posées (durée de réparation)
 	const char* const NOMS_TYPES[2][3] = {{"Auto", "2 temps", "4 temps"}, {"Auto", "2-stroke", "4-stroke"}};
 	// Fragile (1.4.2) : ~50 % d'usure en 10 min de pilotage normal, ~100 % en 18 min
@@ -1491,6 +1493,7 @@ namespace
 		WritePrivateProfileStringA("portefeuille", "credits", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_commandes);
 		WritePrivateProfileStringA("portefeuille", "commandes", v, chemin);
+		WritePrivateProfileStringA("portefeuille", "entretien_chaine", g_entretienChainePrevu ? "1" : "0", chemin);   // 3.1
 		snprintf(v, sizeof(v), "%d", g_renfortsCommandes);   // Bêta 3.2
 		WritePrivateProfileStringA("portefeuille", "commandes_renforcees", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_occasionsCommandes);   // 3.0 RC6
@@ -1693,6 +1696,7 @@ namespace
 		g_credits = std::max(0, static_cast<int>(GetPrivateProfileIntA("portefeuille", "credits", CREDITS_DEPART, chemin)));
 		terminerVersementA4(chemin, &g_credits);
 		g_commandes = static_cast<int>(GetPrivateProfileIntA("portefeuille", "commandes", 0, chemin)) & P_TOUT;
+		g_entretienChainePrevu = GetPrivateProfileIntA("portefeuille", "entretien_chaine", 0, chemin) != 0;   // 3.1
 		g_renfortsCommandes = static_cast<int>(GetPrivateProfileIntA("portefeuille", "commandes_renforcees", 0, chemin)) & g_commandes;
 		g_occasionsCommandes = static_cast<int>(GetPrivateProfileIntA("portefeuille", "commandes_occasion", 0, chemin)) & g_commandes & ~g_renfortsCommandes;
 		g_saison.numero = std::max(1, static_cast<int>(GetPrivateProfileIntA("saison", "numero", 1, chemin)));
@@ -1818,6 +1822,8 @@ namespace
 		ecrire("usure_pneu_av", garder ? g_pneus[0].usure() : 0.0f);
 		ecrire("usure_pneu_ar", garder ? g_pneus[1].usure() : 0.0f);
 		ecrire("chaine", garder ? g_chaine.usure() : 0.0f);
+		ecrire("chaine_graisse", garder ? g_chaine.graissage() : 100.0f);   // 3.1
+		ecrire("chaine_jeu", garder ? g_chaine.jeu() : 0.0f);
 		ecrire("radiateur", garder ? g_chocs.fuite(0) : 0.0f);   // gauche (nom gardé)
 		ecrire("radiateur_d", garder ? g_chocs.fuite(1) : 0.0f);
 		ecrire("guidon", garder ? g_chocs.guidon() : 0.0f);
@@ -1920,7 +1926,10 @@ namespace
 			g_embrayage.user(lireFloat(s, "embrayage", 0.0f, chemin));
 			g_pneus[0].user(lireFloat(s, "usure_pneu_av", 0.0f, chemin));
 			g_pneus[1].user(lireFloat(s, "usure_pneu_ar", 0.0f, chemin));
-			if (g_cfg.niveauChaine != CHAINE_DESACTIVEE) g_chaine.user(lireFloat(s, "chaine", 0.0f, chemin));
+			if (g_cfg.niveauChaine != CHAINE_DESACTIVEE) {
+				g_chaine.user(lireFloat(s, "chaine", 0.0f, chemin));
+				g_chaine.restaurerEntretien(lireFloat(s, "chaine_graisse", 100.0f, chemin), lireFloat(s, "chaine_jeu", 0.0f, chemin));   // 3.1
+			}
 			g_chocs.restaurer(lireFloat(s, "radiateur", 0.0f, chemin), lireFloat(s, "radiateur_d", 0.0f, chemin), lireFloat(s, "guidon", 0.0f, chemin));
 			if (g_cfg.niveauEntretien != 4) {
 				g_filtre.restaurer(lireFloat(s, "filtre", 0.0f, chemin));
@@ -2222,6 +2231,35 @@ namespace
 		}
 	}
 
+	// --- 3.1 : graisser et retendre la chaîne (menu ATELIER) -------------------------------
+	// À l'arrêt hors mode course : tout de suite. En piste en mode course (ou réparation au stand
+	// seulement) : payé maintenant, fait au prochain passage au stand.
+	void entretenirChaine()
+	{
+		if (g_cfg.niveauChaine == CHAINE_DESACTIVEE) { afficherMessage(L("USURE DE LA CHAÎNE DÉSACTIVÉE", "CHAIN WEAR OFF"), SECONDAIRE, 2000); return; }
+		if (g_chaine.cassee()) { afficherMessage(L("CHAÎNE CASSÉE : À CHANGER", "CHAIN BROKEN: REPLACE IT"), ATTENTION, 2500); return; }
+		if (g_entretienChainePrevu) { afficherMessage(L("DÉJÀ PRÉVU AU STAND", "ALREADY PLANNED IN PITS"), SECONDAIRE, 2000); return; }
+		if (g_chaine.graissage() >= 95.0f && g_chaine.jeu() <= 5.0f) { afficherMessage(L("CHAÎNE DÉJÀ GRAISSÉE ET TENDUE", "CHAIN ALREADY OILED AND ADJUSTED"), SECONDAIRE, 2000); return; }
+		const bool auStand = !g_enPiste;
+		const bool maintenant = auStand || (reparationManuelleAutorisee() && g_vitesse < 1.0f);
+		if (!maintenant && reparationManuelleAutorisee()) { afficherMessage(L("ARRÊTE-TOI D'ABORD", "STOP FIRST"), ATTENTION, 2000); return; }
+		if (g_cfg.economie) {
+			if (g_credits < PRIX_ENTRETIEN_CHAINE) { afficherMessage(L("PAS ASSEZ DE CRÉDITS", "NOT ENOUGH CREDITS"), NEGATIF, 2500); return; }
+			g_credits -= PRIX_ENTRETIEN_CHAINE;
+			noterDepense(L("Graissage chaîne", "Chain lube"), PRIX_ENTRETIEN_CHAINE, QUALITE_STANDARD);
+		}
+		if (maintenant) {
+			g_chaine.entretenir();
+			afficherMessage(L("CHAÎNE GRAISSÉE ET RETENDUE", "CHAIN OILED AND ADJUSTED"), POSITIF, 2500);
+			journal("Chaîne graissée et retendue%s", g_cfg.economie ? " (payé)" : "");
+		} else {
+			g_entretienChainePrevu = true;
+			afficherMessage(L("CHAÎNE : FAIT AU STAND", "CHAIN: DONE IN PITS"), ACCENT, 3000);
+			journal("Entretien de la chaîne prévu au stand");
+		}
+		sauverPortefeuille();
+	}
+
 	// --- 3.0 RC7 : échange avec le Garage du jeu (mod de test MXB Garage Info) --------------
 	// mxb_engine_damage_garage.ini : [etat] écrit ici (état de chaque pièce, prix, crédits),
 	// [demande] écrit par le Garage (pièces cochées), [resultat] écrit ici après la commande.
@@ -2444,7 +2482,7 @@ namespace
 		EL_VIBRATIONS, EL_SONS, EL_SON_POT, EL_BIP_DANGER, EL_FUMEE, EL_LUNETTES, EL_ALERTES, EL_EFFETS_COMMANDES, EL_EFFETS_EN_LIGNE, EL_PONT,
 		EL_WIDGET, EL_HUD_UNIQUE, EL_ENGINE_VISIBLE, EL_OMBRE, EL_TAILLE, EL_OPACITE, EL_DETAILS_MECA, EL_RIDE_VISIBLE, EL_RIDE_RAPPORT, EL_RIDE_SIZE, EL_RIDE_OPACITY, EL_ALERT_VISIBLE, EL_ALERT_SIZE, EL_ALERT_OPACITY, EL_LANGUE, EL_THEME, EL_ACCENT_R, EL_ACCENT_G, EL_ACCENT_B, EL_RAPPORT_BUG,
 		// Onglet ATELIER : qualité des pièces (3.2), puis une ligne par pièce
-		EL_QUALITE, EL_PIECE_0, EL_PIECE_DERNIERE = EL_PIECE_0 + NB_PIECES - 1,
+		EL_QUALITE, EL_ENTRETIEN_CHAINE, EL_PIECE_0, EL_PIECE_DERNIERE = EL_PIECE_0 + NB_PIECES - 1,
 		// Onglet SUSPENSIONS : les lignes de SetupPilot MX (son ancien menu F2)
 		EL_SUSP_0, EL_SUSP_DERNIERE = EL_SUSP_0 + NB_SUSP - 1,
 		EL_A4_OBJECTIF, EL_A4_CIBLE, EL_A4_GAIN, EL_A4_BARRE, EL_A4_DETAILS, EL_A4_NOTIF,
@@ -2870,6 +2908,7 @@ namespace
 		case EL_DETAILS_MECA: g_cfg.detailsMeca = !g_cfg.detailsMeca; ecrireIniInt("hud", "details_mecanique", g_cfg.detailsMeca); break;
 		case EL_SON_POT: g_cfg.sonPot = !g_cfg.sonPot; ecrireIniInt("general", "son_echappement", g_cfg.sonPot); if (g_cfg.sonPot) jouerSon(SON_POT); break;
 		case EL_BIP_DANGER: g_cfg.bipDanger = !g_cfg.bipDanger; ecrireIniInt("general", "bip_casse_imminente", g_cfg.bipDanger); if (g_cfg.bipDanger) jouerSon(SON_ALERTE); break;
+		case EL_ENTRETIEN_CHAINE: if (sens >= 0) entretenirChaine(); break;   // 3.1
 		case EL_QUALITE: g_cfg.qualite = (g_cfg.qualite + sens + 3) % 3; ecrireIniInt("atelier", "pieces_renforcees", g_cfg.qualite); break;   // 3.0 RC6 : + occasion
 		case EL_BUDGET: {
 			static const int BUDGETS[] = {0, 500, 1000, 2000, 3000, 5000, 10000, 20000};
@@ -3150,6 +3189,17 @@ namespace
 			                             : g_cfg.qualite == QUALITE_OCCASION ? L("Occasion (moitié prix, -solides)", "Used (half price, weaker)") : L("Standard", "Standard"));
 			if (g_cfg.qualite == QUALITE_RENFORCEE) couleur = ACCENT;
 			if (g_cfg.qualite == QUALITE_OCCASION) couleur = ATTENTION;
+			break;
+		case EL_ENTRETIEN_CHAINE:   // 3.1
+			libelle = L("Entretien chaîne (graisse / jeu)", "Chain care (oil / slack)");
+			if (g_cfg.niveauChaine == CHAINE_DESACTIVEE) { snprintf(valeur, taille, "%s", L("Désactivée", "Off")); couleur = SECONDAIRE; break; }
+			if (g_entretienChainePrevu) { snprintf(valeur, taille, "%s", L("Prévu au stand", "Planned in pits")); couleur = ACCENT; break; }
+			snprintf(valeur, taille, "%.0f %% / %.0f %%", g_chaine.graissage(), g_chaine.jeuTotal());
+			if (g_cfg.economie && g_chaine.aEntretenir()) {
+				const size_t n = strlen(valeur);
+				snprintf(valeur + n, taille - n, " · %d cr", PRIX_ENTRETIEN_CHAINE);
+			}
+			couleur = g_chaine.jeuTotal() >= 80.0f ? NEGATIF : g_chaine.aEntretenir() ? ATTENTION : PRIMAIRE;
 			break;
 		case EL_BUDGET:
 			libelle = L("Budget de la saison", "Season budget");
@@ -3917,6 +3967,9 @@ namespace
 			snprintf(ligne(L("Guidon", "Handlebar"), g_chocs.guidonTordu() ? ATTENTION : PRIMAIRE), T, "%s",
 			         g_chocs.guidonTordu() ? L("tordu", "bent") : "OK");
 		}
+		if (g_cfg.niveauChaine != CHAINE_DESACTIVEE && !g_chaine.cassee())   // 3.1
+			snprintf(ligne(L("Graisse / jeu de chaîne", "Chain oil / slack"), g_chaine.aEntretenir() ? ATTENTION : PRIMAIRE), T,
+			         "%.0f %% / %.0f %%", g_chaine.graissage(), g_chaine.jeuTotal());
 		if (g_cfg.niveauEntretien != 4) {   // Bêta 3.1
 			snprintf(ligne(L("Filtre à air", "Air filter"), g_filtre.encrassement() >= 50.0f ? ATTENTION : PRIMAIRE), T,
 			         L("encrassé à %.0f %%", "%.0f %% dirty"), g_filtre.encrassement());
@@ -4378,7 +4431,7 @@ namespace
 				texte(libelle, xContenu(), y+(MENU_LIGNE-fl)/2.0f, fl, 0, choisi ? PRIMAIRE : SECONDAIRE);
 				// Contrôle « <  valeur  > » (les touches s'ouvrent en capture, sans flèches)
 				const bool capture = (e == EL_TOUCHE_REPARATION || e == EL_TOUCHE_MENU || e == EL_TOUCHE_LUNETTES || e == EL_TOUCHE_FICHE || e == EL_TOUCHE_SOIN || estPiece(e) || e == EL_NOUVELLE_SAISON || e == EL_RAPPORT_BUG ||
-				                       e == EL_CARB_ACHAT || e == EL_HUILE_ACHAT || e == EL_VIDANGE || (estSusp(e) && suspBouton(e)));
+				                       e == EL_CARB_ACHAT || e == EL_HUILE_ACHAT || e == EL_VIDANGE || e == EL_MEDECIN || e == EL_ENTRETIEN_CHAINE || (estSusp(e) && suspBouton(e)));
 				rectangle(xc, y + 0.004f, MENU_CONTROLE, MENU_LIGNE - 0.008f, avecAlpha(PRIMAIRE, choisi ? 0.10f : 0.05f));
 				if (!capture) {
 					const unsigned long cf = choisi ? ACCENT : TERTIAIRE;
@@ -4928,6 +4981,14 @@ void RunInit(void* _pData, int _iDataSize)
 		g_finPanneauBilan = 0;
 		g_chocs.nouvellesLunettes();   // 2.1 : lunettes propres à chaque sortie du stand
 		traiterDemandeGarage();   // 3.0 RC7 : pièces cochées dans le Garage du jeu
+		if (g_entretienChainePrevu) {   // 3.1 : graissage + tension payé en piste
+			g_entretienChainePrevu = false;
+			if (!g_chaine.cassee()) { g_chaine.entretenir(); afficherMessage(L("CHAÎNE GRAISSÉE ET RETENDUE", "CHAIN OILED AND ADJUSTED"), POSITIF, 2500); }
+			journal("Chaîne graissée et retendue au stand");
+			sauverPortefeuille();
+		} else if (g_cfg.actif && g_cfg.niveauChaine != CHAINE_DESACTIVEE && g_chaine.aEntretenir()) {
+			afficherMessage(L("CHAÎNE À GRAISSER / RETENDRE (ATELIER)", "CHAIN NEEDS OIL / ADJUSTING (WORKSHOP)"), ATTENTION, 4000);
+		}
 		// Économie : au stand, on pose seulement les pièces commandées (achetées)
 		if (g_cfg.economie && g_cfg.actif) {
 			if (g_commandes) {
@@ -5473,9 +5534,14 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 		// --- Chaîne : s'use avec les heures de roulage, saute puis casse
 		if (g_cfg.niveauChaine != CHAINE_DESACTIVEE) {
 			const float avant = g_chaine.usure();
+			const float graisseAvant = g_chaine.graissage(), jeuAvant = g_chaine.jeu();   // 3.1
 			const bool enPrise = d.m_iGear > 0 && g_vitesse > 1.0f && !d.m_iCrashed;
 			g_chaine.mettreAJour(enPrise, d.m_fThrottle, e.roueAuSol[1] ? g_pneus[1].glissement() : 0.0f, dt * g_fTerrain.chaine);
 			g_bilan.usureChaine += std::max(0.0f, g_chaine.usure() - avant);
+			if (graisseAvant >= 25.0f && g_chaine.graissage() < 25.0f && !g_chaine.cassee())   // 3.1
+				afficherMessage(L("CHAÎNE SÈCHE : ELLE S'USE PLUS VITE", "DRY CHAIN: IT WEARS FASTER"), ATTENTION, 3500);
+			if (jeuAvant < 60.0f && g_chaine.jeu() >= 60.0f && g_chaine.usure() < 80.0f && !g_chaine.cassee())
+				afficherMessage(L("CHAÎNE DÉTENDUE : À RETENDRE", "CHAIN SLACK: ADJUST IT"), ATTENTION, 3500);
 			if (avant < 80.0f && g_chaine.usure() >= 80.0f && !g_chaine.cassee()) {
 				afficherMessage(L("CHAÎNE DÉTENDUE", "CHAIN STRETCHED"), ATTENTION, 3000);
 				journal("Chaîne détendue (80 %%)");
