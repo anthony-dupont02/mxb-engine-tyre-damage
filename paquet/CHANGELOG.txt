@@ -14,6 +14,13 @@ FR
   « CHAINE DETENDUE », rappel a la sortie du stand. Anciennes sauvegardes :
   chaine consideree graissee et tendue.
 - Les lignes Medecin et Entretien chaine s'affichent comme des boutons.
+- Nouveau compteur « Smart Dash » (par defaut) : regime, vitesse, rapport,
+  temperatures, essence et autonomie, puis une barre par piece (moteur,
+  pneus AV / AR, freins, embrayage, chaine, endurance du pilote), les
+  alertes et un pied heures / km / credits. HUD > Disposition du HUD :
+  Smart Dash / Tout-en-un / Panneaux separes (ton ancien choix est garde).
+- Fiche de reglage SetupPilot aux couleurs du style choisi (barre d'accent,
+  titres de section, separateurs).
 EN
 - Chain care: the oil goes as you ride (~1.5 h on Normal, faster in mud and
   sand) and a dry chain wears up to 2 times faster. As it wears the chain
@@ -24,6 +31,12 @@ EN
   SLACK" messages, reminder when leaving the pits. Old saves: chain counted
   as oiled and adjusted.
 - The Doctor and Chain care lines are shown as buttons.
+- New "Smart Dash" HUD (default): RPM, speed, gear, temperatures, fuel and
+  range, then one bar per part (engine, tyres F / R, brakes, clutch, chain,
+  rider stamina), the alerts and a footer hours / km / credits. HUD > HUD
+  layout: Smart Dash / All-in-one / Separate panels (your old choice is kept).
+- SetupPilot setup sheet in the colours of the chosen style (accent bar,
+  section titles, separators).
 
 3.0 RC7 (decembre 2026) - version candidate / release candidate
 FR

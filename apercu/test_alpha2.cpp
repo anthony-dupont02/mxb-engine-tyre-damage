@@ -31,6 +31,7 @@ int Lab_MenuAct(int,int){return 0;}
 void Lab_StatusText(char* b,int n,unsigned long* c){snprintf(b,n,"SetupPilot test");*c=PRIMAIRE;}
 void Lab_SetLang(int){}
 void Lab_SetLangue(int){}
+void Lab_SetTheme(unsigned long,unsigned long,unsigned long,unsigned long,unsigned long,unsigned long){}
 }
 static bool near(float a,float b){return std::fabs(a-b)<0.0011f;}
 static void geom(float x,float y,float w,float h){

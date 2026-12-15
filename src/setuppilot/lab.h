@@ -45,6 +45,8 @@ int  Lab_MenuAct(int e, int sens);
 void Lab_StatusText(char *o, int n, unsigned long *col);
 void Lab_SetLang(int anglais);
 void Lab_SetLangue(int langue);   /* 3.7 : 0 fr, 1 en, 2 es, 3 it, 4 de, 5 pt */
+/* 3.1 : couleurs du style choisi dans E&TD (fond, accent, positif, attention, négatif, secondaire) */
+void Lab_SetTheme(unsigned long fond, unsigned long accent, unsigned long positif, unsigned long attention, unsigned long negatif, unsigned long secondaire);
 #ifdef __cplusplus
 }
 #endif

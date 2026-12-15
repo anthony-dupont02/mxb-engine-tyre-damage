@@ -32,6 +32,7 @@ int Lab_MenuAct(int,int){return 0;}
 void Lab_StatusText(char* b,int n,unsigned long* c){snprintf(b,n,"SetupPilot test");*c=PRIMAIRE;}
 void Lab_SetLang(int){}
 void Lab_SetLangue(int){}
+void Lab_SetTheme(unsigned long,unsigned long,unsigned long,unsigned long,unsigned long,unsigned long){}
 }
 static bool near(float a,float b){return std::fabs(a-b)<0.0011f;}
 static void geom(float x,float y,float w,float h){
@@ -864,7 +865,7 @@ int main(){
     }
     // --- Bêta 3.5 : HUD tout-en-un (et retour aux panneaux séparés)
     {
-        for (int taille = 0; taille < 3; ++taille) for (int unique = 0; unique < 2; ++unique) {
+        for (int taille = 0; taille < 3; ++taille) for (int unique = 0; unique < 3; ++unique) {
             g_cfg.taille = taille; g_cfg.hudUnique = unique; g_cfg.afficherWidget = 1; g_cfg.engineVisible = g_cfg.rideVisible = g_cfg.alertVisible = 1;
             g_cfg.uniqueX = 0.9f; g_cfg.uniqueY = 0.9f;                       // collé au coin : doit rester dans l'écran
             g_rpm = 15000; g_vitesse = 40.0f; g_rapport = 5; g_menuOuvert = false;
@@ -873,9 +874,31 @@ int main(){
             assert(gw.x >= 0 && gw.y >= 0 && gw.x + gw.l <= 1.0001f && gw.y + gw.h <= 1.0001f);
             geom(gw.x, gw.y, gw.l, gw.h);
             bool vitesse = false; for (int i = 0; i < g_ns; ++i) if (!strcmp(g_textes[i].m_szString, "144")) vitesse = true;
-            assert(vitesse == (unique == 1));                                    // vitesse dans le panneau unique seulement
+            assert(vitesse == (unique >= 1));                                    // vitesse dans le panneau unique (et le Smart Dash) seulement
         }
-        g_cfg.hudUnique = 1; modifierElement(EL_HUD_UNIQUE, 1); assert(g_cfg.hudUnique == 0); modifierElement(EL_HUD_UNIQUE, 1); assert(g_cfg.hudUnique == 1);
+        g_cfg.hudUnique = 1; modifierElement(EL_HUD_UNIQUE, 1); assert(g_cfg.hudUnique == 2); modifierElement(EL_HUD_UNIQUE, 1); assert(g_cfg.hudUnique == 0);
+        modifierElement(EL_HUD_UNIQUE, -1); assert(g_cfg.hudUnique == 2);
+        {   // 3.1 : Smart Dash avec tout ce qui peut s'afficher : rien ne sort du cadre
+            g_cfg.hudUnique = 2; g_cfg.detailsMeca = 1; g_cfg.carbActif = 1; g_cfg.economie = 1; g_niveauPilote = 2;
+            g_pneus[1].user(70.0f); g_freins.user(40.0f); g_embrayage.user(30.0f); g_chaine.user(60.0f); g_chaine.restaurerEntretien(10.0f, 90.0f);
+            g_pilote.blessures.clear(); g_pilote.blessures.push_back({pilote::POIGNET_DROIT, pilote::GRAVE, 86400.0, 1}); g_pilote.blessures.push_back({pilote::GENOU, pilote::LEGERE, 600.0, 1});
+            g_chocs.tordre(5.0f); g_chocs.percer(0, 30.0f);
+            for (int taille = 0; taille < 3; ++taille) {
+                g_cfg.taille = taille; g_cfg.uniqueX = 0.9f; g_cfg.uniqueY = 0.9f;
+                afficherMessage("TEST", ATTENTION, 5000);
+                g_nq = g_ns = 0; dessinerWidget();
+                const GeomWidget gw = geomWidget();
+                assert(gw.x >= 0 && gw.y >= 0 && gw.x + gw.l <= 1.0001f && gw.y + gw.h <= 1.0001f);
+                geom(gw.x, gw.y, gw.l, gw.h);
+                bool pied = false, endu = false;
+                for (int i = 0; i < g_ns; ++i) { if (strstr(g_textes[i].m_szString, " cr")) pied = true; if (!strcmp(g_textes[i].m_szString, L("Endurance", "Stamina"))) endu = true; }
+                assert(pied && endu);
+                for (int i = 0; i < g_ns; ++i) assert(g_textes[i].m_afPos[1] <= gw.y + gw.h);   // aucun texte sous le cadre
+            }
+            g_niveauPilote = 0; g_pilote.blessures.clear(); g_cfg.economie = 0; g_cfg.detailsMeca = 0; g_chocs.reparerGuidon(); g_chocs.reparerRadiateurs();
+            g_pneus[1].user(0); g_freins.user(0); g_embrayage.user(0); g_chaine.reparer();
+        }
+        g_cfg.hudUnique = 1;
         g_cfg.taille = 1; g_rpm = 0; g_vitesse = 0;
         std::cout << "OK: all-in-one HUD (3 sizes, both layouts, kept on screen).\n";
     }

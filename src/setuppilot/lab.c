@@ -181,6 +181,8 @@ static float g_lastT = 0;
 #define C_WHITE 0xFFFFFFFFUL
 #define C_GREY  0xFFB0B0B0UL
 #define C_YELLOW 0xFF00E0FFUL
+/* 3.1 : couleurs de la fiche ; dans E&TD, celles du style choisi (Lab_SetTheme) */
+static unsigned long T_FOND = 0xD8101010UL, T_ACCENT = C_YELLOW, T_POS = C_GREEN, T_ATT = C_ORANGE, T_NEG = C_RED, T_SEC = C_GREY;
 static char g_msg[100] = "";
 static float g_msgUntil = 0;
 
@@ -1463,6 +1465,13 @@ static void text(int *n, float x, float y, float size, unsigned long col, const 
     snprintf(s->m_szString, sizeof s->m_szString, "%s", str);
     s->m_afPos[0] = x; s->m_afPos[1] = y; s->m_iFont = LAB_FONT; s->m_fSize = size; s->m_iJustify = 0; s->m_ulColor = col;
 }
+/* 3.1 : texte en gras (police grasse d'E&TD ; police normale sinon) */
+static void textb(int *n, float x, float y, float size, unsigned long col, const char *str) {
+    text(n, x, y, size, col, str);
+#ifdef LAB_EMBEDDED
+    if (g_haveFont && *n > 0 && *n <= 110) g_s[*n - 1].m_iFont = 3;
+#endif
+}
 /* texte aligné : 0 gauche, 1 centré, 2 droite */
 static void textj(int *n, float x, float y, float size, unsigned long col, const char *str, int just) {
     text(n, x, y, size, col, str);
@@ -1509,11 +1518,12 @@ static void draw_fiche(int *nq, int *ns) {
     char line[100], a1[48], a2[96];
     float y;
     int k;
-    quad(nq, X0, Y0, X1, Y0 + 0.645f, 0xD8101010UL);
+    quad(nq, X0, Y0, X1, Y0 + 0.645f, T_FOND);
+    quad(nq, X0, Y0, X1, Y0 + 0.0035f, T_ACCENT);              /* 3.1 : barre d'accent, comme le compteur */
     if (g_haveFiche) snprintf(line, sizeof line, TR("FICHE DE REGLAGE - %s  (test %d, score %.0f)", "SETUP SHEET - %s  (test %d, score %.0f)"), disp_name(), g_ficheTest, r->score);
     else snprintf(line, sizeof line, TR("FICHE DE REGLAGE - %s  (test en cours)", "SETUP SHEET - %s  (test running)"), disp_name());
     to_cp1252(line);
-    text(ns, X0 + 0.010f, Y0 + 0.010f, 0.020f, C_WHITE, line);
+    textb(ns, X0 + 0.010f, Y0 + 0.012f, 0.020f, C_WHITE, line);
     {
         char hint[100];
 #ifdef LAB_EMBEDDED
@@ -1526,14 +1536,15 @@ static void draw_fiche(int *nq, int *ns) {
         else if (g_page == 3) snprintf(hint, sizeof hint, TR("Au stand, choisis le reglage _auto. %s ou Echap : retour au menu", "In the pits, pick the _auto setup. %s or Esc: back to menu"), key_name(g_hotFiche));
         else snprintf(hint, sizeof hint, TR("Au stand, choisis le reglage _auto : c'est tout. %s : menu", "In the pits, pick the _auto setup: that's all. %s: menu"), key_name(g_hotFiche));
 #endif
-        text(ns, X0 + 0.010f, Y0 + 0.038f, 0.014f, (g_autoMsg[0] || g_baseMsg[0]) ? (g_autoMsg[0] ? C_GREEN : C_YELLOW) : C_GREY, g_autoMsg[0] ? g_autoMsg : g_baseMsg[0] ? g_baseMsg : hint);
-        if (g_cmpMsg[0]) text(ns, X0 + 0.010f, Y0 + (g_cmpAvert[0] ? 0.054f : 0.058f), 0.014f, g_cmpCol ? g_cmpCol : C_GREY, g_cmpMsg);
+        text(ns, X0 + 0.010f, Y0 + 0.038f, 0.014f, (g_autoMsg[0] || g_baseMsg[0]) ? (g_autoMsg[0] ? T_POS : T_ATT) : T_SEC, g_autoMsg[0] ? g_autoMsg : g_baseMsg[0] ? g_baseMsg : hint);
+        if (g_cmpMsg[0]) text(ns, X0 + 0.010f, Y0 + (g_cmpAvert[0] ? 0.054f : 0.058f), 0.014f, g_cmpCol ? g_cmpCol : T_SEC, g_cmpMsg);
         if (g_cmpMsg[0] && g_cmpAvert[0]) {   /* 3.8 */
             char av[200]; snprintf(av, sizeof av, "%s", g_cmpAvert); to_cp1252(av);
-            text(ns, X0 + 0.010f, Y0 + 0.069f, 0.013f, C_ORANGE, av);
+            text(ns, X0 + 0.010f, Y0 + 0.069f, 0.013f, T_ATT, av);
         }
     }
     y = Y0 + 0.084f;
+    quad(nq, X0 + 0.008f, y - 0.006f, X1 - 0.008f, y - 0.0048f, 0xFF646464UL);   /* 3.1 : séparateur */
     if (r->next >= 0) {
         fiche_line(r, r->next, a1, sizeof a1, a2, sizeof a2);
         { char *p = strstr(a2, "  ("); if (p) *p = 0; }
@@ -1541,22 +1552,22 @@ static void draw_fiche(int *nq, int *ns) {
                  r->next >= SL_F_GEARING ? TR("Transmission", "Gearing") : r->next >= SL_F_OFFSET ? TR("Autres", "Other") : r->next >= SL_F_SHOCK_SPRING ? TR("Amortisseur", "Shock") : TR("Fourche", "Fork"),
                  BD_LAB(r->next), strcmp(a1, "?") ? a1 : "", strcmp(a1, "?") ? " -> " : "", a2);
         to_cp1252(line);
-        text(ns, X0 + 0.010f, y, 0.018f, C_YELLOW, line);
-    } else text(ns, X0 + 0.010f, y, 0.018f, C_GREEN, TR("Rien d'urgent : teste une variante et compare le chrono", "Nothing urgent: try a variant and compare lap times"));
+        textb(ns, X0 + 0.010f, y, 0.018f, T_ATT, line);
+    } else textb(ns, X0 + 0.010f, y, 0.018f, T_POS, TR("Rien d'urgent : teste une variante et compare le chrono", "Nothing urgent: try a variant and compare lap times"));
     y += 0.036f;
     {
         int any = 0;
         for (k = 0; k < SL_F_N; k++) if (is_edit(k) && g_known[k]) any = 1;
-        if (any) text(ns, CA, y, 0.013f, C_GREY, TR("ACTUEL", "CURRENT"));
-        text(ns, CN, y, 0.013f, C_GREY, any ? TR("NOUVEAU", "NEW") : TR("A FAIRE", "TO DO"));
+        if (any) text(ns, CA, y, 0.013f, T_SEC, TR("ACTUEL", "CURRENT"));
+        text(ns, CN, y, 0.013f, T_SEC, any ? TR("NOUVEAU", "NEW") : TR("A FAIRE", "TO DO"));
     }
     y += 0.020f;
     for (k = 0; k < SL_F_N; k++) {
         unsigned long col;
-        if (k == SL_F_FORK_SPRING)  { text(ns, X0 + 0.010f, y, 0.016f, C_WHITE, TR("FOURCHE", "FORK")); y += 0.024f; }
-        if (k == SL_F_SHOCK_SPRING) { y += 0.006f; text(ns, X0 + 0.010f, y, 0.016f, C_WHITE, TR("AMORTISSEUR", "SHOCK")); y += 0.024f; }
-        if (k == SL_F_OFFSET)       { y += 0.006f; text(ns, X0 + 0.010f, y, 0.016f, C_WHITE, TR("AUTRES", "OTHER")); y += 0.024f; }
-        if (k == SL_F_GEARING)      { y += 0.006f; text(ns, X0 + 0.010f, y, 0.016f, C_WHITE, TR("TRANSMISSION", "GEARING")); y += 0.024f; }
+        if (k == SL_F_FORK_SPRING)  { textb(ns, X0 + 0.010f, y, 0.016f, T_ACCENT, TR("FOURCHE", "FORK")); quad(nq, X0 + 0.010f, y + 0.0205f, X1 - 0.008f, y + 0.0214f, 0x60646464UL); y += 0.024f; }
+        if (k == SL_F_SHOCK_SPRING) { y += 0.006f; textb(ns, X0 + 0.010f, y, 0.016f, T_ACCENT, TR("AMORTISSEUR", "SHOCK")); quad(nq, X0 + 0.010f, y + 0.0205f, X1 - 0.008f, y + 0.0214f, 0x60646464UL); y += 0.024f; }
+        if (k == SL_F_OFFSET)       { y += 0.006f; textb(ns, X0 + 0.010f, y, 0.016f, T_ACCENT, TR("AUTRES", "OTHER")); quad(nq, X0 + 0.010f, y + 0.0205f, X1 - 0.008f, y + 0.0214f, 0x60646464UL); y += 0.024f; }
+        if (k == SL_F_GEARING)      { y += 0.006f; textb(ns, X0 + 0.010f, y, 0.016f, T_ACCENT, TR("TRANSMISSION", "GEARING")); quad(nq, X0 + 0.010f, y + 0.0205f, X1 - 0.008f, y + 0.0214f, 0x60646464UL); y += 0.024f; }
         fiche_line(r, k, a1, sizeof a1, a2, sizeof a2);
         if (!strcmp(a1, "?")) a1[0] = 0;                  /* valeur inconnue : on n'affiche rien */
         to_cp1252(a2);
@@ -1566,10 +1577,10 @@ static void draw_fiche(int *nq, int *ns) {
             snprintf(t, sizeof t, "< %s >", a1);
             snprintf(a1, sizeof a1, "%s", t);
         }
-        col = k == r->next ? C_YELLOW : r->kind[k] ? (r->fieldPrio[k] > 10 ? C_ORANGE : C_GREY) : C_GREY;
+        col = k == r->next ? T_ATT : r->kind[k] ? (r->fieldPrio[k] > 10 ? T_ATT : T_SEC) : 0xFF8C8C8CUL;
         snprintf(line, sizeof line, "%s %s", k == r->next ? ">" : " ", BD_LAB(k));
-        text(ns, X0 + 0.012f, y, 0.0155f, col, line);
-        text(ns, CA, y, 0.0155f, r->kind[k] ? col : C_GREY, a1);
+        if (k == r->next) textb(ns, X0 + 0.012f, y, 0.0155f, col, line); else text(ns, X0 + 0.012f, y, 0.0155f, col, line);
+        text(ns, CA, y, 0.0155f, r->kind[k] ? col : T_SEC, a1);
         text(ns, CN, y, 0.0155f, col, a2);
         y += 0.0225f;
     }
@@ -1949,6 +1960,9 @@ void Lab_StatusText(char *o, int n, unsigned long *col) {
 void Lab_SetLang(int anglais) { sl_lang = anglais ? 1 : 0; }
 /* 3.7 : langue complète du plugin (0 fr, 1 en, 2 es, 3 it, 4 de, 5 pt) */
 void Lab_SetLangue(int langue) { sl_lang = (langue >= 0 && langue <= 5) ? langue : 1; }
+void Lab_SetTheme(unsigned long fond, unsigned long accent, unsigned long positif, unsigned long attention, unsigned long negatif, unsigned long secondaire) {
+    T_FOND = fond; T_ACCENT = accent; T_POS = positif; T_ATT = attention; T_NEG = negatif; T_SEC = secondaire;
+}
 
 #ifdef SL_HARNESS
 /* banc d'écrans uniquement (jamais compilé dans le plugin) : affiche un verdict et son avertissement */

@@ -33,6 +33,7 @@ int Lab_MenuAct(int,int){return 0;}
 void Lab_StatusText(char* b,int n,unsigned long* c){snprintf(b,n,"SetupPilot test");*c=PRIMAIRE;}
 void Lab_SetLang(int){}
 void Lab_SetLangue(int){}
+void Lab_SetTheme(unsigned long,unsigned long,unsigned long,unsigned long,unsigned long,unsigned long){}
 }
 
 // Banc d'équilibrage (3.3) : une heure de roulage simulée, pilotage normal, réglages Normal.
