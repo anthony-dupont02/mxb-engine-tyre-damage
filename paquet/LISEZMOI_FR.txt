@@ -27,7 +27,7 @@ Désinstallation : UNINSTALL.bat (remet la manette d'origine du jeu, puis
 propose de retirer aussi tes réglages, rapports et réglages _auto).
 
 POUR COMMENCER
-- Ctrl+F8 ouvre le menu. Onglet CASSE : choisis un préréglage (Arcade,
+- Ctrl+F8 ouvre le menu. Onglet DIFFICULTÉ : choisis un préréglage (Arcade,
   Simulation ou Hardcore), puis change chaque réglage si tu veux.
 - Ctrl+F12 répare (ou au stand, selon le réglage "Réparation").
 - Touche 5 : fiche de réglage SetupPilot en piste (modifiable).
@@ -55,7 +55,7 @@ NOUVEAU EN 3.0
   jeu ; le mod estime l'autonomie, prévient (25 / 10 / 5 %) et fait payer
   les pleins (stock de l'atelier, crédits, ou à crédit). Huile 2 temps
   (mélange 1:40) et vidange 4 temps.
-- Saison et HISTORIQUE : budget, dépenses, chutes, passages à l'atelier,
+- Onglet SAISON : budget, dépenses, chutes, passages à l'atelier,
   statistiques et carnet d'entretien par moto.
 - Durée de réparation "Selon les pièces" : chaque pièce a son temps.
 - Course : prime selon ta place à l'arrivée.

@@ -28,6 +28,18 @@ FR
   eteints quand tout va bien, orange a surveiller, rouge urgent (clignote).
   Vitesse et rapport en option (HUD > Vitesse et rapport), masques par
   defaut car le jeu les affiche deja. Icones : Tabler Icons (MIT).
+- Menu Ctrl+F8 range en 3 familles : MOTO (tableau de bord, atelier,
+  carburant, pilote, suspensions), CARRIERE (bilan, objectifs, carriere,
+  trophees, saison), REGLAGES (difficulte, affichage, voyants, commandes,
+  effets). Nouvel onglet PILOTE : niveau, medecin, endurance, effets sur
+  les commandes et chaque blessure avec son temps de guerison. CASSE devient
+  DIFFICULTE, HUD et STYLE deviennent AFFICHAGE, HISTORIQUE devient SAISON,
+  rapport de bug dans COMMANDES. Les reglages des panneaux separes ne
+  s'affichent que si cette disposition est choisie. Tes reglages sont gardes.
+- Nouvel onglet VOYANTS : choisir les voyants affiches (les 8 de base plus
+  embrayage, filtre a air, jantes, joints de fourche), chiffres oui / non,
+  cacher les voyants eteints. Un voyant masque allume son voisin (embrayage
+  et filtre -> moteur, jantes et guidon -> pneus, joints -> freins).
 - Fiche de reglage SetupPilot aux couleurs du style choisi (barre d'accent,
   titres de section, separateurs).
 EN
@@ -53,6 +65,17 @@ EN
   fine, orange to watch, red urgent (blinks). Speed and gear optional (HUD >
   Speed and gear), hidden by default as the game already shows them.
   Icons: Tabler Icons (MIT).
+- Ctrl+F8 menu sorted in 3 groups: BIKE (dashboard, workshop, fuel, rider,
+  suspension), CAREER (summary, goals, career, trophies, season), SETTINGS
+  (difficulty, display, lights, controls, effects). New RIDER tab: level,
+  doctor, stamina, effects on the controls and each injury with its healing
+  time. DAMAGE becomes DIFFICULTY, HUD and STYLE become DISPLAY, HISTORY
+  becomes SEASON, bug report in CONTROLS. Separate-panel settings only show
+  with that layout. Your settings are kept.
+- New LIGHTS tab: pick the lights shown (the 8 basic ones plus clutch, air
+  filter, rims, fork seals), values on / off, hide lights that are off. A
+  hidden light turns on its neighbour (clutch and filter -> engine, rims and
+  bars -> tyres, seals -> brakes).
 - SetupPilot setup sheet in the colours of the chosen style (accent bar,
   section titles, separators).
 

@@ -325,9 +325,13 @@ int main(){
     std::cout<<"OK: four presets, language, RGB, independent HUD and per-bike persistence (simulated INI).\n";
     MENU_X=0.16f; MENU_Y=0.06f; assert(MENU_Y+hauteurMenu()<1.0f);
     int seen[NB_LIGNES]{}; int menuChecks=0;
+    for(int hu=0;hu<4;++hu){ const int h0=g_cfg.hudUnique; g_cfg.hudUnique=hu; assert(MENU_Y+hauteurMenu()<1.0f);   // 3.1 : lignes masquées selon la disposition
+        for(int o=0;o<NB_ONGLETS;++o){ changerOnglet(o); for(int e=premiereLigne(o);e<finLignes(o);++e){ if(!ligneVisible(e)) continue;
+            bool g2=false; assert(yElement(e)+MENU_LIGNE<yBoutons()); assert(elementSous(xContenu()+0.02f,yElement(e)+MENU_LIGNE/2,g2)==e); } }
+        g_cfg.hudUnique=h0; }
     for(int o=0;o<NB_ONGLETS;++o){
         changerOnglet(o); for(int e=premiereLigne(o);e<finLignes(o);++e){
-            ++seen[e]; assert(ongletDe(e)==o); assert(yElement(e)+MENU_LIGNE<yBoutons());
+            ++seen[e]; assert(ongletDe(e)==o); if(!ligneVisible(e)) continue; assert(yElement(e)+MENU_LIGNE<yBoutons());
             bool gauche=false; assert(elementSous(xContenu()+0.02f,yElement(e)+MENU_LIGNE/2,gauche)==e);
             assert(elementSous(xOnglet(o)+0.01f,yElement(e)+MENU_LIGNE/2,gauche)==-1);
         }
@@ -529,7 +533,7 @@ int main(){
     }
     // --- Bêta 3.1 : filtre et joints (réglage, atelier, sauvegarde par moto, pont)
     {
-        assert(ongletDe(EL_ENTRETIEN) == 1);
+        assert(ongletDe(EL_ENTRETIEN) == ONGLET_DIFFICULTE);
         g_cfg.niveauEntretien = 1; appliquerNiveauEntretien();
         g_filtre.restaurer(80.0f); g_joints.restaurer(70.0f);
         assert(diagnosticGaz().facteur < 1.0f);
@@ -738,7 +742,7 @@ int main(){
         modifierElement(EL_BUDGET, -1); modifierElement(EL_BUDGET, -1); assert(g_saison.budget == 20000);
         const int numero = g_saison.numero;
         modifierElement(EL_NOUVELLE_SAISON, 1); assert(g_saison.numero == numero + 1 && g_saison.depenses == 0);
-        assert(ongletDe(EL_QUALITE) == ONGLET_ATELIER && ongletDe(EL_DETAILS_MECA) == 4 && ongletDe(EL_SON_POT) == 3);
+        assert(ongletDe(EL_QUALITE) == ONGLET_ATELIER && ongletDe(EL_DETAILS_MECA) == ONGLET_AFFICHAGE && ongletDe(EL_SON_POT) == ONGLET_EFFETS && ongletDe(EL_MEDECIN) == ONGLET_PILOTE && ongletDe(EL_VOY_DERNIER) == ONGLET_VOYANTS);
         g_menuOuvert = true; g_nq = g_ns = 0; dessinerMenu(0.0f, 0.0f, false);
         geom(MENU_X, MENU_Y, MENU_L, hauteurMenu());
         g_menuOuvert = false;
@@ -882,7 +886,7 @@ int main(){
             g_cfg.hudUnique = 3; g_cfg.carbActif = 1; g_niveauPilote = 2; g_cfg.niveauChaine = 1; g_cfg.niveauFreins = 1;
             g_modele.reparer(); g_pneus[0].user(0); g_pneus[1].user(0); g_freins.reparer(); g_embrayage.reparer(); g_chaine.reparer();
             g_chocs.reparerRadiateurs(); g_chocs.reparerGuidon(); g_pilote.blessures.clear(); g_refroid.appoint(); g_filtre.nettoyer(); g_pot.reparer(); g_roues.reparerJante(0); g_roues.reparerJante(1); g_roues.reparerRoulements();
-            Voyant v[8]; remplirVoyants(v);
+            Voyant v[NB_VOYANTS]; remplirVoyants(v);
             for (int i = 0; i < 8; ++i) if (i != 4 && i != 5 && i != 7) assert(v[i].niveau == 0);   // pièces neuves : éteints
             g_pneus[1].user(60.0f); g_chaine.user(90.0f); remplirVoyants(v);
             assert(v[1].niveau == 1 && !strcmp(v[1].valeur, "40%") && v[3].niveau == 2 && !strcmp(v[3].valeur, "10%"));
@@ -898,6 +902,28 @@ int main(){
                 for (int i = 0; i < g_nq; ++i) if (g_quads[i].m_iSprite >= SPR_V_MOTEUR && g_quads[i].m_iSprite <= SPR_V_PILOTE) ++icones;
                 for (int i = 0; i < g_ns; ++i) { if (!strcmp(g_textes[i].m_szString, "144")) vitesse = true; assert(g_textes[i].m_afPos[1] <= gw.y + gw.h); }
                 assert(icones == 8 && vitesse == (vit == 1));
+            }
+            {   // 3.1 : onglet VOYANTS : choix, chiffres, cacher les éteints ; un voyant masqué allume son voisin
+                g_cfg.voyantsMasque = 0xFF; g_cfg.voyChiffres = 1; g_cfg.voyCacher = 0; g_cfg.vitesseVoyants = 0;
+                modifierElement(EL_VOY_0 + 8, 1); assert(voyantAffiche(8));                 // embrayage ajouté
+                modifierElement(EL_VOY_0 + 4, 1); assert(!voyantAffiche(4));                // température retirée
+                char t[64]; const char* lib = nullptr; unsigned long c = 0; texteElement(EL_VOY_0 + 4, lib, t, sizeof(t), c);
+                assert(lib && c == SECONDAIRE);
+                Voyant w[NB_VOYANTS]; int l[NB_VOYANTS];
+                remplirVoyants(w); assert(voyantsADessiner(w, l) == 8);
+                g_cfg.niveauEmbrayage = 1; g_embrayage.user(90.0f); g_chaine.reparer();
+                g_cfg.voyantsMasque = 0xFF; remplirVoyants(w); assert(w[0].niveau == 2);   // embrayage masqué : allume le moteur
+                g_cfg.voyantsMasque = 0xFF | (1 << 8); remplirVoyants(w); assert(w[8].niveau == 2 && w[0].niveau < 2);
+                g_cfg.voyCacher = 1; remplirVoyants(w); const int n = voyantsADessiner(w, l);
+                for (int k = 0; k < n; ++k) assert(w[l[k]].niveau > 0);                     // que des voyants allumés
+                g_embrayage.reparer(); g_pneus[1].user(0); g_chocs.reparerRadiateurs(); g_carb.restaurer(-1.0f, 0.0f);
+                remplirVoyants(w); g_cfg.voyChiffres = 0;
+                for (int taille = 0; taille < 3; ++taille) {
+                    g_cfg.taille = taille; g_nq = g_ns = 0; dessinerWidget();
+                    const GeomWidget gw = geomWidget(); geom(gw.x, gw.y, gw.l, gw.h);
+                    assert(gw.x + gw.l <= 1.0001f && gw.y + gw.h <= 1.0001f);
+                }
+                g_cfg.voyantsMasque = 0xFF; g_cfg.voyChiffres = 1; g_cfg.voyCacher = 0; g_cfg.niveauEmbrayage = 4;
             }
             g_cfg.vitesseVoyants = 0; modifierElement(EL_VITESSE_VOYANTS, 1); assert(g_cfg.vitesseVoyants == 1); modifierElement(EL_VITESSE_VOYANTS, 1); assert(g_cfg.vitesseVoyants == 0);
             g_pneus[1].user(0); g_chaine.reparer(); g_chocs.reparerRadiateurs(); g_niveauPilote = 0; g_vitesse = 0;
@@ -956,7 +982,7 @@ int main(){
         rapport::anonymiser(l);
         assert(strcmp(l, "Log: %USERPROFILE%\\Documents\\PiBoSo et %USERPROFILE%\\Desktop") == 0);
         char lib[160] = "", val[64] = ""; unsigned long c = 0; const char* libelle = nullptr; (void)lib;
-        assert(ongletDe(EL_RAPPORT_BUG) == 5 && premiereLigne(5) <= EL_RAPPORT_BUG && EL_RAPPORT_BUG < finLignes(5));
+        assert(ongletDe(EL_RAPPORT_BUG) == ONGLET_COMMANDES && premiereLigne(ONGLET_COMMANDES) <= EL_RAPPORT_BUG && EL_RAPPORT_BUG < finLignes(ONGLET_COMMANDES));
         g_dossier[0] = '\0'; g_finMessage = 0;
         modifierElement(EL_RAPPORT_BUG, 1);
         assert(g_finMessage > 0 && g_message[0] != 0);   // pas de dossier : message clair, pas de plantage

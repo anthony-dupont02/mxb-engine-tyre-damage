@@ -69,9 +69,13 @@ int main(){
     std::cout<<"OK: four presets, language, RGB, independent HUD and per-bike persistence (simulated INI).\n";
     MENU_X=0.16f; MENU_Y=0.06f; assert(MENU_Y+hauteurMenu()<1.0f);
     int seen[NB_LIGNES]{}; int menuChecks=0;
+    for(int hu=0;hu<4;++hu){ const int h0=g_cfg.hudUnique; g_cfg.hudUnique=hu; assert(MENU_Y+hauteurMenu()<1.0f);   // 3.1 : lignes masquées selon la disposition
+        for(int o=0;o<NB_ONGLETS;++o){ changerOnglet(o); for(int e=premiereLigne(o);e<finLignes(o);++e){ if(!ligneVisible(e)) continue;
+            bool g2=false; assert(yElement(e)+MENU_LIGNE<yBoutons()); assert(elementSous(xContenu()+0.02f,yElement(e)+MENU_LIGNE/2,g2)==e); } }
+        g_cfg.hudUnique=h0; }
     for(int o=0;o<NB_ONGLETS;++o){
         changerOnglet(o); for(int e=premiereLigne(o);e<finLignes(o);++e){
-            ++seen[e]; assert(ongletDe(e)==o); assert(yElement(e)+MENU_LIGNE<yBoutons());
+            ++seen[e]; assert(ongletDe(e)==o); if(!ligneVisible(e)) continue; assert(yElement(e)+MENU_LIGNE<yBoutons());
             bool gauche=false; assert(elementSous(xContenu()+0.02f,yElement(e)+MENU_LIGNE/2,gauche)==e);
             assert(elementSous(xOnglet(o)+0.01f,yElement(e)+MENU_LIGNE/2,gauche)==-1);
         }

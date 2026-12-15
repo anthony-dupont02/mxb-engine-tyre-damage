@@ -26,7 +26,7 @@ Uninstall: UNINSTALL.bat (puts the game's controller plugin back, then
 offers to also remove your settings, reports and _auto setups).
 
 GETTING STARTED
-- Ctrl+F8 opens the menu. DAMAGE tab: pick a preset (Arcade, Simulation
+- Ctrl+F8 opens the menu. DIFFICULTY tab: pick a preset (Arcade, Simulation
   or Hardcore), then change any setting you like.
 - Ctrl+F12 repairs (or in the pits, depending on the "Repair" setting).
 - Key 5: SetupPilot setup sheet on track (can be changed).
@@ -53,7 +53,7 @@ NEW IN 3.0
 - Fuel: new FUEL tab. Consumption stays the game's; the mod estimates the
   range, warns you (25 / 10 / 5 %) and charges refuels (workshop stock,
   credits, or on credit). 2-stroke oil (1:40 mix) and 4-stroke oil change.
-- Season and HISTORY: budget, spending, crashes, workshop visits, per-bike
+- SEASON tab: budget, spending, crashes, workshop visits, per-bike
   stats and service book.
 - "Per part" repair time: every part has its own time.
 - Racing: prize money by finishing position.

@@ -17,7 +17,7 @@ Aggiornamento dalla 2.x: avvia INSTALL.bat, impostazioni, usura e crediti
 restano. Disinstallazione: UNINSTALL.bat.
 
 IN GIOCO
-- Ctrl+F8: menu. Scheda DANNI: scegli un preset (Arcade, Simulazione,
+- Ctrl+F8: menu. Scheda DIFFICOLTÀ: scegli un preset (Arcade, Simulazione,
   Hardcore), poi ogni opzione.
 - Ctrl+F12: riparare. Tasto 5: scheda setup di SetupPilot in pista.
   Tutti i tasti si cambiano nella scheda COMANDI.

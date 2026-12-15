@@ -17,7 +17,7 @@ Update von 2.x: einfach INSTALL.bat starten, Einstellungen, Verschleiß
 und Credits bleiben erhalten. Deinstallation: UNINSTALL.bat.
 
 IM SPIEL
-- Ctrl+F8: Menü. Reiter SCHÄDEN: Voreinstellung (Arcade, Simulation,
+- Ctrl+F8: Menü. Reiter SCHWIERIGKEIT: Voreinstellung (Arcade, Simulation,
   Hardcore), danach jede Option einzeln.
 - Ctrl+F12: Reparatur. Taste 5: Setup-Blatt von SetupPilot auf der
   Strecke. Alle Tasten im Reiter STEUERUNG änderbar.

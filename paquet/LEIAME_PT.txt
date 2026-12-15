@@ -17,7 +17,7 @@ Atualização da 2.x: corre INSTALL.bat, definições, desgaste e créditos
 ficam. Desinstalar: UNINSTALL.bat.
 
 NO JOGO
-- Ctrl+F8: menu. Separador DANOS: escolhe um pré-ajuste (Arcade,
+- Ctrl+F8: menu. Separador DIFICULDADE: escolhe um pré-ajuste (Arcade,
   Simulação, Hardcore) e depois cada opção.
 - Ctrl+F12: reparar. Tecla 5: ficha de afinação do SetupPilot em pista.
   Todas as teclas mudam-se no separador CONTROLES.

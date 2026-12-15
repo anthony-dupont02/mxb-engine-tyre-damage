@@ -100,7 +100,7 @@ namespace
 		"mxb_engine_damage_data\\fonts\\RobotoMono-Regular.fnt\0"
 		"mxb_engine_damage_data\\fonts\\RobotoMono-Bold.fnt\0";
 	enum { SPR_JAUGE = 1, SPR_POINTEUR = 2, SPR_FERMER = 3, SPR_CLE = 4, SPR_FUMEE = 5, SPR_BOUE = 6, SPR_FISSURE = 7,
-	       SPR_V_MOTEUR = 8, SPR_V_PNEUS, SPR_V_FREINS, SPR_V_CHAINE, SPR_V_TEMP, SPR_V_ESSENCE, SPR_V_LIQUIDE, SPR_V_PILOTE, NB_SPRITES = 15 };   // 3.1 : voyants (Tabler Icons, MIT)
+	       SPR_V_MOTEUR = 8, SPR_V_PNEUS, SPR_V_FREINS, SPR_V_CHAINE, SPR_V_TEMP, SPR_V_ESSENCE, SPR_V_LIQUIDE, SPR_V_PILOTE, SPR_V_EMBRAYAGE, SPR_V_FILTRE, SPR_V_JANTES, SPR_V_JOINTS, NB_SPRITES = 19 };   // 3.1 : voyants (Tabler Icons, MIT)
 	char g_sprites[] =
 		"mxb_engine_damage_data\\icons\\hud-gauge.tga\0"
 		"mxb_engine_damage_data\\icons\\pointer.tga\0"
@@ -116,7 +116,11 @@ namespace
 		"mxb_engine_damage_data\\icons\\v-temp.tga\0"
 		"mxb_engine_damage_data\\icons\\v-fuel.tga\0"
 		"mxb_engine_damage_data\\icons\\v-coolant.tga\0"
-		"mxb_engine_damage_data\\icons\\v-rider.tga\0";
+		"mxb_engine_damage_data\\icons\\v-rider.tga\0"
+		"mxb_engine_damage_data\\icons\\v-clutch.tga\0"
+		"mxb_engine_damage_data\\icons\\v-filter.tga\0"
+		"mxb_engine_damage_data\\icons\\v-rim.tga\0"
+		"mxb_engine_damage_data\\icons\\v-seals.tga\0";
 
 	// Le jeu dessine dans une zone 16:9 : un carré fait h * 9/16 de large.
 	constexpr float CARRE = 9.0f / 16.0f;
@@ -148,6 +152,9 @@ namespace
 		int opacite = 8;             // 0..10 (x10 %)
 		int hudUnique = 3;            // Bêta 3.5 : tout le HUD dans un seul panneau (0 = panneaux séparés) ; 3.1 : 2 = Smart Dash, 3 = voyants
 		int vitesseVoyants = 0;       // 3.1 : vitesse et rapport au-dessus des voyants (le jeu les affiche déjà)
+		int voyantsMasque = 0xFF;     // 3.1 : voyants affichés (bit i = voyant i) ; par défaut les 8 de base
+		int voyChiffres = 1;          // 3.1 : valeur sous chaque voyant
+		int voyCacher = 0;            // 3.1 : n'afficher que les voyants allumés
 		int ombreTextes = 0;          // Bêta 3.6 : ombre des textes du HUD : 0 auto (fond < 50 %), 1 oui, 2 non
 		float uniqueX = 0.012f, uniqueY = 0.04f;   // position du panneau unique
 		float widgetX = 0.80f;       // coin haut gauche du widget
@@ -716,6 +723,9 @@ namespace
 		g_cfg.widgetX = std::clamp(lireFloat("widget", "x", 0.80f, chemin), 0.0f, 0.95f);
 		g_cfg.hudUnique = std::clamp(static_cast<int>(GetPrivateProfileIntA("interface", "hud_unique", 3, chemin)), 0, 3);   // Bêta 3.5 ; 3.1 : 2 = Smart Dash, 3 = voyants
 		g_cfg.vitesseVoyants = GetPrivateProfileIntA("interface", "vitesse_voyants", 0, chemin) != 0;
+		g_cfg.voyantsMasque = static_cast<int>(GetPrivateProfileIntA("interface", "voyants", 0xFF, chemin)) & 0xFFF;
+		g_cfg.voyChiffres = GetPrivateProfileIntA("interface", "voyants_chiffres", 1, chemin) != 0;
+		g_cfg.voyCacher = GetPrivateProfileIntA("interface", "voyants_cacher", 0, chemin) != 0;
 		g_cfg.ombreTextes = std::clamp(static_cast<int>(GetPrivateProfileIntA("interface", "ombre_textes", 0, chemin)), 0, 2);   // Bêta 3.6
 		g_cfg.uniqueX = std::clamp(lireFloat("interface", "unique_x", 0.012f, chemin), 0.0f, 0.95f);
 		g_cfg.uniqueY = std::clamp(lireFloat("interface", "unique_y", 0.04f, chemin), 0.0f, 0.95f);
@@ -2483,39 +2493,74 @@ namespace
 
 	// --- Menu MXB Engine & Tyre Damage -------------------------------------------
 	// Navigation latérale ; tableau de bord et bilan sans ligne réglable
+	// 3.1 : menu rangé en trois familles. MOTO : tableau de bord, atelier, carburant, pilote, suspensions ;
+	// CARRIÈRE : bilan, objectifs, carrière, trophées, saison ; RÉGLAGES : difficulté, affichage, voyants,
+	// commandes, effets. L'ordre des lignes suit celui des onglets.
+	constexpr int NB_VOYANTS = 12;   // 3.1 : 8 voyants de base + embrayage, filtre, jantes, joints de fourche
 	enum Element
 	{
-		// Onglet CASSE
-		EL_PRESET, EL_ACTIF, EL_STAND, EL_MOTEUR, EL_TYPE, EL_THERMIQUE, EL_PNEUS, EL_FREINS, EL_EMBRAYAGE, EL_CHAINE, EL_ENTRETIEN, EL_ROUES, EL_CHUTES, EL_TERRAIN,
-		EL_COURSE, EL_DUREE, EL_CONSERVER, EL_ECONOMIE,
-		EL_PILOTE, EL_MEDECIN,   // 3.0 RC7 : fatigue et blessures du pilote
-		// Onglet RÉGLAGES
-		EL_TOUCHE_REPARATION, EL_TOUCHE_MENU, EL_TOUCHE_LUNETTES, EL_TOUCHE_FICHE, EL_TOUCHE_SOIN, EL_BOUTON_LUNETTES, EL_AXE, EL_AXE_FREIN, EL_TEST,
-		EL_VIBRATIONS, EL_SONS, EL_SON_POT, EL_BIP_DANGER, EL_FUMEE, EL_LUNETTES, EL_ALERTES, EL_EFFETS_COMMANDES, EL_EFFETS_EN_LIGNE, EL_PONT,
-		EL_WIDGET, EL_HUD_UNIQUE, EL_VITESSE_VOYANTS, EL_ENGINE_VISIBLE, EL_OMBRE, EL_TAILLE, EL_OPACITE, EL_DETAILS_MECA, EL_RIDE_VISIBLE, EL_RIDE_RAPPORT, EL_RIDE_SIZE, EL_RIDE_OPACITY, EL_ALERT_VISIBLE, EL_ALERT_SIZE, EL_ALERT_OPACITY, EL_LANGUE, EL_THEME, EL_ACCENT_R, EL_ACCENT_G, EL_ACCENT_B, EL_RAPPORT_BUG,
-		// Onglet ATELIER : qualité des pièces (3.2), puis une ligne par pièce
+		// Onglet ATELIER : qualité des pièces (3.2), entretien chaîne (3.1), puis une ligne par pièce
 		EL_QUALITE, EL_ENTRETIEN_CHAINE, EL_PIECE_0, EL_PIECE_DERNIERE = EL_PIECE_0 + NB_PIECES - 1,
-		// Onglet SUSPENSIONS : les lignes de SetupPilot MX (son ancien menu F2)
-		EL_SUSP_0, EL_SUSP_DERNIERE = EL_SUSP_0 + NB_SUSP - 1,
-		EL_A4_OBJECTIF, EL_A4_CIBLE, EL_A4_GAIN, EL_A4_BARRE, EL_A4_DETAILS, EL_A4_NOTIF,
-		// Onglet HISTORIQUE (3.2) : saison
-		EL_BUDGET, EL_CHAMPIONNAT, EL_NOUVELLE_SAISON,
 		// Onglet CARBURANT (3.4)
 		EL_CARB_ACTIF, EL_CARB_PRIX, EL_CARB_ACHAT, EL_HUILE_ACHAT, EL_VIDANGE,
+		// Onglet PILOTE (3.1) : fatigue et blessures, séparées de la mécanique
+		EL_PILOTE, EL_MEDECIN,
+		// Onglet SUSPENSIONS : les lignes de SetupPilot MX (son ancien menu F2)
+		EL_SUSP_0, EL_SUSP_DERNIERE = EL_SUSP_0 + NB_SUSP - 1,
+		// Onglet OBJECTIFS
+		EL_A4_OBJECTIF, EL_A4_CIBLE, EL_A4_GAIN, EL_A4_BARRE, EL_A4_DETAILS, EL_A4_NOTIF,
+		// Onglet SAISON (ex-HISTORIQUE, 3.2)
+		EL_BUDGET, EL_CHAMPIONNAT, EL_NOUVELLE_SAISON,
+		// Onglet DIFFICULTÉ (ex-CASSE)
+		EL_PRESET, EL_ACTIF, EL_STAND, EL_MOTEUR, EL_TYPE, EL_THERMIQUE, EL_PNEUS, EL_FREINS, EL_EMBRAYAGE, EL_CHAINE, EL_ENTRETIEN, EL_ROUES, EL_CHUTES, EL_TERRAIN,
+		EL_COURSE, EL_DUREE, EL_CONSERVER, EL_ECONOMIE,
+		// Onglet AFFICHAGE (ex-HUD + STYLE)
+		EL_WIDGET, EL_HUD_UNIQUE, EL_ENGINE_VISIBLE, EL_OMBRE, EL_TAILLE, EL_OPACITE, EL_DETAILS_MECA, EL_RIDE_VISIBLE, EL_RIDE_RAPPORT, EL_RIDE_SIZE, EL_RIDE_OPACITY, EL_ALERT_VISIBLE, EL_ALERT_SIZE, EL_ALERT_OPACITY,
+		EL_LANGUE, EL_THEME, EL_ACCENT_R, EL_ACCENT_G, EL_ACCENT_B,
+		// Onglet VOYANTS (3.1)
+		EL_VITESSE_VOYANTS, EL_VOY_CHIFFRES, EL_VOY_CACHER, EL_VOY_0, EL_VOY_DERNIER = EL_VOY_0 + NB_VOYANTS - 1,
+		// Onglet COMMANDES
+		EL_TOUCHE_REPARATION, EL_TOUCHE_MENU, EL_TOUCHE_LUNETTES, EL_TOUCHE_FICHE, EL_TOUCHE_SOIN, EL_BOUTON_LUNETTES, EL_AXE, EL_AXE_FREIN, EL_TEST, EL_RAPPORT_BUG,
+		// Onglet EFFETS
+		EL_VIBRATIONS, EL_SONS, EL_SON_POT, EL_BIP_DANGER, EL_FUMEE, EL_LUNETTES, EL_ALERTES, EL_EFFETS_COMMANDES, EL_EFFETS_EN_LIGNE, EL_PONT,
 		EL_REPARER, EL_FERMER, NB_ELEMENTS
 	};
 	constexpr int NB_LIGNES = EL_REPARER;   // les deux derniers sont des boutons
-	constexpr int NB_ONGLETS = 14, ONGLET_DASH = 0, ONGLET_ATELIER = 6, ONGLET_SUSP = 7, ONGLET_BILAN = 8, ONGLET_CARRIERE = 9, ONGLET_TROPHEES = 10, ONGLET_OBJECTIFS = 11, ONGLET_HISTO = 12, ONGLET_CARB = 13;
-	int ongletDe(int e) { return e < EL_TOUCHE_REPARATION ? 1 : e < EL_VIBRATIONS ? 2 : e < EL_WIDGET ? 3 : e < EL_LANGUE ? 4 : e < EL_QUALITE ? 5 : e < EL_SUSP_0 ? 6 : e < EL_A4_OBJECTIF ? 7 : e < EL_BUDGET ? ONGLET_OBJECTIFS : e < EL_CARB_ACTIF ? ONGLET_HISTO : ONGLET_CARB; }
+	constexpr int NB_ONGLETS = 15,
+		ONGLET_DASH = 0, ONGLET_ATELIER = 1, ONGLET_CARB = 2, ONGLET_PILOTE = 3, ONGLET_SUSP = 4,
+		ONGLET_BILAN = 5, ONGLET_OBJECTIFS = 6, ONGLET_CARRIERE = 7, ONGLET_TROPHEES = 8, ONGLET_HISTO = 9,
+		ONGLET_DIFFICULTE = 10, ONGLET_AFFICHAGE = 11, ONGLET_VOYANTS = 12, ONGLET_COMMANDES = 13, ONGLET_EFFETS = 14;
+	// 3.1 : familles d'onglets dans la colonne de gauche (premier onglet de chaque famille)
+	struct FamilleOnglets { int premier; const char* fr; const char* en; };
+	const FamilleOnglets FAMILLES[3] = {{ONGLET_DASH, "MOTO", "BIKE"}, {ONGLET_BILAN, "CARRIÈRE", "CAREER"}, {ONGLET_DIFFICULTE, "RÉGLAGES", "SETTINGS"}};
+	int ongletDe(int e)
+	{
+		return e < EL_CARB_ACTIF ? ONGLET_ATELIER : e < EL_PILOTE ? ONGLET_CARB : e < EL_SUSP_0 ? ONGLET_PILOTE : e < EL_A4_OBJECTIF ? ONGLET_SUSP
+		     : e < EL_BUDGET ? ONGLET_OBJECTIFS : e < EL_PRESET ? ONGLET_HISTO : e < EL_WIDGET ? ONGLET_DIFFICULTE : e < EL_VITESSE_VOYANTS ? ONGLET_AFFICHAGE
+		     : e < EL_TOUCHE_REPARATION ? ONGLET_VOYANTS : e < EL_VIBRATIONS ? ONGLET_COMMANDES : ONGLET_EFFETS;
+	}
 	int premiereLigne(int onglet)
 	{
-		static const int premiere[NB_ONGLETS] = {EL_REPARER, EL_PRESET, EL_TOUCHE_REPARATION, EL_VIBRATIONS, EL_WIDGET, EL_LANGUE, EL_QUALITE, EL_SUSP_0, EL_REPARER, EL_REPARER, EL_REPARER, EL_A4_OBJECTIF, EL_BUDGET, EL_CARB_ACTIF};
+		static const int premiere[NB_ONGLETS] = {EL_REPARER, EL_QUALITE, EL_CARB_ACTIF, EL_PILOTE, EL_SUSP_0, EL_REPARER, EL_A4_OBJECTIF, EL_REPARER, EL_REPARER, EL_BUDGET,
+		                                         EL_PRESET, EL_WIDGET, EL_VITESSE_VOYANTS, EL_TOUCHE_REPARATION, EL_VIBRATIONS};
 		return premiere[std::clamp(onglet, 0, NB_ONGLETS - 1)];
 	}
 	int finLignes(int onglet)
 	{
-		static const int fin[NB_ONGLETS] = {EL_REPARER, EL_TOUCHE_REPARATION, EL_VIBRATIONS, EL_WIDGET, EL_LANGUE, EL_QUALITE, EL_SUSP_0, EL_A4_OBJECTIF, EL_REPARER, EL_REPARER, EL_REPARER, EL_BUDGET, EL_CARB_ACTIF, EL_REPARER};
+		static const int fin[NB_ONGLETS] = {EL_REPARER, EL_CARB_ACTIF, EL_PILOTE, EL_SUSP_0, EL_A4_OBJECTIF, EL_REPARER, EL_BUDGET, EL_REPARER, EL_REPARER, EL_PRESET,
+		                                    EL_WIDGET, EL_VITESSE_VOYANTS, EL_TOUCHE_REPARATION, EL_VIBRATIONS, EL_REPARER};
 		return fin[std::clamp(onglet, 0, NB_ONGLETS - 1)];
+	}
+	const char* const NOMS_VOYANTS[2][NB_VOYANTS] = {
+		{"Moteur", "Pneus", "Freins", "Chaîne", "Température", "Essence", "Liquide", "Pilote", "Embrayage", "Filtre à air", "Jantes", "Joints fourche"},
+		{"Engine", "Tyres", "Brakes", "Chain", "Temperature", "Fuel", "Coolant", "Rider", "Clutch", "Air filter", "Rims", "Fork seals"}};
+	bool voyantAffiche(int i) { return (g_cfg.voyantsMasque >> i) & 1; }
+	// 3.1 : lignes sans objet selon la disposition du HUD (les réglages des panneaux séparés, par exemple)
+	bool ligneVisible(int e)
+	{
+		if (e >= EL_RIDE_VISIBLE && e <= EL_ALERT_OPACITY) return g_cfg.hudUnique == 0;
+		if (e == EL_DETAILS_MECA) return g_cfg.hudUnique != 3;
+		return true;
 	}
 	bool estPiece(int e) { return e >= EL_PIECE_0 && e <= EL_PIECE_DERNIERE; }
 	bool estSusp(int e) { return e >= EL_SUSP_0 && e <= EL_SUSP_DERNIERE; }
@@ -2529,15 +2574,16 @@ namespace
 
 	struct SectionNom { int premier; const char* fr; const char* en; };
 	// Sections de SetupPilot : ses lignes 0 (fiche), 3 (ressenti avant) et 7 (réglages _auto)
-	const SectionNom SECTIONS[16] = {{EL_PILOTE, "PILOTE", "RIDER"}, {EL_RAPPORT_BUG, "AIDE", "HELP"}, {EL_CARB_ACTIF, "RAVITAILLEMENT", "REFUELLING"}, {EL_BUDGET, "SAISON", "SEASON"},{EL_PRESET, "CASSE", "DAMAGE"}, {EL_COURSE, "MODE RÉALISTE", "REALISM"},
+	const SectionNom SECTIONS[18] = {{EL_PILOTE, "PILOTE", "RIDER"}, {EL_RAPPORT_BUG, "AIDE", "HELP"}, {EL_CARB_ACTIF, "RAVITAILLEMENT", "REFUELLING"}, {EL_BUDGET, "SAISON", "SEASON"},{EL_PRESET, "CASSE", "DAMAGE"}, {EL_COURSE, "MODE RÉALISTE", "REALISM"},
 	                                {EL_TOUCHE_REPARATION, "COMMANDES", "CONTROLS"}, {EL_VIBRATIONS, "EFFETS", "EFFECTS"},
-	                                {EL_WIDGET, "AFFICHAGE", "DISPLAY"}, {EL_RIDE_VISIBLE, "PILOTAGE", "RIDE DATA"}, {EL_ALERT_VISIBLE, "ALERTES", "ALERTS"},
+	                                {EL_WIDGET, "DISPOSITION", "LAYOUT"}, {EL_RIDE_VISIBLE, "PILOTAGE", "RIDE DATA"}, {EL_ALERT_VISIBLE, "ALERTES", "ALERTS"},
 	                                {EL_LANGUE, "APPARENCE", "APPEARANCE"}, {EL_PIECE_0, "PIÈCES", "PARTS"},
 	                                {EL_SUSP_0, "TEST DE SUSPENSIONS", "SUSPENSION TEST"},
 	                                {EL_SUSP_0 + 3, "RESSENTI DU TEST EN COURS", "RIDER FEEL (CURRENT TEST)"},
-	                                {EL_SUSP_0 + 7, "OPTIONS DE SETUPPILOT", "SETUPPILOT OPTIONS"}};
-	const char* const NOMS_ONGLETS[2][NB_ONGLETS] = {{"TABLEAU DE BORD", "CASSE", "COMMANDES", "EFFETS", "HUD", "STYLE", "ATELIER", "SUSPENSIONS", "BILAN", "CARRIÈRE", "TROPHÉES", "OBJECTIFS", "HISTORIQUE", "CARBURANT"},
-	                                                {"DASHBOARD", "DAMAGE", "CONTROLS", "EFFECTS", "HUD", "STYLE", "WORKSHOP", "SUSPENSION", "SUMMARY", "CAREER", "TROPHIES", "GOALS", "HISTORY", "FUEL"}};
+	                                {EL_SUSP_0 + 7, "OPTIONS DE SETUPPILOT", "SETUPPILOT OPTIONS"},
+	                                {EL_VITESSE_VOYANTS, "AFFICHAGE DES VOYANTS", "LIGHTS DISPLAY"}, {EL_VOY_0, "VOYANTS AFFICHÉS", "LIGHTS SHOWN"}};
+	const char* const NOMS_ONGLETS[2][NB_ONGLETS] = {{"TABLEAU DE BORD", "ATELIER", "CARBURANT", "PILOTE", "SUSPENSIONS", "BILAN", "OBJECTIFS", "CARRIÈRE", "TROPHÉES", "SAISON", "DIFFICULTÉ", "AFFICHAGE", "VOYANTS", "COMMANDES", "EFFETS"},
+	                                                {"DASHBOARD", "WORKSHOP", "FUEL", "RIDER", "SUSPENSION", "SUMMARY", "GOALS", "CAREER", "TROPHIES", "SEASON", "DIFFICULTY", "DISPLAY", "LIGHTS", "CONTROLS", "EFFECTS"}};
 	const char* const NOMS_EMBRAYAGE[2][5] = {{"Fragile", "Normal", "Solide", "Très solide", "Désactivé"},
 	                                          {"Fragile", "Normal", "Strong", "Very strong", "Off"}};
 
@@ -2583,7 +2629,8 @@ namespace
 	ULONGLONG g_dernierMouvement = 0;      // dernier mouvement de la souris (affichage du pointeur)
 	constexpr float MENU_PAD = 2.0f * LARGEUR_CAR;
 	constexpr float MENU_TITRE = 2.6f * HAUTEUR_LIGNE;        // bandeau de titre
-	constexpr float MENU_ONGLETS = 1.8f * HAUTEUR_LIGNE;      // hauteur d'une entrée latérale
+	constexpr float MENU_ONGLETS = 1.55f * HAUTEUR_LIGNE;     // hauteur d'une entrée latérale (3.1 : 1,8 -> 1,55, familles en plus)
+	constexpr float MENU_FAMILLE = 1.15f * HAUTEUR_LIGNE;     // 3.1 : titre de famille (MOTO, CARRIÈRE, RÉGLAGES)
 	constexpr float MENU_LIGNE = 1.3f * HAUTEUR_LIGNE;       // une ligne de réglage
 	constexpr float MENU_SECTION = 1.25f * HAUTEUR_LIGNE;      // un titre de section
 	constexpr float MENU_CONTROLE = 0.16f;                    // largeur du « <  valeur  > »
@@ -2595,20 +2642,28 @@ namespace
 	{
 		float y = yPremiereLigne();
 		for (int i = premiereLigne(ongletDe(e)); i < e; ++i) {
+			if (!ligneVisible(i)) continue;   // 3.1
 			for (const SectionNom& s : SECTIONS) if (s.premier == i) y += MENU_SECTION;
 			y += MENU_LIGNE;
 		}
 		for (const SectionNom& s : SECTIONS) if (s.premier == e) y += MENU_SECTION;
 		return y;
 	}
+	// Onglets : une famille ajoute son titre avant son premier onglet
+	float yOnglet(int i)
+	{
+		int familles = 0;
+		for (const FamilleOnglets& f : FAMILLES) if (f.premier <= i) ++familles;
+		return yPremiereLigne() + i * MENU_ONGLETS + familles * MENU_FAMILLE;
+	}
 	float yBoutons()
 	{
 		// L'atelier a jusqu'à quatre lignes d'information sous les pièces
 		const float atelier = yElement(EL_PIECE_DERNIERE) + MENU_LIGNE + MENU_SECTION + 4.0f * HAUTEUR_LIGNE;
 		const float suspensions = yElement(EL_SUSP_DERNIERE) + MENU_LIGNE + 0.4f * MENU_SECTION + 1.2f * HAUTEUR_LIGNE;
-		float fin = std::max({atelier, suspensions, yPremiereLigne() + NB_ONGLETS * MENU_ONGLETS, yPremiereLigne() + 0.35f});
+		float fin = std::max({atelier, suspensions, yOnglet(NB_ONGLETS), yPremiereLigne() + 0.35f});
 		for (int o = 0; o < NB_ONGLETS; ++o)
-			if (premiereLigne(o) < finLignes(o)) fin = std::max(fin, yElement(finLignes(o)-1)+MENU_LIGNE);
+			for (int e = premiereLigne(o); e < finLignes(o); ++e) if (ligneVisible(e)) fin = std::max(fin, yElement(e) + MENU_LIGNE);
 		return fin + 0.014f;
 	}
 	float hauteurMenu() { return yBoutons() + MENU_BOUTON + 0.012f + 1.6f * HAUTEUR_LIGNE - MENU_Y; }
@@ -2621,13 +2676,13 @@ namespace
 	float yFermer() { return MENU_Y + (MENU_TITRE - HAUTEUR_LIGNE) / 2.0f; }
 	// Onglets
 	float xOnglet(int) { return MENU_X + 0.005f; }
-	float yOnglet(int i) { return yPremiereLigne() + i * MENU_ONGLETS; }
 	float lOnglet() { return MENU_NAV - 0.010f; }
 
 	void changerOnglet(int onglet)
 	{
 		g_onglet = (onglet + NB_ONGLETS) % NB_ONGLETS;
-		g_selection = premiereLigne(g_onglet) < finLignes(g_onglet) ? premiereLigne(g_onglet) : EL_FERMER;
+		g_selection = EL_FERMER;
+		for (int e = premiereLigne(g_onglet); e < finLignes(g_onglet); ++e) if (ligneVisible(e)) { g_selection = e; break; }
 		g_capture = -1;
 	}
 
@@ -2635,7 +2690,7 @@ namespace
 	int elementVoisin(int e, int sens)
 	{
 		std::vector<int> liste;
-		for (int i = premiereLigne(g_onglet); i < finLignes(g_onglet); ++i) liste.push_back(i);
+		for (int i = premiereLigne(g_onglet); i < finLignes(g_onglet); ++i) if (ligneVisible(i)) liste.push_back(i);
 		liste.push_back(EL_REPARER);
 		liste.push_back(EL_FERMER);
 		int pos = 0;
@@ -2700,6 +2755,11 @@ namespace
 	void modifierElement(int e, int sens)
 	{
 		ReglagesDegats& r = g_modele.reglages;
+		if (e >= EL_VOY_0 && e <= EL_VOY_DERNIER) {   // 3.1 : voyant affiché ou non
+			g_cfg.voyantsMasque ^= 1 << (e - EL_VOY_0);
+			ecrireIniInt("interface", "voyants", g_cfg.voyantsMasque);
+			return;
+		}
 		switch (e) {
 		case EL_A4_OBJECTIF:
 			g_objectifA4 = (g_objectifA4 + sens + NB_OBJECTIFS) % NB_OBJECTIFS;
@@ -2903,6 +2963,8 @@ namespace
 			ecrireIniInt("general", "touches_test", g_cfg.touchesTest);
 			break;
 		case EL_VITESSE_VOYANTS: g_cfg.vitesseVoyants = !g_cfg.vitesseVoyants; ecrireIniInt("interface", "vitesse_voyants", g_cfg.vitesseVoyants); break;   // 3.1
+		case EL_VOY_CHIFFRES: g_cfg.voyChiffres = !g_cfg.voyChiffres; ecrireIniInt("interface", "voyants_chiffres", g_cfg.voyChiffres); break;
+		case EL_VOY_CACHER: g_cfg.voyCacher = !g_cfg.voyCacher; ecrireIniInt("interface", "voyants_cacher", g_cfg.voyCacher); break;
 		case EL_HUD_UNIQUE: g_cfg.hudUnique = (g_cfg.hudUnique + (sens < 0 ? 3 : 1)) % 4; ecrireIniInt("interface", "hud_unique", g_cfg.hudUnique); break;   // Bêta 3.5
 		case EL_OMBRE: g_cfg.ombreTextes = (g_cfg.ombreTextes + sens + 3) % 3; ecrireIniInt("interface", "ombre_textes", g_cfg.ombreTextes); break;   // Bêta 3.6
 		case EL_WIDGET:
@@ -3047,6 +3109,12 @@ namespace
 	{
 		couleur = PRIMAIRE;
 		valeur[0] = '\0';
+		if (e >= EL_VOY_0 && e <= EL_VOY_DERNIER) {   // 3.1
+			libelle = N(NOMS_VOYANTS, e - EL_VOY_0);
+			snprintf(valeur, taille, "%s", ouiNon(voyantAffiche(e - EL_VOY_0)));
+			if (!voyantAffiche(e - EL_VOY_0)) couleur = SECONDAIRE;
+			return;
+		}
 		switch (e) {
 		case EL_A4_OBJECTIF:
 			libelle = L("Objectif", "Goal");
@@ -3190,8 +3258,12 @@ namespace
 			snprintf(valeur, taille, "%s", g_cfg.ombreTextes == 0 ? L("Auto (fond léger)", "Auto (light background)") : g_cfg.ombreTextes == 1 ? L("Oui", "Yes") : L("Non", "No")); break;
 		case EL_HUD_UNIQUE: libelle = L("Disposition du HUD", "HUD layout");
 			snprintf(valeur, taille, "%s", g_cfg.hudUnique == 3 ? L("Voyants", "Warning lights") : g_cfg.hudUnique == 2 ? "Smart Dash" : g_cfg.hudUnique ? L("Tout-en-un", "All-in-one") : L("Panneaux séparés", "Separate panels")); break;
-		case EL_VITESSE_VOYANTS: libelle = L("Vitesse et rapport (voyants)", "Speed and gear (lights)");   // 3.1
-			snprintf(valeur, taille, "%s", g_cfg.hudUnique != 3 ? "-" : g_cfg.vitesseVoyants ? L("Affichés", "Shown") : L("Masqués", "Hidden")); break;
+		case EL_VITESSE_VOYANTS: libelle = L("Vitesse et rapport", "Speed and gear");   // 3.1
+			snprintf(valeur, taille, "%s", g_cfg.vitesseVoyants ? L("Affichés", "Shown") : L("Masqués", "Hidden")); break;
+		case EL_VOY_CHIFFRES: libelle = L("Chiffres sous les voyants", "Values under the lights");
+			snprintf(valeur, taille, "%s", ouiNon(g_cfg.voyChiffres)); break;
+		case EL_VOY_CACHER: libelle = L("Cacher les voyants éteints", "Hide lights that are off");
+			snprintf(valeur, taille, "%s", ouiNon(g_cfg.voyCacher)); break;
 		case EL_WIDGET: libelle = L("HUD global", "All HUD"); snprintf(valeur, taille, "%s", g_cfg.afficherWidget ? L("Affiché", "Shown") : L("Masqué", "Hidden")); break;
 		case EL_TAILLE: libelle = L("Taille", "Size"); snprintf(valeur, taille, "%.0f%%", TAILLES[g_cfg.taille] * 100.0f); break;
 		case EL_OPACITE: libelle = L("Opacité du fond", "Background opacity"); snprintf(valeur, taille, "%d%%", g_cfg.opacite * 10); break;
@@ -3389,11 +3461,13 @@ namespace
 	float lignesEntete() { return 0.75f + 0.8f + 3.1f + (barreCarriereHud() ? 1.35f : 0.0f) + (smartDash() && g_cfg.carbActif ? 1.0f : 0.0f) + 0.2f; }
 	// 3.1 : panneau « Voyants » : 8 voyants (4 x 2) avec leur valeur ; vitesse et rapport en option
 	bool voyants() { return g_cfg.hudUnique == 3; }
-	constexpr float VOY_CELLULE = 2.75f;   // hauteur d'une rangée de voyants, en lignes
+	int rangeesVoyants();
+	float celluleVoyant();
 	float lignesVoyants()
 	{
 		if (!g_cfg.actif) return 2.6f;
-		return 0.55f + (g_cfg.vitesseVoyants ? 3.0f : 0.0f) + 2.0f * VOY_CELLULE + (g_reparationRestante > 0.0f ? 1.1f : 0.0f) + 0.15f;
+		const int r = rangeesVoyants();
+		return 0.55f + (g_cfg.vitesseVoyants ? 3.0f : 0.0f) + (r ? r * celluleVoyant() : 1.2f) + (g_reparationRestante > 0.0f ? 1.1f : 0.0f) + 0.15f;
 	}
 	GeomWidget geomWidget()
 	{
@@ -3774,38 +3848,62 @@ namespace
 
 	// 3.1 : un voyant : éteint (gris) si tout va bien, orange à surveiller, rouge urgent ; valeur dessous
 	struct Voyant { int sprite; char valeur[16]; int niveau; bool actif; };   // niveau : 0 OK, 1 orange, 2 rouge
-	void remplirVoyants(Voyant v[8])
+
+	void remplirVoyants(Voyant v[NB_VOYANTS])
 	{
 		auto niv = [](float reste) { return reste <= 0.2f ? 2 : reste <= 0.5f ? 1 : 0; };
 		auto pct = [](char* b, float reste) { snprintf(b, 16, "%.0f%%", std::clamp(reste, 0.0f, 1.0f) * 100.0f); };
-		for (int i = 0; i < 8; ++i) { v[i].sprite = SPR_V_MOTEUR + i; v[i].valeur[0] = '\0'; v[i].niveau = 0; v[i].actif = true; }
-		{	// Moteur (+ filtre, pot, vidange, embrayage : ils allument le même voyant)
+		for (int i = 0; i < NB_VOYANTS; ++i) { v[i].sprite = SPR_V_MOTEUR + i; v[i].valeur[0] = '\0'; v[i].niveau = 0; v[i].actif = true; }
+		// Les voyants en plus (embrayage, filtre, jantes, joints) : calculés d'abord ; masqués, ils allument
+		// le voyant de base le plus proche (moteur, pneus, freins) pour qu'aucun problème ne passe inaperçu.
+		if (g_cfg.niveauEmbrayage == EMBRAYAGE_DESACTIVE) { v[8].actif = false; snprintf(v[8].valeur, 16, "-"); }
+		else {
+			const float r = 1.0f - g_embrayage.usure() / 100.0f;
+			pct(v[8].valeur, r); v[8].niveau = std::max(niv(r), g_embrayage.chaud() ? 1 : 0);
+		}
+		if (g_cfg.niveauEntretien == 4) { v[9].actif = false; snprintf(v[9].valeur, 16, "-"); }
+		else {
+			const float r = 1.0f - g_filtre.encrassement() / 100.0f;
+			pct(v[9].valeur, r); v[9].niveau = g_filtre.encrassement() >= 90.0f ? 2 : g_filtre.encrassement() >= 70.0f ? 1 : 0;
+		}
+		if (g_cfg.niveauRoues == 4) { v[10].actif = false; snprintf(v[10].valeur, 16, "-"); }
+		else {
+			const float voile = std::max(g_roues.voile(0), g_roues.voile(1));
+			if (ligneJantes()) snprintf(v[10].valeur, 16, "%.0f%%", voile); else snprintf(v[10].valeur, 16, "OK");
+			v[10].niveau = voile >= 50.0f ? 2 : ligneJantes() || ligneRoulements() ? 1 : 0;
+			if (g_chocs.guidonTordu()) v[10].niveau = std::max(v[10].niveau, 1);   // guidon : avec les roues
+		}
+		if (g_cfg.niveauEntretien == 4) { v[11].actif = false; snprintf(v[11].valeur, 16, "-"); }
+		else {
+			if (g_joints.fuient()) snprintf(v[11].valeur, 16, "%s", L("FUITE", "LEAK")); else snprintf(v[11].valeur, 16, "OK");
+			v[11].niveau = g_joints.fuient() ? (g_joints.usure() >= 80.0f ? 2 : 1) : 0;
+		}
+		{	// Moteur (+ pot, vidange ; + embrayage et filtre s'ils n'ont pas leur voyant)
 			const float r = 1.0f - g_modele.usureMoteur() / 100.0f;
 			if (g_modele.moteurCasse()) { snprintf(v[0].valeur, 16, "%s", L("CASSÉ", "BLOWN")); v[0].niveau = 2; }
 			else { pct(v[0].valeur, r); v[0].niveau = niv(r); }
 			int autre = 0;
-			if (g_cfg.niveauEntretien != 4 && g_filtre.encrassement() >= 70.0f) autre = 1;
 			if (lignePot()) autre = std::max(autre, g_pot.cabosse() >= 60.0f ? 2 : 1);
 			if (typeMoteurEffectif() == MOTEUR_4T && g_cfg.niveauEntretien != 4 && g_huile4T.aFaire()) autre = std::max(autre, 1);
-			if (g_cfg.niveauEmbrayage != EMBRAYAGE_DESACTIVE) {
-				const float re = 1.0f - g_embrayage.usure() / 100.0f;
-				autre = std::max(autre, g_embrayage.chaud() ? 1 : niv(re));
-			}
+			if (!voyantAffiche(8) && v[8].actif) autre = std::max(autre, v[8].niveau);
+			if (!voyantAffiche(9) && v[9].actif) autre = std::max(autre, std::min(1, v[9].niveau));
 			v[0].niveau = std::max(v[0].niveau, autre);
 		}
-		{	// Pneus : le plus usé des deux (+ crevaison, jante voilée, roulements)
+		{	// Pneus : le plus usé des deux (+ jantes, roulements et guidon s'ils n'ont pas leur voyant)
 			const bool cav = g_modele.pneuAvantCreve(), car = g_modele.pneuArriereCreve();
 			const float r = std::min(cav ? 0.0f : 1.0f - g_pneus[0].usure() / 100.0f, car ? 0.0f : 1.0f - g_pneus[1].usure() / 100.0f);
 			if (cav || car) { snprintf(v[1].valeur, 16, "%s", cav && car ? L("CREVÉS", "FLAT") : cav ? L("AV CREVÉ", "F FLAT") : L("AR CREVÉ", "R FLAT")); v[1].niveau = 2; }
 			else { pct(v[1].valeur, r); v[1].niveau = niv(r); }
-			if (ligneJantes()) v[1].niveau = std::max(v[1].niveau, std::max(g_roues.voile(0), g_roues.voile(1)) >= 50.0f ? 2 : 1);
-			if (ligneRoulements()) v[1].niveau = std::max(v[1].niveau, 1);
+			if (!voyantAffiche(10) && v[10].actif) v[1].niveau = std::max(v[1].niveau, v[10].niveau);
+			else if (!voyantAffiche(10) && g_chocs.guidonTordu()) v[1].niveau = std::max(v[1].niveau, 1);
 		}
 		if (g_cfg.niveauFreins == FREINS_DESACTIVES) { v[2].actif = false; snprintf(v[2].valeur, 16, "-"); }
 		else {
 			const float r = 1.0f - g_freins.usure() / 100.0f;
 			pct(v[2].valeur, r); v[2].niveau = std::max(niv(r), g_freins.chauds() ? 1 : 0);
 		}
+		// Joints de fourche qui fuient : l'huile salit le frein avant (voyant freins s'ils n'ont pas le leur)
+		if (!voyantAffiche(11) && v[11].actif && v[11].niveau) v[2].niveau = std::max(v[2].niveau, 1);
 		if (g_cfg.niveauChaine == CHAINE_DESACTIVEE) { v[3].actif = false; snprintf(v[3].valeur, 16, "-"); }
 		else if (g_chaine.cassee()) { snprintf(v[3].valeur, 16, "%s", L("CASSÉE", "BROKEN")); v[3].niveau = 2; }
 		else {
@@ -3840,8 +3938,23 @@ namespace
 			if (i >= 0) v[7].niveau = std::max(v[7].niveau, g_pilote.blessures[static_cast<size_t>(i)].gravite >= pilote::GRAVE ? 2 : 1);
 			if (g_pilote.effets().brasTetanises) v[7].niveau = 2;
 		}
-		if (g_chocs.guidonTordu()) v[1].niveau = std::max(v[1].niveau, 1);   // guidon : avec les roues
 	}
+	// 3.1 : voyants à dessiner (choisis dans l'onglet VOYANTS ; « cacher les éteints » ne garde que les allumés)
+	int voyantsADessiner(const Voyant v[NB_VOYANTS], int liste[NB_VOYANTS])
+	{
+		int n = 0;
+		for (int i = 0; i < NB_VOYANTS; ++i)
+			if (voyantAffiche(i) && (!g_cfg.voyCacher || (v[i].actif && v[i].niveau > 0))) liste[n++] = i;
+		return n;
+	}
+	int rangeesVoyants()
+	{
+		Voyant v[NB_VOYANTS]; int l[NB_VOYANTS];
+		remplirVoyants(v);
+		const int n = voyantsADessiner(v, l);
+		return n ? (n + 3) / 4 : 0;
+	}
+	float celluleVoyant() { return g_cfg.voyChiffres ? 2.75f : 1.95f; }
 
 	void dessinerVoyants(const GeomWidget& g)
 	{
@@ -3867,21 +3980,25 @@ namespace
 			y += 3.0f * lh;
 		}
 		static const unsigned long ETEINT = 0xFF4A4A4A;
-		Voyant v[8];
+		Voyant v[NB_VOYANTS]; int liste[NB_VOYANTS];
 		remplirVoyants(v);
-		const float cl = (x1 - x0) / 4.0f, hi = 1.45f * lh;
-		for (int i = 0; i < 8; ++i) {
-			const float cx = x0 + cl * (static_cast<float>(i % 4) + 0.5f);
-			const float cy = y + VOY_CELLULE * lh * static_cast<float>(i / 4);
+		const int nv = voyantsADessiner(v, liste);
+		const float cl = (x1 - x0) / 4.0f, hi = 1.45f * lh, ce = celluleVoyant();
+		if (!nv) texte(L("TOUT VA BIEN", "ALL GOOD"), (x0 + x1) / 2.0f, y + 0.15f * lh, fs * 0.85f, 1, POSITIF, POLICE_GRASSE);
+		for (int k = 0; k < nv; ++k) {
+			const int i = liste[k];
+			const float cx = x0 + cl * (static_cast<float>(k % 4) + 0.5f);
+			const float cy = y + ce * lh * static_cast<float>(k / 4);
 			const bool clign = v[i].niveau == 2 && g_cfg.alertes && !clignote();
 			const unsigned long ci = !v[i].actif ? avecAlpha(ETEINT, 0.5f) : v[i].niveau == 2 ? (clign ? avecAlpha(NEGATIF, 0.55f) : NEGATIF)
 			                       : v[i].niveau == 1 ? ATTENTION : ETEINT;
 			icone(v[i].sprite, cx - hi * CARRE / 2.0f, cy, hi, ci);
+			if (!g_cfg.voyChiffres) continue;
 			const unsigned long cv = !v[i].actif ? MUET : v[i].niveau == 2 ? NEGATIF : v[i].niveau == 1 ? ATTENTION : TERTIAIRE;
 			const float fv = std::min(fs * 0.78f, fs * 0.78f * (cl * 0.95f) / (std::max<size_t>(1, strlen(v[i].valeur)) * cw * 0.78f));
 			texte(v[i].valeur, cx, cy + hi + 0.12f * lh + (fs * 0.78f - fv) / 2.0f, fv, 1, cv, v[i].niveau ? POLICE_GRASSE : POLICE_NORMALE);
 		}
-		y += 2.0f * VOY_CELLULE * lh;
+		y += (nv ? ((nv + 3) / 4) * ce : 1.2f) * lh;
 		if (g_reparationRestante > 0.0f) {   // réparation en cours : temps et barre
 			if (g_reparationBouge) texte(L("ARRÊTE-TOI POUR RÉPARER", "STOP TO REPAIR"), (x0 + x1) / 2.0f, y, fs * 0.85f, 1, ATTENTION, POLICE_GRASSE);
 			else {
@@ -4549,6 +4666,44 @@ namespace
 		return n;
 	}
 
+	// 3.1 : onglet PILOTE : état du pilote, blessures une par une, ce qu'elles font aux commandes
+	int remplirPilote()
+	{
+		int n = 0;
+		auto section = [&](const char* t) { LigneBilan& l = g_lignesBilan[n++]; l.libelle = t; l.valeur[0] = '\0'; l.couleur = MUET; l.section = true; };
+		auto ligne = [&](const char* t, unsigned long c) -> char* { LigneBilan& l = g_lignesBilan[n++]; l.libelle = t; l.valeur[0] = '\0'; l.couleur = c; l.section = false; return l.valeur; };
+		constexpr size_t T = sizeof(LigneBilan::valeur);
+		if (!piloteActif()) {
+			snprintf(ligne(L("Fatigue et blessures désactivées", "Fatigue and injuries off"), SECONDAIRE), T, "%s", L("choisis un niveau ci-dessus", "pick a level above"));
+			return n;
+		}
+		section(L("ÉTAT DU PILOTE", "RIDER CONDITION"));
+		const float endu = 100.0f - g_pilote.fatigue();
+		const pilote::Effets ef = g_pilote.effets();
+		snprintf(ligne(L("Endurance", "Stamina"), endu <= 20.0f ? NEGATIF : endu <= 50.0f ? ATTENTION : POSITIF), T, "%.0f %%", endu);
+		snprintf(ligne(L("Bras", "Arms"), ef.brasTetanises ? NEGATIF : PRIMAIRE), T, "%s", ef.brasTetanises ? L("TÉTANISÉS", "ARM PUMP") : L("OK", "OK"));
+		if (ef.gazMax < 0.999f || ef.freinMax < 0.999f)
+			snprintf(ligne(L("Gaz / frein maximum", "Max throttle / brake"), ATTENTION), T, "%.0f %% / %.0f %%", ef.gazMax * 100.0f, ef.freinMax * 100.0f);
+		if (std::fabs(ef.direction) > 0.001f)
+			snprintf(ligne(L("La direction tire", "Steering pulls"), ATTENTION), T, "%s", ef.direction < 0.0f ? L("à gauche", "left") : L("à droite", "right"));
+		section(L("BLESSURES", "INJURIES"));
+		if (g_pilote.blessures.empty()) snprintf(ligne(L("Aucune blessure", "No injury"), POSITIF), T, "-");
+		static char noms[pilote::MAX_BLESSURES][64];
+		for (size_t i = 0; i < g_pilote.blessures.size() && i < static_cast<size_t>(pilote::MAX_BLESSURES); ++i) {
+			const pilote::Blessure& b = g_pilote.blessures[i];
+			snprintf(noms[i], sizeof(noms[i]), "%s (%s)", nomBlessure(b.type), nomGravite(b.gravite));
+			char d[24]; dureeCourte(b.restant, d, sizeof(d));
+			char* v = ligne(noms[i], b.gravite >= pilote::GRAVE ? NEGATIF : ATTENTION);
+			if (g_cfg.economie) snprintf(v, T, L("guérit dans %s · soin %d cr", "heals in %s · care %d cr"), d, pilote::PRIX_SOIN[b.gravite]);
+			else snprintf(v, T, L("guérit dans %s", "heals in %s"), d);
+		}
+		char touche[48]; nomRaccourci(g_cfg.toucheSoin, touche, sizeof(touche));
+		static char aide[96];
+		snprintf(aide, sizeof(aide), L("Médecin : le bouton ci-dessus ou la touche %s (pire blessure d'abord)", "Doctor: the button above or key %s (worst injury first)"), touche);
+		snprintf(ligne(aide, TERTIAIRE), T, " ");
+		return n;
+	}
+
 	// Bêta 3.4 : onglet CARBURANT
 	int remplirCarburant()
 	{
@@ -4661,6 +4816,8 @@ namespace
 		icone(SPR_FERMER,xFermer(),yFermer(),lh,surFermer?NEGATIF:SECONDAIRE);
 		rectangle(MENU_X,MENU_Y+MENU_TITRE,MENU_NAV,h-MENU_TITRE,avecAlpha(PRIMAIRE,0.03f));
 		rectangle(MENU_X+MENU_NAV,MENU_Y+MENU_TITRE,0.0015f,h-MENU_TITRE,avecAlpha(MUET,0.6f));
+		for (const FamilleOnglets& f : FAMILLES)   // 3.1 : titres de famille
+			texte(L(f.fr, f.en), xOnglet(f.premier) + 0.009f, yOnglet(f.premier) - MENU_FAMILLE + (MENU_FAMILLE - fs * 0.7f) / 2.0f + 0.002f, fs * 0.7f, 0, ACCENT, POLICE_GRASSE);
 		for(int i=0;i<NB_ONGLETS;++i) {
 			const bool actif=i==g_onglet, survol=sourisOk&&dans(mx,my,xOnglet(i),yOnglet(i),lOnglet(),MENU_ONGLETS);
 			const float yy=yOnglet(i), xx=xOnglet(i);
@@ -4716,12 +4873,13 @@ namespace
 		} else {
 			// Sections et lignes de l'onglet ouvert
 			for (const SectionNom& s : SECTIONS) {
-				if (ongletDe(s.premier) != g_onglet) continue;
+				if (ongletDe(s.premier) != g_onglet || !ligneVisible(s.premier)) continue;
 				const float ys = yElement(s.premier) - MENU_SECTION;
 				texte(L(s.fr, s.en), xContenu(), ys + (MENU_SECTION - fs * 0.75f) / 2.0f + 0.003f, fs * 0.75f, 0, MUET, POLICE_GRASSE);
 			}
 			const float xc = MENU_X + MENU_L - MENU_PAD - MENU_CONTROLE;
 			for (int e = premiereLigne(g_onglet); e < finLignes(g_onglet); ++e) {
+				if (!ligneVisible(e)) continue;   // 3.1
 				const float y = yElement(e);
 				const bool choisi = (e == g_selection);
 				if (choisi) rectangle(xContenu()-0.004f, y, MENU_L - MENU_NAV - 2*MENU_PAD + 0.008f, MENU_LIGNE, avecAlpha(PRIMAIRE, 0.08f));
@@ -4747,6 +4905,15 @@ namespace
 				int sections = 0;
 				for (int i = 0; i < n; ++i) if (g_lignesBilan[i].section) ++sections;
 				const float y0 = yElement(EL_VIDANGE) + MENU_LIGNE + 0.006f;
+				const float place = yBoutons() - 0.012f - y0 - sections * MENU_SECTION;
+				const float hl = std::min(0.85f * MENU_LIGNE, place / std::max(1, n - sections));
+				dessinerLignesBilan(n, xContenu(), MENU_X + MENU_L - MENU_PAD, y0, hl, fs * 0.92f);
+			}
+			if (g_onglet == ONGLET_PILOTE) {   // 3.1
+				const int n = remplirPilote();
+				int sections = 0;
+				for (int i = 0; i < n; ++i) if (g_lignesBilan[i].section) ++sections;
+				const float y0 = yElement(EL_MEDECIN) + MENU_LIGNE + 0.006f;
 				const float place = yBoutons() - 0.012f - y0 - sections * MENU_SECTION;
 				const float hl = std::min(0.85f * MENU_LIGNE, place / std::max(1, n - sections));
 				dessinerLignesBilan(n, xContenu(), MENU_X + MENU_L - MENU_PAD, y0, hl, fs * 0.92f);
@@ -4783,8 +4950,8 @@ namespace
 				texte(ligne2, xContenu(), yi, fs * 0.8f, 0, g_cfg.economie ? SECONDAIRE : POSITIF);
 				yi += HAUTEUR_LIGNE;
 				if (!g_cfg.economie)
-					texte(L("Pièces payantes : active « Économie » dans l'onglet CASSE",
-					        "Paid parts: turn on \"Economy\" in the DAMAGE tab"), xContenu(), yi, fs * 0.8f, 0, SECONDAIRE);
+					texte(L("Pièces payantes : active « Économie » dans l'onglet DIFFICULTÉ",
+					        "Paid parts: turn on \"Economy\" in the DIFFICULTY tab"), xContenu(), yi, fs * 0.8f, 0, SECONDAIRE);
 				else if (!reparationManuelleAutorisee())
 					texte(L("Les pièces achetées sont posées au stand",
 					        "Parts you buy are fitted in the pits"), xContenu(), yi, fs * 0.8f, 0, SECONDAIRE);
@@ -4864,6 +5031,7 @@ namespace
 		gauche = false;
 		if (!dans(mx, my, MENU_X, MENU_Y, MENU_L, hauteurMenu())) return -1;
 		for (int e = premiereLigne(g_onglet); e < finLignes(g_onglet); ++e) {
+			if (!ligneVisible(e)) continue;   // 3.1
 			const float y = yElement(e);
 			if (mx >= xContenu()-0.004f && mx <= MENU_X+MENU_L-MENU_PAD && my >= y && my < y + MENU_LIGNE) {
 				const float xc = MENU_X + MENU_L - MENU_PAD - MENU_CONTROLE;

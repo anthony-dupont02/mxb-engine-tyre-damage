@@ -17,7 +17,7 @@ Actualización desde 2.x: ejecuta INSTALL.bat, se conservan ajustes,
 desgaste y créditos. Desinstalar: UNINSTALL.bat.
 
 EN EL JUEGO
-- Ctrl+F8: menú. Pestaña DAÑOS: elige un preajuste (Arcade, Simulación,
+- Ctrl+F8: menú. Pestaña DIFICULTAD: elige un preajuste (Arcade, Simulación,
   Hardcore) y luego cada opción.
 - Ctrl+F12: reparar. Tecla 5: ficha de ajuste de SetupPilot en pista.
   Todas las teclas se cambian en la pestaña CONTROLES.
