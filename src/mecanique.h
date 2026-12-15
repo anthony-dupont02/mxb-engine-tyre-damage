@@ -37,9 +37,11 @@ class ModeleRoues
 public:
 	struct Reglages {
 		float multiplicateur = 1.0f;          // Fragile 6 ... Désactivé 0 (même réglage que filtre et joints)
-		float seuilChoc = 8.0f;               // m/s de suspension : au-dessus, la jante encaisse
-		float voileParChoc = 3.5f;            // % par m/s au-dessus du seuil (3.8 : 5 -> 3,5)
-		float rayonsParChoc = 4.0f;           // % par m/s au-dessus du seuil
+		// 3.1 : seuils par roue. La fourche (avant) bouge bien plus vite que l'amortisseur arrière
+		// (pas de biellette) : au même seuil, la jante avant se voilait à presque chaque grosse réception.
+		float seuilChoc[2] = {10.5f, 8.0f};      // m/s de suspension : au-dessus, la jante encaisse (avant, arrière)
+		float voileParChoc[2] = {2.0f, 3.5f};    // % par m/s au-dessus du seuil (3.8 : 5 -> 3,5 ; 3.1 avant : 2)
+		float rayonsParChoc[2] = {2.5f, 4.0f};   // % par m/s au-dessus du seuil
 		float roulementParSeconde = 100.0f / (12.0f * 3600.0f);   // Normal : ~12 h à 15 m/s
 	} reglages;
 	float renfort[2] = {1.0f, 1.0f};          // pièces renforcées : 0,6
@@ -47,10 +49,10 @@ public:
 	// Réception : vitesse de suspension (m/s)
 	void reception(int roue, float choc)
 	{
-		if (!roueValide(roue) || reglages.multiplicateur <= 0.0f || !std::isfinite(choc) || choc <= reglages.seuilChoc) return;
-		const float exces = (choc - reglages.seuilChoc) * reglages.multiplicateur * renfort[roue];
-		m_rayons[roue] = std::min(100.0f, m_rayons[roue] + exces * reglages.rayonsParChoc);
-		m_voile[roue] = std::min(100.0f, m_voile[roue] + exces * reglages.voileParChoc * (1.0f + m_rayons[roue] / 100.0f));
+		if (!roueValide(roue) || reglages.multiplicateur <= 0.0f || !std::isfinite(choc) || choc <= reglages.seuilChoc[roue]) return;
+		const float exces = (choc - reglages.seuilChoc[roue]) * reglages.multiplicateur * renfort[roue];
+		m_rayons[roue] = std::min(100.0f, m_rayons[roue] + exces * reglages.rayonsParChoc[roue]);
+		m_voile[roue] = std::min(100.0f, m_voile[roue] + exces * reglages.voileParChoc[roue] * (1.0f + m_rayons[roue] / 100.0f));
 	}
 	// Chute : force 0..1
 	void chute(int roue, float force)

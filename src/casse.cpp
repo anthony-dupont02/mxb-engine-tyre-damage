@@ -2113,7 +2113,8 @@ namespace
 			// Réglage « Voile des roues » : Fragile x1,6 ... Très solide x0,3, Désactivé : jamais
 			static const float CHANCE_ROUES[5] = {1.6f, 1.0f, 0.6f, 0.3f, 0.0f};
 			const float cr = CHANCE_ROUES[std::clamp(g_cfg.niveauRoues, 0, 4)];
-			if (cr > 0.0f && g_hasardMeca() < std::min(0.9f, 0.30f * mult * cr * (grav == CHUTE_TRES_GROSSE ? 2.0f : 1.0f))) { g_roues.chute(0, force * std::min(1.0f, cr)); touchees |= 16; }
+			// 3.1 : jante avant en chute 30 % -> 20 % de chances (elle se voilait trop souvent)
+			if (cr > 0.0f && g_hasardMeca() < std::min(0.9f, 0.20f * mult * cr * (grav == CHUTE_TRES_GROSSE ? 2.0f : 1.0f))) { g_roues.chute(0, force * std::min(1.0f, cr)); touchees |= 16; }
 			if (cr > 0.0f && grav == CHUTE_TRES_GROSSE && g_hasardMeca() < std::min(0.9f, 0.45f * mult * cr)) { g_roues.chute(1, force * std::min(1.0f, cr)); touchees |= 32; }
 			if (g_hasardMeca() < std::min(0.95f, 0.35f * mult * (grav == CHUTE_TRES_GROSSE ? 2.0f : 1.0f))) { g_pot.chute(force); touchees |= 64; }
 			if ((touchees & 16) && g_roues.voilee(0)) afficherMessage(L("JANTE AVANT VOILÉE", "FRONT RIM BENT"), NEGATIF, 3000);   // 3.8 : seulement si vraiment voilée

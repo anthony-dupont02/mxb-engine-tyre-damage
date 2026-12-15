@@ -712,10 +712,14 @@ int main()
 	{
 		ModeleRoues r;
 		r.reception(0, 7.0f); VERIFIER(r.voile(0) == 0.0f);                    // sous le seuil
-		r.reception(0, 12.0f); VERIFIER(r.voile(0) > 10.0f && r.rayons(0) > 7.0f && r.voilee(0));
-		VERIFIER(r.facteurFrein() < 1.0f && r.facteurGaz() == 1.0f);
+		// 3.1 : la fourche bouge plus vite que l'amortisseur : seuil avant plus haut, jante avant plus solide
+		r.reception(0, 10.0f); VERIFIER(r.voile(0) == 0.0f);                   // avant : 10 m/s ne voile plus
+		r.reception(0, 12.0f); VERIFIER(r.voile(0) > 0.0f && !r.voilee(0));    // une grosse réception : à peine
+		{ ModeleRoues a; for (int i = 0; i < 3; ++i) a.reception(0, 15.0f); VERIFIER(a.voilee(0)); }   // plusieurs très grosses : voilée
+		r.reception(1, 12.0f); VERIFIER(r.voile(1) > 10.0f && r.rayons(1) > 7.0f && r.voilee(1));   // arrière : inchangé
+		r.reception(0, 16.0f); r.reception(0, 16.0f); VERIFIER(r.voilee(0) && r.facteurFrein() < 1.0f);
 		VERIFIER(r.vibration(0, 20.0f) > 0.05f && r.vibration(0, 0.0f) == 0.0f);
-		ModeleRoues renf; renf.renfort[0] = 0.6f; renf.reception(0, 12.0f);
+		ModeleRoues renf; renf.renfort[0] = 0.6f; renf.reception(0, 12.0f); renf.reception(0, 16.0f); renf.reception(0, 16.0f);
 		VERIFIER(renf.voile(0) < r.voile(0));                                 // renforcée : moins voilée
 		r.chute(1, 1.0f); VERIFIER(r.voile(1) >= 48.0f && r.facteurGaz() < 0.97f);
 		{ ModeleRoues p; p.chute(0, 0.1f); VERIFIER(!p.voilee(0)); }   // 3.8 : petite chute : jante pas voilée

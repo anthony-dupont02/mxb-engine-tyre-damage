@@ -14,6 +14,10 @@ FR
   « CHAINE DETENDUE », rappel a la sortie du stand. Anciennes sauvegardes :
   chaine consideree graissee et tendue.
 - Les lignes Medecin et Entretien chaine s'affichent comme des boutons.
+- Jante avant plus solide : la fourche bouge plus vite que l'amortisseur,
+  la jante avant se voilait a presque chaque grosse reception. Seuil de
+  choc avant 8 -> 10,5 m/s, voile par choc 3,5 -> 2 %, et 20 % de chances
+  (au lieu de 30 %) de la toucher en chute. Jante arriere inchangee.
 - Nouveau compteur « Smart Dash » (au choix) : regime, vitesse, rapport,
   temperatures, essence et autonomie, puis une barre par piece (moteur,
   pneus AV / AR, freins, embrayage, chaine, endurance du pilote), les
@@ -36,6 +40,10 @@ EN
   SLACK" messages, reminder when leaving the pits. Old saves: chain counted
   as oiled and adjusted.
 - The Doctor and Chain care lines are shown as buttons.
+- Stronger front rim: the fork moves faster than the shock, so the front rim
+  got bent on almost every big landing. Front impact threshold 8 -> 10.5
+  m/s, bend per impact 3.5 -> 2 %, and 20 % chance (instead of 30 %) to hit
+  it in a crash. Rear rim unchanged.
 - New "Smart Dash" HUD (optional): RPM, speed, gear, temperatures, fuel and
   range, then one bar per part (engine, tyres F / R, brakes, clutch, chain,
   rider stamina), the alerts and a footer hours / km / credits. HUD > HUD
