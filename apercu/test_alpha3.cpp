@@ -865,7 +865,7 @@ int main(){
     }
     // --- Bêta 3.5 : HUD tout-en-un (et retour aux panneaux séparés)
     {
-        for (int taille = 0; taille < 3; ++taille) for (int unique = 0; unique < 3; ++unique) {
+        for (int taille = 0; taille < 3; ++taille) for (int unique = 0; unique < 4; ++unique) {
             g_cfg.taille = taille; g_cfg.hudUnique = unique; g_cfg.afficherWidget = 1; g_cfg.engineVisible = g_cfg.rideVisible = g_cfg.alertVisible = 1;
             g_cfg.uniqueX = 0.9f; g_cfg.uniqueY = 0.9f;                       // collé au coin : doit rester dans l'écran
             g_rpm = 15000; g_vitesse = 40.0f; g_rapport = 5; g_menuOuvert = false;
@@ -874,10 +874,34 @@ int main(){
             assert(gw.x >= 0 && gw.y >= 0 && gw.x + gw.l <= 1.0001f && gw.y + gw.h <= 1.0001f);
             geom(gw.x, gw.y, gw.l, gw.h);
             bool vitesse = false; for (int i = 0; i < g_ns; ++i) if (!strcmp(g_textes[i].m_szString, "144")) vitesse = true;
-            assert(vitesse == (unique >= 1));                                    // vitesse dans le panneau unique (et le Smart Dash) seulement
+            assert(vitesse == (unique == 1 || unique == 2));                     // vitesse : panneau unique et Smart Dash (voyants : en option)
         }
-        g_cfg.hudUnique = 1; modifierElement(EL_HUD_UNIQUE, 1); assert(g_cfg.hudUnique == 2); modifierElement(EL_HUD_UNIQUE, 1); assert(g_cfg.hudUnique == 0);
-        modifierElement(EL_HUD_UNIQUE, -1); assert(g_cfg.hudUnique == 2);
+        g_cfg.hudUnique = 1; modifierElement(EL_HUD_UNIQUE, 1); assert(g_cfg.hudUnique == 2); modifierElement(EL_HUD_UNIQUE, 1); assert(g_cfg.hudUnique == 3);
+        modifierElement(EL_HUD_UNIQUE, 1); assert(g_cfg.hudUnique == 0); modifierElement(EL_HUD_UNIQUE, -1); assert(g_cfg.hudUnique == 3);
+        {   // 3.1 : voyants : éteints quand tout va bien, orange / rouge sinon ; vitesse en option ; tout dans le cadre
+            g_cfg.hudUnique = 3; g_cfg.carbActif = 1; g_niveauPilote = 2; g_cfg.niveauChaine = 1; g_cfg.niveauFreins = 1;
+            g_modele.reparer(); g_pneus[0].user(0); g_pneus[1].user(0); g_freins.reparer(); g_embrayage.reparer(); g_chaine.reparer();
+            g_chocs.reparerRadiateurs(); g_chocs.reparerGuidon(); g_pilote.blessures.clear(); g_refroid.appoint(); g_filtre.nettoyer(); g_pot.reparer(); g_roues.reparerJante(0); g_roues.reparerJante(1); g_roues.reparerRoulements();
+            Voyant v[8]; remplirVoyants(v);
+            for (int i = 0; i < 8; ++i) if (i != 4 && i != 5 && i != 7) assert(v[i].niveau == 0);   // pièces neuves : éteints
+            g_pneus[1].user(60.0f); g_chaine.user(90.0f); remplirVoyants(v);
+            assert(v[1].niveau == 1 && !strcmp(v[1].valeur, "40%") && v[3].niveau == 2 && !strcmp(v[3].valeur, "10%"));
+            g_chocs.percer(0, 60.0f); remplirVoyants(v); assert(v[6].niveau == 2);
+            g_cfg.niveauChaine = CHAINE_DESACTIVEE; remplirVoyants(v); assert(!v[3].actif && !strcmp(v[3].valeur, "-")); g_cfg.niveauChaine = 1;
+            for (int vit = 0; vit < 2; ++vit) for (int taille = 0; taille < 3; ++taille) {
+                g_cfg.vitesseVoyants = vit; g_cfg.taille = taille; g_cfg.uniqueX = 0.9f; g_cfg.uniqueY = 0.9f; g_vitesse = 40.0f;
+                g_nq = g_ns = 0; dessinerWidget();
+                const GeomWidget gw = geomWidget();
+                assert(gw.x >= 0 && gw.y >= 0 && gw.x + gw.l <= 1.0001f && gw.y + gw.h <= 1.0001f);
+                geom(gw.x, gw.y, gw.l, gw.h);
+                int icones = 0; bool vitesse = false;
+                for (int i = 0; i < g_nq; ++i) if (g_quads[i].m_iSprite >= SPR_V_MOTEUR && g_quads[i].m_iSprite <= SPR_V_PILOTE) ++icones;
+                for (int i = 0; i < g_ns; ++i) { if (!strcmp(g_textes[i].m_szString, "144")) vitesse = true; assert(g_textes[i].m_afPos[1] <= gw.y + gw.h); }
+                assert(icones == 8 && vitesse == (vit == 1));
+            }
+            g_cfg.vitesseVoyants = 0; modifierElement(EL_VITESSE_VOYANTS, 1); assert(g_cfg.vitesseVoyants == 1); modifierElement(EL_VITESSE_VOYANTS, 1); assert(g_cfg.vitesseVoyants == 0);
+            g_pneus[1].user(0); g_chaine.reparer(); g_chocs.reparerRadiateurs(); g_niveauPilote = 0; g_vitesse = 0;
+        }
         {   // 3.1 : Smart Dash avec tout ce qui peut s'afficher : rien ne sort du cadre
             g_cfg.hudUnique = 2; g_cfg.detailsMeca = 1; g_cfg.carbActif = 1; g_cfg.economie = 1; g_niveauPilote = 2;
             g_pneus[1].user(70.0f); g_freins.user(40.0f); g_embrayage.user(30.0f); g_chaine.user(60.0f); g_chaine.restaurerEntretien(10.0f, 90.0f);

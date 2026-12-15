@@ -99,7 +99,8 @@ namespace
 		"mxb_engine_damage_data\\fonts\\EnterSansman-Italic.fnt\0"
 		"mxb_engine_damage_data\\fonts\\RobotoMono-Regular.fnt\0"
 		"mxb_engine_damage_data\\fonts\\RobotoMono-Bold.fnt\0";
-	enum { SPR_JAUGE = 1, SPR_POINTEUR = 2, SPR_FERMER = 3, SPR_CLE = 4, SPR_FUMEE = 5, SPR_BOUE = 6, SPR_FISSURE = 7, NB_SPRITES = 7 };
+	enum { SPR_JAUGE = 1, SPR_POINTEUR = 2, SPR_FERMER = 3, SPR_CLE = 4, SPR_FUMEE = 5, SPR_BOUE = 6, SPR_FISSURE = 7,
+	       SPR_V_MOTEUR = 8, SPR_V_PNEUS, SPR_V_FREINS, SPR_V_CHAINE, SPR_V_TEMP, SPR_V_ESSENCE, SPR_V_LIQUIDE, SPR_V_PILOTE, NB_SPRITES = 15 };   // 3.1 : voyants (Tabler Icons, MIT)
 	char g_sprites[] =
 		"mxb_engine_damage_data\\icons\\hud-gauge.tga\0"
 		"mxb_engine_damage_data\\icons\\pointer.tga\0"
@@ -107,7 +108,15 @@ namespace
 		"mxb_engine_damage_data\\icons\\wrench.tga\0"
 		"mxb_engine_damage_data\\icons\\smoke.tga\0"
 		"mxb_engine_damage_data\\icons\\mud.tga\0"
-		"mxb_engine_damage_data\\icons\\crack.tga\0";
+		"mxb_engine_damage_data\\icons\\crack.tga\0"
+		"mxb_engine_damage_data\\icons\\v-engine.tga\0"
+		"mxb_engine_damage_data\\icons\\v-tyre.tga\0"
+		"mxb_engine_damage_data\\icons\\v-brake.tga\0"
+		"mxb_engine_damage_data\\icons\\v-chain.tga\0"
+		"mxb_engine_damage_data\\icons\\v-temp.tga\0"
+		"mxb_engine_damage_data\\icons\\v-fuel.tga\0"
+		"mxb_engine_damage_data\\icons\\v-coolant.tga\0"
+		"mxb_engine_damage_data\\icons\\v-rider.tga\0";
 
 	// Le jeu dessine dans une zone 16:9 : un carré fait h * 9/16 de large.
 	constexpr float CARRE = 9.0f / 16.0f;
@@ -137,7 +146,8 @@ namespace
 		int chutes = 1;              // 0 aucune, 1 légère, 2 forte
 		int taille = 2;              // index dans TAILLES
 		int opacite = 8;             // 0..10 (x10 %)
-		int hudUnique = 2;            // Bêta 3.5 : tout le HUD dans un seul panneau (0 = panneaux séparés) ; 3.1 : 2 = Smart Dash
+		int hudUnique = 3;            // Bêta 3.5 : tout le HUD dans un seul panneau (0 = panneaux séparés) ; 3.1 : 2 = Smart Dash, 3 = voyants
+		int vitesseVoyants = 0;       // 3.1 : vitesse et rapport au-dessus des voyants (le jeu les affiche déjà)
 		int ombreTextes = 0;          // Bêta 3.6 : ombre des textes du HUD : 0 auto (fond < 50 %), 1 oui, 2 non
 		float uniqueX = 0.012f, uniqueY = 0.04f;   // position du panneau unique
 		float widgetX = 0.80f;       // coin haut gauche du widget
@@ -704,7 +714,8 @@ namespace
 		g_cfg.taille  = std::clamp(static_cast<int>(GetPrivateProfileIntA("widget", "taille", 2, chemin)), 0, 4);
 		g_cfg.opacite = std::clamp(static_cast<int>(GetPrivateProfileIntA("widget", "opacite", 8, chemin)), 0, 10);
 		g_cfg.widgetX = std::clamp(lireFloat("widget", "x", 0.80f, chemin), 0.0f, 0.95f);
-		g_cfg.hudUnique = std::clamp(static_cast<int>(GetPrivateProfileIntA("interface", "hud_unique", 2, chemin)), 0, 2);   // Bêta 3.5 ; 3.1 : 2 = Smart Dash
+		g_cfg.hudUnique = std::clamp(static_cast<int>(GetPrivateProfileIntA("interface", "hud_unique", 3, chemin)), 0, 3);   // Bêta 3.5 ; 3.1 : 2 = Smart Dash, 3 = voyants
+		g_cfg.vitesseVoyants = GetPrivateProfileIntA("interface", "vitesse_voyants", 0, chemin) != 0;
 		g_cfg.ombreTextes = std::clamp(static_cast<int>(GetPrivateProfileIntA("interface", "ombre_textes", 0, chemin)), 0, 2);   // Bêta 3.6
 		g_cfg.uniqueX = std::clamp(lireFloat("interface", "unique_x", 0.012f, chemin), 0.0f, 0.95f);
 		g_cfg.uniqueY = std::clamp(lireFloat("interface", "unique_y", 0.04f, chemin), 0.0f, 0.95f);
@@ -2480,7 +2491,7 @@ namespace
 		// Onglet RÉGLAGES
 		EL_TOUCHE_REPARATION, EL_TOUCHE_MENU, EL_TOUCHE_LUNETTES, EL_TOUCHE_FICHE, EL_TOUCHE_SOIN, EL_BOUTON_LUNETTES, EL_AXE, EL_AXE_FREIN, EL_TEST,
 		EL_VIBRATIONS, EL_SONS, EL_SON_POT, EL_BIP_DANGER, EL_FUMEE, EL_LUNETTES, EL_ALERTES, EL_EFFETS_COMMANDES, EL_EFFETS_EN_LIGNE, EL_PONT,
-		EL_WIDGET, EL_HUD_UNIQUE, EL_ENGINE_VISIBLE, EL_OMBRE, EL_TAILLE, EL_OPACITE, EL_DETAILS_MECA, EL_RIDE_VISIBLE, EL_RIDE_RAPPORT, EL_RIDE_SIZE, EL_RIDE_OPACITY, EL_ALERT_VISIBLE, EL_ALERT_SIZE, EL_ALERT_OPACITY, EL_LANGUE, EL_THEME, EL_ACCENT_R, EL_ACCENT_G, EL_ACCENT_B, EL_RAPPORT_BUG,
+		EL_WIDGET, EL_HUD_UNIQUE, EL_VITESSE_VOYANTS, EL_ENGINE_VISIBLE, EL_OMBRE, EL_TAILLE, EL_OPACITE, EL_DETAILS_MECA, EL_RIDE_VISIBLE, EL_RIDE_RAPPORT, EL_RIDE_SIZE, EL_RIDE_OPACITY, EL_ALERT_VISIBLE, EL_ALERT_SIZE, EL_ALERT_OPACITY, EL_LANGUE, EL_THEME, EL_ACCENT_R, EL_ACCENT_G, EL_ACCENT_B, EL_RAPPORT_BUG,
 		// Onglet ATELIER : qualité des pièces (3.2), puis une ligne par pièce
 		EL_QUALITE, EL_ENTRETIEN_CHAINE, EL_PIECE_0, EL_PIECE_DERNIERE = EL_PIECE_0 + NB_PIECES - 1,
 		// Onglet SUSPENSIONS : les lignes de SetupPilot MX (son ancien menu F2)
@@ -2890,7 +2901,8 @@ namespace
 			g_cfg.touchesTest = !g_cfg.touchesTest;
 			ecrireIniInt("general", "touches_test", g_cfg.touchesTest);
 			break;
-		case EL_HUD_UNIQUE: g_cfg.hudUnique = (g_cfg.hudUnique + (sens < 0 ? 2 : 1)) % 3; ecrireIniInt("interface", "hud_unique", g_cfg.hudUnique); break;   // Bêta 3.5
+		case EL_VITESSE_VOYANTS: g_cfg.vitesseVoyants = !g_cfg.vitesseVoyants; ecrireIniInt("interface", "vitesse_voyants", g_cfg.vitesseVoyants); break;   // 3.1
+		case EL_HUD_UNIQUE: g_cfg.hudUnique = (g_cfg.hudUnique + (sens < 0 ? 3 : 1)) % 4; ecrireIniInt("interface", "hud_unique", g_cfg.hudUnique); break;   // Bêta 3.5
 		case EL_OMBRE: g_cfg.ombreTextes = (g_cfg.ombreTextes + sens + 3) % 3; ecrireIniInt("interface", "ombre_textes", g_cfg.ombreTextes); break;   // Bêta 3.6
 		case EL_WIDGET:
 			g_cfg.afficherWidget = !g_cfg.afficherWidget;
@@ -3176,7 +3188,9 @@ namespace
 		case EL_OMBRE: libelle = L("Ombre des textes", "Text shadow");
 			snprintf(valeur, taille, "%s", g_cfg.ombreTextes == 0 ? L("Auto (fond léger)", "Auto (light background)") : g_cfg.ombreTextes == 1 ? L("Oui", "Yes") : L("Non", "No")); break;
 		case EL_HUD_UNIQUE: libelle = L("Disposition du HUD", "HUD layout");
-			snprintf(valeur, taille, "%s", g_cfg.hudUnique == 2 ? "Smart Dash" : g_cfg.hudUnique ? L("Tout-en-un", "All-in-one") : L("Panneaux séparés", "Separate panels")); break;
+			snprintf(valeur, taille, "%s", g_cfg.hudUnique == 3 ? L("Voyants", "Warning lights") : g_cfg.hudUnique == 2 ? "Smart Dash" : g_cfg.hudUnique ? L("Tout-en-un", "All-in-one") : L("Panneaux séparés", "Separate panels")); break;
+		case EL_VITESSE_VOYANTS: libelle = L("Vitesse et rapport (voyants)", "Speed and gear (lights)");   // 3.1
+			snprintf(valeur, taille, "%s", g_cfg.hudUnique != 3 ? "-" : g_cfg.vitesseVoyants ? L("Affichés", "Shown") : L("Masqués", "Hidden")); break;
 		case EL_WIDGET: libelle = L("HUD global", "All HUD"); snprintf(valeur, taille, "%s", g_cfg.afficherWidget ? L("Affiché", "Shown") : L("Masqué", "Hidden")); break;
 		case EL_TAILLE: libelle = L("Taille", "Size"); snprintf(valeur, taille, "%.0f%%", TAILLES[g_cfg.taille] * 100.0f); break;
 		case EL_OPACITE: libelle = L("Opacité du fond", "Background opacity"); snprintf(valeur, taille, "%d%%", g_cfg.opacite * 10); break;
@@ -3372,10 +3386,25 @@ namespace
 	bool barreCarriereHud() { return g_barreA4 && g_motoConnue; }
 	// En-tête du panneau unique, en lignes : barre de régime, graduations, vitesse/rapport/températures, carrière
 	float lignesEntete() { return 0.75f + 0.8f + 3.1f + (barreCarriereHud() ? 1.35f : 0.0f) + (smartDash() && g_cfg.carbActif ? 1.0f : 0.0f) + 0.2f; }
+	// 3.1 : panneau « Voyants » : 8 voyants (4 x 2) avec leur valeur ; vitesse et rapport en option
+	bool voyants() { return g_cfg.hudUnique == 3; }
+	constexpr float VOY_CELLULE = 2.75f;   // hauteur d'une rangée de voyants, en lignes
+	float lignesVoyants()
+	{
+		if (!g_cfg.actif) return 2.6f;
+		return 0.55f + (g_cfg.vitesseVoyants ? 3.0f : 0.0f) + 2.0f * VOY_CELLULE + (g_reparationRestante > 0.0f ? 1.1f : 0.0f) + 0.15f;
+	}
 	GeomWidget geomWidget()
 	{
 		GeomWidget g;
 		g.s = TAILLES[g_cfg.taille];
+		if (voyants()) {   // 3.1
+			g.l = 24.0f * LARGEUR_CAR * g.s;
+			g.h = lignesVoyants() * HAUTEUR_LIGNE * g.s;
+			g.x = std::clamp(posHudX(), 0.0f, 1.0f - g.l);
+			g.y = std::clamp(posHudY(), 0.0f, 1.0f - g.h);
+			return g;
+		}
 		g.l = (2.0f + (g_cfg.hudUnique ? 28.0f : 22.0f)) * LARGEUR_CAR * g.s;
 		const float titre = (g_cfg.hudUnique ? lignesEntete() : 2.0f) * HAUTEUR_LIGNE * g.s;
 		float barres = 1.5f;   // moteur + les deux pneus
@@ -3742,6 +3771,128 @@ namespace
 		else texte(VERSION_MOD, x1, y + 0.08f * lh, fs * 0.7f, 2, TERTIAIRE);
 	}
 
+	// 3.1 : un voyant : éteint (gris) si tout va bien, orange à surveiller, rouge urgent ; valeur dessous
+	struct Voyant { int sprite; char valeur[16]; int niveau; bool actif; };   // niveau : 0 OK, 1 orange, 2 rouge
+	void remplirVoyants(Voyant v[8])
+	{
+		auto niv = [](float reste) { return reste <= 0.2f ? 2 : reste <= 0.5f ? 1 : 0; };
+		auto pct = [](char* b, float reste) { snprintf(b, 16, "%.0f%%", std::clamp(reste, 0.0f, 1.0f) * 100.0f); };
+		for (int i = 0; i < 8; ++i) { v[i].sprite = SPR_V_MOTEUR + i; v[i].valeur[0] = '\0'; v[i].niveau = 0; v[i].actif = true; }
+		{	// Moteur (+ filtre, pot, vidange, embrayage : ils allument le même voyant)
+			const float r = 1.0f - g_modele.usureMoteur() / 100.0f;
+			if (g_modele.moteurCasse()) { snprintf(v[0].valeur, 16, "%s", L("CASSÉ", "BLOWN")); v[0].niveau = 2; }
+			else { pct(v[0].valeur, r); v[0].niveau = niv(r); }
+			int autre = 0;
+			if (g_cfg.niveauEntretien != 4 && g_filtre.encrassement() >= 70.0f) autre = 1;
+			if (lignePot()) autre = std::max(autre, g_pot.cabosse() >= 60.0f ? 2 : 1);
+			if (typeMoteurEffectif() == MOTEUR_4T && g_cfg.niveauEntretien != 4 && g_huile4T.aFaire()) autre = std::max(autre, 1);
+			if (g_cfg.niveauEmbrayage != EMBRAYAGE_DESACTIVE) {
+				const float re = 1.0f - g_embrayage.usure() / 100.0f;
+				autre = std::max(autre, g_embrayage.chaud() ? 1 : niv(re));
+			}
+			v[0].niveau = std::max(v[0].niveau, autre);
+		}
+		{	// Pneus : le plus usé des deux (+ crevaison, jante voilée, roulements)
+			const bool cav = g_modele.pneuAvantCreve(), car = g_modele.pneuArriereCreve();
+			const float r = std::min(cav ? 0.0f : 1.0f - g_pneus[0].usure() / 100.0f, car ? 0.0f : 1.0f - g_pneus[1].usure() / 100.0f);
+			if (cav || car) { snprintf(v[1].valeur, 16, "%s", cav && car ? L("CREVÉS", "FLAT") : cav ? L("AV CREVÉ", "F FLAT") : L("AR CREVÉ", "R FLAT")); v[1].niveau = 2; }
+			else { pct(v[1].valeur, r); v[1].niveau = niv(r); }
+			if (ligneJantes()) v[1].niveau = std::max(v[1].niveau, std::max(g_roues.voile(0), g_roues.voile(1)) >= 50.0f ? 2 : 1);
+			if (ligneRoulements()) v[1].niveau = std::max(v[1].niveau, 1);
+		}
+		if (g_cfg.niveauFreins == FREINS_DESACTIVES) { v[2].actif = false; snprintf(v[2].valeur, 16, "-"); }
+		else {
+			const float r = 1.0f - g_freins.usure() / 100.0f;
+			pct(v[2].valeur, r); v[2].niveau = std::max(niv(r), g_freins.chauds() ? 1 : 0);
+		}
+		if (g_cfg.niveauChaine == CHAINE_DESACTIVEE) { v[3].actif = false; snprintf(v[3].valeur, 16, "-"); }
+		else if (g_chaine.cassee()) { snprintf(v[3].valeur, 16, "%s", L("CASSÉE", "BROKEN")); v[3].niveau = 2; }
+		else {
+			const float r = 1.0f - g_chaine.usure() / 100.0f;
+			pct(v[3].valeur, r);
+			v[3].niveau = std::max(niv(r), g_chaine.jeuTotal() >= 80.0f ? 2 : g_chaine.aEntretenir() ? 1 : 0);
+		}
+		{	// Température du moteur (alarme du jeu)
+			const float alarme = g_event.m_afEngineTemperatureAlarm[1];
+			const bool est = g_refroid.estimee();
+			snprintf(v[4].valeur, 16, "%s%.0f°", est ? "~" : "", g_tempMoteur);
+			if (alarme > 0.0f && std::isfinite(g_tempMoteur)) v[4].niveau = g_tempMoteur > alarme ? 2 : g_tempMoteur > alarme - 10.0f ? 1 : 0;
+		}
+		if (!g_cfg.carbActif) { v[5].actif = false; snprintf(v[5].valeur, 16, "-"); }
+		else {
+			if (g_carb.dernier() < 0.0f) snprintf(v[5].valeur, 16, "-");
+			else snprintf(v[5].valeur, 16, "%.1fL", g_carb.niveau());
+			const int a = g_carb.alerte();
+			v[5].niveau = a >= 3 ? 2 : a >= 1 ? 1 : 0;
+		}
+		{	// Liquide de refroidissement (+ radiateur percé)
+			snprintf(v[6].valeur, 16, "%.0f%%", g_refroid.niveau());
+			v[6].niveau = g_refroid.niveau() < 40.0f ? 2 : g_refroid.bas() ? 1 : 0;
+			if (g_chocs.radiateurPerce()) v[6].niveau = std::max(v[6].niveau, g_chocs.fuite() >= 50.0f ? 2 : 1);
+		}
+		if (!piloteActif()) { v[7].actif = false; snprintf(v[7].valeur, 16, "-"); }
+		else {	// Pilote : endurance ; blessure grave ou bras tétanisés = rouge
+			const float r = 1.0f - g_pilote.fatigue() / 100.0f;
+			snprintf(v[7].valeur, 16, "%.0f%%", r * 100.0f);
+			v[7].niveau = niv(r);
+			const int i = blessureASoigner();
+			if (i >= 0) v[7].niveau = std::max(v[7].niveau, g_pilote.blessures[static_cast<size_t>(i)].gravite >= pilote::GRAVE ? 2 : 1);
+			if (g_pilote.effets().brasTetanises) v[7].niveau = 2;
+		}
+		if (g_chocs.guidonTordu()) v[1].niveau = std::max(v[1].niveau, 1);   // guidon : avec les roues
+	}
+
+	void dessinerVoyants(const GeomWidget& g)
+	{
+		const float s = g.s, fs = TAILLE_POLICE * s, lh = HAUTEUR_LIGNE * s, cw = LARGEUR_CAR * s;
+		const float x0 = g.x + cw, x1 = g.x + g.l - cw;
+		float y = g.y + 0.45f * lh;
+		if (!g_cfg.actif) {
+			texte(L("CASSE", "DAMAGE"), x0, y + 0.5f * lh, fs, 0, SECONDAIRE);
+			texte(L("DÉSACTIVÉE", "OFF"), x1, y + 0.5f * lh, fs, 2, ATTENTION);
+			return;
+		}
+		char b[32];
+		if (g_cfg.vitesseVoyants) {   // vitesse (grande) et rapport encadré
+			const float l = x1 - x0;
+			snprintf(b, sizeof(b), "%.0f", std::max(0.0f, g_vitesse) * 3.6f);
+			texte(b, x0 + 0.3f * l, y, fs * 2.3f, 1, PRIMAIRE, POLICE_GRASSE);
+			texte("KM/H", x0 + 0.3f * l, y + 2.15f * lh, fs * 0.6f, 1, TERTIAIRE);
+			const float bx = x0 + 0.62f * l, bw = 0.24f * l, by = y + 0.05f * lh, bh = 2.6f * lh, e = 0.0018f * s;
+			rectangle(bx, by, bw, e, ACCENT); rectangle(bx, by + bh - e, bw, e, ACCENT);
+			rectangle(bx, by, e * CARRE, bh, ACCENT); rectangle(bx + bw - e * CARRE, by, e * CARRE, bh, ACCENT);
+			if (g_rapport == 0) snprintf(b, sizeof(b), "N"); else snprintf(b, sizeof(b), "%d", g_rapport);
+			texte(b, bx + bw / 2.0f, by + 0.25f * lh, fs * 1.9f, 1, ACCENT, POLICE_GRASSE);
+			y += 3.0f * lh;
+		}
+		static const unsigned long ETEINT = 0xFF4A4A4A;
+		Voyant v[8];
+		remplirVoyants(v);
+		const float cl = (x1 - x0) / 4.0f, hi = 1.45f * lh;
+		for (int i = 0; i < 8; ++i) {
+			const float cx = x0 + cl * (static_cast<float>(i % 4) + 0.5f);
+			const float cy = y + VOY_CELLULE * lh * static_cast<float>(i / 4);
+			const bool clign = v[i].niveau == 2 && g_cfg.alertes && !clignote();
+			const unsigned long ci = !v[i].actif ? avecAlpha(ETEINT, 0.5f) : v[i].niveau == 2 ? (clign ? avecAlpha(NEGATIF, 0.55f) : NEGATIF)
+			                       : v[i].niveau == 1 ? ATTENTION : ETEINT;
+			icone(v[i].sprite, cx - hi * CARRE / 2.0f, cy, hi, ci);
+			const unsigned long cv = !v[i].actif ? MUET : v[i].niveau == 2 ? NEGATIF : v[i].niveau == 1 ? ATTENTION : TERTIAIRE;
+			const float fv = std::min(fs * 0.78f, fs * 0.78f * (cl * 0.95f) / (std::max<size_t>(1, strlen(v[i].valeur)) * cw * 0.78f));
+			texte(v[i].valeur, cx, cy + hi + 0.12f * lh + (fs * 0.78f - fv) / 2.0f, fv, 1, cv, v[i].niveau ? POLICE_GRASSE : POLICE_NORMALE);
+		}
+		y += 2.0f * VOY_CELLULE * lh;
+		if (g_reparationRestante > 0.0f) {   // réparation en cours : temps et barre
+			if (g_reparationBouge) texte(L("ARRÊTE-TOI POUR RÉPARER", "STOP TO REPAIR"), (x0 + x1) / 2.0f, y, fs * 0.85f, 1, ATTENTION, POLICE_GRASSE);
+			else {
+				snprintf(b, sizeof(b), "%.0f s", std::ceil(g_reparationRestante));
+				icone(SPR_CLE, x0, y + 0.05f * lh, 0.8f * lh, ACCENT);
+				texte(b, x1, y, fs * 0.9f, 2, ACCENT, POLICE_GRASSE);
+				const float p = 1.0f - g_reparationRestante / std::max(1.0f, g_reparationTotale);
+				rectangle(x0 + 0.9f * lh * CARRE, y + 0.45f * lh, (x1 - x0 - 6.0f * cw) * p, 0.14f * lh, ACCENT);
+			}
+		}
+	}
+
 	void dessinerWidget()
 	{
 		const GeomWidget g = geomWidget();
@@ -3759,6 +3910,7 @@ namespace
 			rectangle(g.x + g.l - e * CARRE, g.y, e * CARRE, g.h, NEGATIF);
 		}
 
+		if (voyants()) { dessinerVoyants(g); return; }   // 3.1
 		float y = g.y;
 		if (g_cfg.hudUnique) {
 			y = dessinerEnteteUnique(g, x0, x1, y);   // Bêta 3.5 : régime, vitesse, rapport, températures, carrière
