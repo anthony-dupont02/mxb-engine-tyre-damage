@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions
-title MXB Rider Fatigue 0.2 (test) - Installation
+title MXB Rider Fatigue 0.3 (test) - Installation
 set "ICI=%~dp0"
 if not exist "%ICI%plugins\mxb_rider_fatigue.dlo" ( echo Extract the zip first. / Decompresse d'abord le zip. & pause & exit /b 1 )
 set "JEU="
@@ -13,7 +13,7 @@ set "PL=%JEU%\plugins"
 tasklist /FI "IMAGENAME eq mxbikes.exe" 2>nul | find /I "mxbikes.exe" >nul
 if not errorlevel 1 ( echo Close MX Bikes first / Ferme d'abord MX Bikes. & pause & exit /b 1 )
 echo.
-echo MXB Rider Fatigue 0.2 - TEST VERSION / VERSION DE TEST
+echo MXB Rider Fatigue 0.3 - TEST VERSION / VERSION DE TEST
 echo It shows rider fatigue and injuries. It does NOT change your inputs.
 echo Il affiche la fatigue et les blessures du pilote. Il ne modifie PAS tes commandes.
 echo.

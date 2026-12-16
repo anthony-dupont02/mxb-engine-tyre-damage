@@ -2,6 +2,40 @@
 par / by cross6200
 ==============================================================
 
+3.1 (en preparation) - pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
+FR
+- Bras gauche et droit separes : droit = gaz et frein avant (effet sur
+  gaz et frein), gauche = embrayage et guidon. Messages par bras.
+- Jambes et dos (receptions surtout). Hydratation selon l'effort et la
+  temperature de l'air de la session : sous 50 %, fatigue plus rapide ; on
+  boit hors de la piste seulement (stand, menus, jeu ferme).
+- Condition physique selon le grade de carriere : Sans grade = base,
+  puis Debutant, Amateur, Confirme, Professionnel, Legende MX (jusqu'a
+  -30 % de fatigue, recuperation +30 %, moins de blessures). Menu CASSE >
+  PILOTE > Condition physique.
+- Guerison Arcade / Realiste / Hardcore (Realiste = durees 3.0) ; le
+  temps restant des blessures suit le mode.
+- Historique des 10 dernieres blessures (sauvegarde).
+- Moins de fatigue : seules les vraies grosses receptions comptent (plus
+  les bosses), au plus 1,5 % par minute ; une chute ajoute 0,5 a 5 % au
+  lieu de 2 a 16 %.
+- Sauvegardes 3.0 relues ; nouvelles cles dans [pilote].
+EN
+- Separate left and right arms: right = throttle and front brake (effect
+  on throttle and brake), left = clutch and bars. Per-arm messages.
+- Legs and back (mostly landings). Hydration from effort and the session
+  air temperature: below 50 %, faster fatigue; you only drink off track
+  (pits, menus, game closed).
+- Fitness from the career rank: No rank = base, then Beginner, Amateur,
+  Experienced, Professional, MX Legend (up to -30 % fatigue, +30 %
+  recovery, fewer injuries). DAMAGE menu > RIDER > Fitness.
+- Arcade / Realistic / Hardcore healing (Realistic = 3.0 times); the
+  remaining injury time follows the mode.
+- History of the last 10 injuries (saved).
+- Less fatigue: only real big landings count (no longer bumps), at most
+  1.5 % per minute; a crash adds 0.5 to 5 % instead of 2 to 16 %.
+- 3.0 saves read back; new keys in [pilote].
+
 3.0 RC7 (decembre 2026) - version candidate / release candidate
 FR
 - Fatigue et blessures du pilote integrees (ex-mod de test MXB Rider

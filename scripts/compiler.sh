@@ -13,11 +13,13 @@ python3 outils/traductions.py src/casse.cpp /tmp/traductions_verif.h >/dev/null
 cmp -s /tmp/traductions_verif.h src/traductions.h || { echo "src/traductions.h n'est pas à jour : python3 outils/traductions.py src/casse.cpp src/traductions.h"; exit 1; }
 python3 outils/traductions_lab.py src/setuppilot /tmp/traductions_lab_verif.h >/dev/null
 cmp -s /tmp/traductions_lab_verif.h src/setuppilot/traductions_lab.h || { echo "src/setuppilot/traductions_lab.h n'est pas à jour"; exit 1; }
+python3 mods/rider_fatigue/outils/traductions_rider.py mods/rider_fatigue/src/rider_fatigue.cpp /tmp/traductions_rider_verif.h >/dev/null
+cmp -s /tmp/traductions_rider_verif.h mods/rider_fatigue/src/traductions_rider.h || { echo "mods/rider_fatigue/src/traductions_rider.h n'est pas à jour"; exit 1; }
 
 # 2. Tests de la logique (Linux, sans le jeu)
 cmake -S . -B build-tests -DMXB_TESTS=ON -DCMAKE_BUILD_TYPE=Release >/dev/null
-cmake --build build-tests -j"$(nproc)" --target tests test_stp test_alpha2 test_alpha3 test_equilibre test_pilote test_secours test_garage test_reperage >/dev/null
-for t in tests test_stp test_alpha2 test_alpha3 test_equilibre test_pilote test_secours test_garage test_reperage; do
+cmake --build build-tests -j"$(nproc)" --target tests test_stp test_alpha2 test_alpha3 test_equilibre test_pilote test_secours test_garage test_reperage test_traductions_rider >/dev/null
+for t in tests test_stp test_alpha2 test_alpha3 test_equilibre test_pilote test_secours test_garage test_reperage test_traductions_rider; do
   d="$(mktemp -d)"; (cd "$d" && "$RACINE/build-tests/$t" >"$d/sortie.txt" 2>&1) || { cat "$d/sortie.txt"; echo "ÉCHEC : $t"; exit 1; }
   echo "OK  $t"; rm -rf "$d"
 done
@@ -33,7 +35,7 @@ x86_64-w64-mingw32-objdump -p build-win/mxb_engine_damage.dlo | grep -qi "DLL Na
 # 4. Zip public
 python3 scripts/paquet.py build-win "$VERSION" dist
 # Mod de test séparé : MXB Rider Fatigue (sa propre version)
-python3 scripts/paquet_rider.py build-win "0.2 test" dist
+python3 scripts/paquet_rider.py build-win "0.3 test" dist
 python3 scripts/paquet_garage.py build-win "0.3 test" dist
 python3 scripts/paquet_visual.py build-win "0.7 test" dist
 ( cd build-win && sha256sum mxb_engine_damage.dlo mxb_engine_damage.dli )
