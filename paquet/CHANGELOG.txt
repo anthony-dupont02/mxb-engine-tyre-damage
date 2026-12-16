@@ -23,6 +23,12 @@ FR
 - Onglet PILOTE : lignes Guerison et Condition physique, etat de chaque bras,
   jambes / dos, hydratation et 3 dernieres blessures. Voyant pilote orange
   et « EAU » quand tu es deshydrate.
+- Freins : plaquettes et disques separes. Le disque s'use ~5 fois moins vite,
+  mais bien plus vite quand les plaquettes sont finies (au-dela de 90 % :
+  message « PLAQUETTES FINIES : LE DISQUE S'ABIME ») ou qu'il surchauffe. Un
+  disque use freine jusqu'a 15 % de moins et chauffe plus vite. Nouvelle
+  piece « Disques de frein » a l'atelier (140 cr) ; voyant et barre des
+  freins = le pire des deux. Anciennes sauvegardes : disques neufs.
 EN
 - Separate left and right arms: right = throttle and front brake (effect
   on throttle and brake), left = clutch and bars. Per-arm messages.
@@ -41,6 +47,11 @@ EN
 
 - RIDER tab: Healing and Fitness lines, each arm, legs / back, hydration and
   the last 3 injuries. Rider light amber and "WATER" when dehydrated.
+- Brakes: pads and discs are separate. The disc wears ~5 times slower, but
+  much faster once the pads are gone (over 90 %: "PADS GONE: DISC DAMAGE")
+  or when it overheats. A worn disc brakes up to 15 % less and heats up
+  faster. New "Brake discs" part in the workshop (140 cr); brake light and
+  bar show the worse of the two. Old saves: new discs.
 
 3.1 beta 1 (decembre 2026) - version de test / test build
 FR

@@ -285,6 +285,29 @@ int main()
 		for (int i = 0; i < 1000; ++i) f.mettreAJour(1.0f, 20.0f, 0.01f);
 		VERIFIER(f.usure() == 0.0f);
 	}
+	// 21b. 3.1 : disques. ~5 fois moins vite que les plaquettes ; métal contre métal = bien plus vite ;
+	//      disque usé = freine moins et chauffe plus ; réparations séparées
+	{
+		ModeleFreins f;
+		for (int i = 0; i < 2000; ++i) f.mettreAJour(0.6f, 15.0f, 0.01f);
+		printf("Freins : plaquettes %.2f %%, disque %.2f %%\n", f.usure(), f.disque());
+		VERIFIER(f.disque() > 0.0f && f.disque() < f.usure() * 0.3f && f.disque() > f.usure() * 0.1f);
+		ModeleFreins neuf, fini; fini.user(100.0f);
+		for (int i = 0; i < 500; ++i) { neuf.mettreAJour(0.6f, 15.0f, 0.01f); fini.mettreAJour(0.6f, 15.0f, 0.01f); }
+		VERIFIER(fini.metalContreMetal() && !neuf.metalContreMetal() && fini.disque() > neuf.disque() * 4.0f);
+		ModeleFreins d; d.userDisque(50.0f); VERIFIER(d.facteur() == 1.0f);
+		d.userDisque(100.0f); VERIFIER(std::fabs(d.facteur() - 0.85f) < 0.001f && d.pire() == 100.0f);
+		d.user(50.0f); VERIFIER(std::fabs(d.facteur() - 0.85f * 0.85f) < 0.001f);
+		ModeleFreins froid, fin; fin.userDisque(100.0f);
+		for (int i = 0; i < 300; ++i) { froid.mettreAJour(1.0f, 20.0f, 0.01f); fin.mettreAJour(1.0f, 20.0f, 0.01f); }
+		VERIFIER(fin.chaleur() > froid.chaleur() * 1.3f);
+		d.reparerPlaquettes(); VERIFIER(d.usure() == 0.0f && d.disque() == 100.0f);
+		d.reparerDisque(); VERIFIER(d.disque() == 0.0f);
+		d.user(40.0f); d.userDisque(40.0f); d.reparer(); VERIFIER(d.pire() == 0.0f);
+		ModeleFreins off; off.reglages.multiplicateurUsure = 0.0f; off.user(100.0f);
+		for (int i = 0; i < 1000; ++i) off.mettreAJour(1.0f, 20.0f, 0.01f);
+		VERIFIER(off.disque() == 0.0f);
+	}
 	// 22. Manette : le frein (LT) est réduit, l'accélérateur (RT) non
 	{
 		EtatCasse2 e{};

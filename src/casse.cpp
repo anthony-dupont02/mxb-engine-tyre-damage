@@ -205,13 +205,13 @@ namespace
 	// --- Atelier (1.4) : pièces achetées avec des crédits gagnés en roulant -----------
 	enum { P_PNEU_AV = 1, P_PNEU_AR = 2, P_FREINS = 4, P_EMBRAYAGE = 8, P_PISTON = 16, P_MOTEUR = 32, P_CHAINE = 64,
 	       P_RADIATEUR = 128, P_GUIDON = 256, P_RADIATEUR_D = 512, P_FILTRE = 1024, P_JOINTS = 2048,
-	       P_JANTE_AV = 4096, P_JANTE_AR = 8192, P_ROULEMENTS = 16384, P_ECHAPPEMENT = 32768, P_LIQUIDE = 65536, P_TOUT = 131071 };
-	constexpr int NB_PIECES = 17;
+	       P_JANTE_AV = 4096, P_JANTE_AR = 8192, P_ROULEMENTS = 16384, P_ECHAPPEMENT = 32768, P_LIQUIDE = 65536, P_DISQUES = 131072, P_TOUT = 262143 };   // 3.1 : disques de frein
+	constexpr int NB_PIECES = 18;
 	const int BITS_PIECES[NB_PIECES] = {P_PNEU_AV, P_PNEU_AR, P_FREINS, P_EMBRAYAGE, P_CHAINE, P_PISTON, P_MOTEUR, P_RADIATEUR, P_RADIATEUR_D, P_GUIDON, P_FILTRE, P_JOINTS,
-	                                    P_JANTE_AV, P_JANTE_AR, P_ROULEMENTS, P_ECHAPPEMENT, P_LIQUIDE};
-	const int PRIX_PIECES[NB_PIECES] = {60, 60, 80, 150, 120, 250, 800, 80, 80, 40, 30, 90, 120, 140, 60, 110, 15};
+	                                    P_JANTE_AV, P_JANTE_AR, P_ROULEMENTS, P_ECHAPPEMENT, P_LIQUIDE, P_DISQUES};
+	const int PRIX_PIECES[NB_PIECES] = {60, 60, 80, 150, 120, 250, 800, 80, 80, 40, 30, 90, 120, 140, 60, 110, 15, 140};
 	constexpr int PIECE_PISTON = 5, PIECE_MOTEUR = 6, PIECE_RADIATEUR = 7, PIECE_RADIATEUR_D = 8, PIECE_GUIDON = 9, PIECE_FILTRE = 10, PIECE_JOINTS = 11,
-	              PIECE_JANTE_AV = 12, PIECE_JANTE_AR = 13, PIECE_ROULEMENTS = 14, PIECE_ECHAPPEMENT = 15, PIECE_LIQUIDE = 16;
+	              PIECE_JANTE_AV = 12, PIECE_JANTE_AR = 13, PIECE_ROULEMENTS = 14, PIECE_ECHAPPEMENT = 15, PIECE_LIQUIDE = 16, PIECE_DISQUES = 17;
 	// Bêta 3.2 : pièces renforcées (60 % plus chères, s'usent et s'abîment 40 % moins)
 	constexpr float RENFORT = 0.6f, SURCOUT_RENFORT = 1.6f;
 	// 3.0 RC6 : pièces d'occasion (moitié prix, s'usent et s'abîment 50 % plus vite). Qualité : 0 standard, 1 renforcée, 2 occasion
@@ -228,9 +228,9 @@ namespace
 	const float MULT_ENTRETIEN[5] = {6.0f, 1.0f, 0.5f, 0.25f, 0.0f};
 	const char* const NOMS_PIECES[2][NB_PIECES] = {
 		{"Pneu avant", "Pneu arrière", "Plaquettes de frein", "Kit embrayage", "Kit chaîne", "Piston + segments", "Moteur reconstruit", "Radiateur gauche", "Radiateur droit", "Guidon", "Filtre à air", "Joints de fourche",
-	                                              "Jante avant", "Jante arrière", "Roulements de roue", "Échappement", "Liquide de refroidissement"},
+	                                              "Jante avant", "Jante arrière", "Roulements de roue", "Échappement", "Liquide de refroidissement", "Disques de frein"},
 		{"Front tyre", "Rear tyre", "Brake pads", "Clutch kit", "Chain kit", "Piston + rings", "Engine rebuild", "Left radiator", "Right radiator", "Handlebar", "Air filter", "Fork seals",
-	                                              "Front rim", "Rear rim", "Wheel bearings", "Exhaust", "Coolant"}};
+	                                              "Front rim", "Rear rim", "Wheel bearings", "Exhaust", "Coolant", "Brake discs"}};
 	// 2.1 : bouton de manette du tear-off (masques XInput), caché au jeu
 	constexpr int NB_BOUTONS_MANETTE = 8;
 	const unsigned int MASQUES_MANETTE[NB_BOUTONS_MANETTE] = {0, 0x0001, 0x0002, 0x0004, 0x0008, 0x0040, 0x0080, 0x0020};
@@ -284,7 +284,7 @@ namespace
 	const float FORCE_VIBRATIONS[3] = {0.0f, 0.5f, 1.0f};
 	const int DUREES_REPARATION[5] = {0, 10, 20, 30, -1};   // 3.6 : -1 = selon les pièces
 	// Bêta 3.6 : temps de pose de chaque pièce (s), pour « Selon les pièces »
-	const int TEMPS_PIECES[NB_PIECES] = {8, 10, 6, 15, 10, 30, 60, 10, 10, 5, 3, 15, 12, 14, 10, 8, 3};
+	const int TEMPS_PIECES[NB_PIECES] = {8, 10, 6, 15, 10, 30, 60, 10, 10, 5, 3, 15, 12, 14, 10, 8, 3, 12};
 
 	const char* const NOMS_SOLIDITE[2][4] = {{"Fragile", "Normal", "Solide", "Très solide"}, {"Fragile", "Normal", "Strong", "Very strong"}};
 	const float USURE_RUPTEUR[4] = {1.5f, 0.75f, 0.4f, 0.2f};   // anciennes valeurs (repérage du niveau)
@@ -635,6 +635,7 @@ namespace
 	{
 		g_freins.reglages.multiplicateurUsure = MULT_USURE_FREINS[g_cfg.niveauFreins] * facteurRenfort(P_FREINS) * facteursMoto(g_cylindree).freins;
 		g_freins.reglages.multiplicateurChauffe = MULT_CHAUFFE_FREINS[g_cfg.niveauFreins];
+		g_freins.reglages.multiplicateurDisque = facteurRenfort(P_DISQUES) / std::max(0.01f, facteurRenfort(P_FREINS));   // 3.1 : qualité propre au disque
 	}
 
 	constexpr int NB_PALIERS = 5, NB_OBJECTIFS = 8;
@@ -1285,6 +1286,7 @@ namespace
 	{
 		const float chaleur = g_freins.facteurChaleur(), usure = g_freins.facteurUsure();
 		if (g_pneus[0].adherence() < std::min(chaleur, usure)) return L("Pneu avant", "Front tyre");
+		if (g_freins.facteurDisque() < std::min(chaleur, usure)) return L("Disques de frein", "Brake discs");   // 3.1
 		return chaleur < usure ? L("Freins chauds", "Brakes hot") : L("Plaquettes de frein", "Brake pads");
 	}
 
@@ -1912,6 +1914,7 @@ namespace
 		const bool garder = g_cfg.usureConservee != 0;
 		ecrire("moteur", garder ? g_modele.usureMoteur() : 0.0f);
 		ecrire("freins", garder ? g_freins.usure() : 0.0f);
+		ecrire("disques", garder ? g_freins.disque() : 0.0f);   // 3.1
 		ecrire("embrayage", garder ? g_embrayage.usure() : 0.0f);
 		ecrire("pneu_av", garder && g_modele.pneuAvantCreve() ? 1.0f : 0.0f);
 		ecrire("pneu_ar", garder && g_modele.pneuArriereCreve() ? 1.0f : 0.0f);
@@ -2019,6 +2022,7 @@ namespace
 			g_modele.restaurer(lireFloat(s, "moteur", 0.0f, chemin), lireFloat(s, "pneu_av", 0.0f, chemin) > 0.5f,
 			                   lireFloat(s, "pneu_ar", 0.0f, chemin) > 0.5f);
 			g_freins.user(lireFloat(s, "freins", 0.0f, chemin));
+			g_freins.userDisque(lireFloat(s, "disques", 0.0f, chemin));   // 3.1 : absent des anciennes sauvegardes = neuf
 			g_embrayage.user(lireFloat(s, "embrayage", 0.0f, chemin));
 			g_pneus[0].user(lireFloat(s, "usure_pneu_av", 0.0f, chemin));
 			g_pneus[1].user(lireFloat(s, "usure_pneu_ar", 0.0f, chemin));
@@ -2076,7 +2080,9 @@ namespace
 		if (pieces & P_PNEU_AR) { g_modele.reparerPneu(1); g_pneus[1].reparer(); }
 		if (pieces & P_CHAINE) g_chaine.reparer();
 		appliquerUsurePneus();
-		if (pieces & P_FREINS) g_freins.reparer();
+		if ((pieces & (P_FREINS | P_DISQUES)) == (P_FREINS | P_DISQUES)) g_freins.reparer();   // 3.1 : plaquettes et disques séparés
+		else if (pieces & P_FREINS) g_freins.reparerPlaquettes();
+		else if (pieces & P_DISQUES) g_freins.reparerDisque();
 		if (pieces & P_EMBRAYAGE) g_embrayage.reparer();
 		if (pieces & P_RADIATEUR) g_chocs.reparerRadiateur(0);
 		if (pieces & P_RADIATEUR_D) g_chocs.reparerRadiateur(1);
@@ -2242,6 +2248,7 @@ namespace
 			if (g_chaine.cassee()) { snprintf(txt, taille, "%s", L("cassée", "broken")); return true; }
 			return pourcent(g_chaine.usure());
 		case P_FREINS: return pourcent(g_freins.usure());
+		case P_DISQUES: return pourcent(g_freins.disque());   // 3.1
 		case P_EMBRAYAGE: return pourcent(g_embrayage.usure());
 		case P_PISTON: {
 			if (g_modele.moteurCasse()) { snprintf(txt, taille, "%s", L("moteur cassé", "engine blown")); return false; }
@@ -2465,6 +2472,7 @@ namespace
 			{PIECE_JANTE_AV, g_roues.abimee(0)}, {PIECE_JANTE_AR, g_roues.abimee(1)},
 			{PIECE_ROULEMENTS, g_roues.jeu(0) || g_roues.jeu(1)}, {PIECE_ECHAPPEMENT, g_pot.abime()},
 			{PIECE_LIQUIDE, g_refroid.bas() && !g_chocs.radiateurPerce()},
+			{PIECE_DISQUES, g_freins.disque() >= 50.0f},   // 3.1
 		}};
 	}
 
@@ -2484,6 +2492,7 @@ namespace
 			{PIECE_FILTRE, g_cfg.niveauEntretien != 4 && aPrevoir(g_filtre.encrassement(), {35.0f, 50.0f})},
 			{PIECE_JOINTS, g_cfg.niveauEntretien != 4 && aPrevoir(g_joints.usure(), {45.0f, 60.0f})},
 			{PIECE_ROULEMENTS, g_cfg.niveauRoues != 4 && aPrevoir(std::max(g_roues.roulement(0), g_roues.roulement(1)), {55.0f, 70.0f})},
+			{PIECE_DISQUES, aPrevoir(g_freins.disque(), {35.0f, 50.0f})},   // 3.1
 		};
 		int n = 0;
 		for (const P& x : p) if (x.v && n < max) liste[n++] = x.i;
@@ -3481,7 +3490,7 @@ namespace
 	bool aAlerter()
 	{
 		return g_modele.moteurCasse() || g_modele.pneuAvantCreve() || g_modele.pneuArriereCreve() ||
-		       g_freins.usure() >= 50.0f || g_embrayage.usure() >= 50.0f || g_chaine.usure() >= 80.0f ||
+		       g_freins.pire() >= 50.0f || g_embrayage.usure() >= 50.0f || g_chaine.usure() >= 80.0f ||
 		       g_pneus[0].usure() >= 80.0f || g_pneus[1].usure() >= 80.0f || g_chocs.fuite() >= 10.0f || g_chocs.guidonTordu() ||
 		       g_filtre.encrassement() >= 70.0f || g_joints.fuient() ||
 		       g_roues.voilee(0) || g_roues.voilee(1) || g_roues.jeu(0) || g_roues.jeu(1) || g_pot.cabosse() >= 60.0f || g_refroid.bas();
@@ -3881,7 +3890,7 @@ namespace
 		}
 		// Freins : ce qu'il reste ; CHAUDS en orange
 		if (lignesFreins()) {
-			const float reste = 1.0f - g_freins.usure() / 100.0f;
+			const float reste = 1.0f - g_freins.pire() / 100.0f;   // 3.1 : plaquettes ou disque, le pire
 			const bool chauds = g_freins.chauds();
 			if (chauds) snprintf(buf, sizeof(buf), "%s %.0f %%", L("CHAUDS", "HOT"), reste * 100.0f);
 			else snprintf(buf, sizeof(buf), "%.0f %%", reste * 100.0f);
@@ -3993,7 +4002,7 @@ namespace
 		}
 		if (g_cfg.niveauFreins == FREINS_DESACTIVES) { v[2].actif = false; snprintf(v[2].valeur, 16, "-"); }
 		else {
-			const float r = 1.0f - g_freins.usure() / 100.0f;
+			const float r = 1.0f - g_freins.pire() / 100.0f;   // 3.1 : plaquettes ou disque
 			pct(v[2].valeur, r); v[2].niveau = std::max(niv(r), g_freins.chauds() ? 1 : 0);
 		}
 		// Joints de fourche qui fuient : l'huile salit le frein avant (voyant freins s'ils n'ont pas le leur)
@@ -4901,7 +4910,7 @@ namespace
 			{L("PNEU AV", "FRONT TYRE"), g_modele.pneuAvantCreve()?100.0f:g_pneus[0].usure(), g_cfg.actif!=0},
 			{L("PNEU AR", "REAR TYRE"), g_modele.pneuArriereCreve()?100.0f:g_pneus[1].usure(), g_cfg.actif!=0},
 			{L("CHAÎNE", "CHAIN"), g_chaine.cassee()?100.0f:g_chaine.usure(), g_cfg.actif && g_cfg.niveauChaine!=CHAINE_DESACTIVEE},
-			{L("FREINS", "BRAKES"), g_freins.usure(), g_cfg.actif && g_cfg.niveauFreins!=FREINS_DESACTIVES},
+			{L("FREINS", "BRAKES"), g_freins.pire(), g_cfg.actif && g_cfg.niveauFreins!=FREINS_DESACTIVES},
 			{L("EMBRAYAGE", "CLUTCH"), g_embrayage.usure(), g_cfg.actif && g_cfg.niveauEmbrayage!=EMBRAYAGE_DESACTIVE}
 		};
 		for(int i=0;i<6;++i) {
@@ -6020,15 +6029,26 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 
 		// --- Freins : chauffent quand on freine fort, s'usent à la longue
 		const bool etaientChauds = g_freins.chauds();
-		const float usureAvant = g_freins.usure();
+		const float usureAvant = g_freins.usure(), disqueAvant = g_freins.disque();
+		const bool metalAvant = g_freins.metalContreMetal();
 		g_freins.mettreAJour(std::max(d.m_fFrontBrake, d.m_fRearBrake * 0.7f), g_vitesse, dt);
 		g_bilan.usureFreins += std::max(0.0f, g_freins.usure() - usureAvant);
 		if (g_freins.chauds()) g_bilan.tempsFreinsChauds += dt;
 		if (g_freins.chauds() && !etaientChauds) { afficherMessage(L("FREINS CHAUDS", "BRAKES OVERHEATING"), ATTENTION, 2500); journal("Freins chauds"); jouerSon(SON_FREINS); }
 		for (float seuil : {50.0f, 80.0f, 100.0f})
 			if (usureAvant < seuil && g_freins.usure() >= seuil) {
-				afficherMessage(L("FREINS USÉS", "BRAKES WORN"), seuil >= 80.0f ? NEGATIF : ATTENTION, 3000);
-				journal("Freins usés à %.0f %%", seuil);
+				afficherMessage(L("PLAQUETTES USÉES", "BRAKE PADS WORN"), seuil >= 80.0f ? NEGATIF : ATTENTION, 3000);
+				journal("Plaquettes usées à %.0f %%", seuil);
+			}
+		// 3.1 : plaquettes finies = métal contre métal, le disque s'abîme vite
+		if (g_freins.metalContreMetal() && !metalAvant) {
+			afficherMessage(L("PLAQUETTES FINIES : LE DISQUE S'ABÎME", "PADS GONE: DISC DAMAGE"), NEGATIF, 4000);
+			journal("Plaquettes finies (%.0f %%) : métal contre métal", g_freins.usure());
+		}
+		for (float seuil : {50.0f, 80.0f})
+			if (disqueAvant < seuil && g_freins.disque() >= seuil) {
+				afficherMessage(L("DISQUES DE FREIN USÉS", "BRAKE DISCS WORN"), seuil >= 80.0f ? NEGATIF : ATTENTION, 3000);
+				journal("Disques usés à %.0f %%", seuil);
 			}
 
 		// --- Embrayage : chauffe quand on le fait patiner en charge
