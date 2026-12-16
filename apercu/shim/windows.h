@@ -22,6 +22,9 @@ struct SRWLOCK { int x; };
 inline void AcquireSRWLockExclusive(SRWLOCK*) {} inline void ReleaseSRWLockExclusive(SRWLOCK*) {}
 inline void AcquireSRWLockShared(SRWLOCK*) {} inline void ReleaseSRWLockShared(SRWLOCK*) {}
 extern ULONGLONG g_fakeTick; inline ULONGLONG GetTickCount64() { return g_fakeTick; }
+union LARGE_INTEGER { long long QuadPart; };
+inline int QueryPerformanceFrequency(LARGE_INTEGER* f) { f->QuadPart = 1000; return 1; }
+inline int QueryPerformanceCounter(LARGE_INTEGER* t) { t->QuadPart = (long long)g_fakeTick; return 1; }
 inline void GetLocalTime(SYSTEMTIME* s) { *s = {0, 0, 0, 2026, 12, 8}; }
 #ifdef MXB_SHIM_INI_TEST
 #include <map>

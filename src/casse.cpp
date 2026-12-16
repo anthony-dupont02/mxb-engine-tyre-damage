@@ -515,13 +515,31 @@ namespace
 
 	// 3.1 : chronomètre de diagnostic. Une sauvegarde ou un calcul du mod de plus de 40 ms est noté
 	// dans le journal (« Lent : ... »), pour savoir si un blocage de l'image vient du mod.
+	// Précis à la milliseconde (QueryPerformanceCounter). Avec étapes() : détail des étapes si c'est lent.
+	inline double maintenantMs()
+	{
+		static LARGE_INTEGER f = [] { LARGE_INTEGER x; QueryPerformanceFrequency(&x); return x; }();
+		LARGE_INTEGER t; QueryPerformanceCounter(&t);
+		return f.QuadPart ? static_cast<double>(t.QuadPart) * 1000.0 / static_cast<double>(f.QuadPart) : static_cast<double>(GetTickCount64());
+	}
 	struct Chrono
 	{
-		const char* quoi; ULONGLONG debut;
-		explicit Chrono(const char* q) : quoi(q), debut(GetTickCount64()) {}
-		~Chrono() { const ULONGLONG d = GetTickCount64() - debut; if (d >= 40) journal("Lent : %s %llu ms", quoi, static_cast<unsigned long long>(d)); }
+		const char* quoi; double debut, dernier;
+		char detail[160] = "";
+		explicit Chrono(const char* q) : quoi(q), debut(maintenantMs()), dernier(debut) {}
+		void etape(const char* nom)   // note la durée depuis l'étape précédente (si elle compte)
+		{
+			const double t = maintenantMs(), d = t - dernier; dernier = t;
+			if (d >= 5.0) { const size_t n = strlen(detail); snprintf(detail + n, sizeof(detail) - n, "%s%s %.0f", n ? ", " : "", nom, d); }
+		}
+		~Chrono()
+		{
+			const double d = maintenantMs() - debut;
+			if (d >= 40.0) journal("Lent : %s %.0f ms%s%s%s", quoi, d, detail[0] ? " (" : "", detail, detail[0] ? ")" : "");
+		}
 		Chrono(const Chrono&) = delete; Chrono& operator=(const Chrono&) = delete;
 	};
+	Chrono* g_chronoTelemetrie = nullptr;   // pour noter des étapes depuis les fonctions appelées
 
 	void afficherMessage(const char* texte, unsigned long couleur, DWORD dureeMs)
 	{
@@ -5955,6 +5973,8 @@ void RaceClassification(void* _pData, int _iDataSize, void* _pArray, int _iElemS
 void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 {
 	Chrono chrono("télémétrie");   // 3.1 : diagnostic des blocages
+	g_chronoTelemetrie = &chrono;
+	struct Fin { ~Fin() { g_chronoTelemetrie = nullptr; } } fin;
 	// La télémétrie reçue reflète les commandes déjà envoyées au jeu.
 	AcquireSRWLockShared(&g_verrou);
 	const EtatCasse2 commandes = g_etatPublie;
@@ -5962,6 +5982,7 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 	Lab_ContexteCommandes(commandes.base.actif ? commandes.base.facteurGaz : 1.0f,
 	                      commandes.base.actif ? commandes.facteurFrein : 1.0f);
 	Lab_RunTelemetry(_pData, _iDataSize, _fTime, _fPos);
+	chrono.etape("SetupPilot");
 	try {
 		if (!_pData || _iDataSize <= 0) return;
 		SPluginsBikeData_t d{};
@@ -6018,12 +6039,18 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 				if (g_cfg.alertes) jouerSon(SON_ALERTE);
 			}
 		}
-		if (d.m_iCrashed && !g_chutePrecedente) { ++g_cpt.chutes; surChute(g_vitesse); chutePilote(g_vitesse); }
+		chrono.etape("début");
+		if (d.m_iCrashed && !g_chutePrecedente) {
+			++g_cpt.chutes;
+			surChute(g_vitesse); chrono.etape("chute moto");
+			chutePilote(g_vitesse); chrono.etape("chute pilote");
+		}
 		if (!d.m_iCrashed) g_chocs.rouler(g_vitesse, e.roueAuSol[0] || e.roueAuSol[1], dt);
 		if (!d.m_iCrashed && g_vitesse > 1.0f)   // 3.0 RC7 : fatigue du pilote
 			roulerPilote(dt, d.m_fThrottle, d.m_fFrontBrake, d.m_fRearBrake, std::fabs(d.m_fSteer) / 30.0f, d.m_fClutch,
 			             std::max(std::fabs(d.m_afSuspVelocity[0]), std::fabs(d.m_afSuspVelocity[1])));
 		const int evts = g_modele.mettreAJour(e);
+		chrono.etape("moteur");
 		if (evts & EVT_ATTERRISSAGE) ++g_cpt.receptions;
 		if (evts & (EVT_CREVAISON_AV | EVT_CREVAISON_AR)) ++g_cpt.crevaisons;
 		if (evts & EVT_MOTEUR_CASSE) ++g_cpt.moteurs;
@@ -6147,8 +6174,11 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 			minute += dt;
 			if (usureMinute < 0.0f) usureMinute = g_modele.usureMoteur();
 			if (minute >= 60.0f) {
-				journal("Usure moteur %.1f %% (+%.2f %% cette minute), freins %.1f %%",
-				        g_modele.usureMoteur(), g_modele.usureMoteur() - usureMinute, g_freins.usure());
+				const float delta = g_modele.usureMoteur() - usureMinute;
+				if (delta < 0.0f)   // 3.1 : réparé pendant la minute (avant : « +-6.57 % »)
+					journal("Usure moteur %.1f %% (réparé cette minute), freins %.1f %%", g_modele.usureMoteur(), g_freins.usure());
+				else
+					journal("Usure moteur %.1f %% (+%.2f %% cette minute), freins %.1f %%", g_modele.usureMoteur(), delta, g_freins.usure());
 				minute = 0.0f;
 				usureMinute = g_modele.usureMoteur();
 			}
@@ -6158,6 +6188,7 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 		const bool etaientChauds = g_freins.chauds();
 		const float usureAvant = g_freins.usure(), disqueAvant = g_freins.disque();
 		const bool metalAvant = g_freins.metalContreMetal();
+		chrono.etape("chocs, sauvegarde");
 		g_freins.mettreAJour(std::max(d.m_fFrontBrake, d.m_fRearBrake * 0.7f), g_vitesse, dt);
 		g_bilan.usureFreins += std::max(0.0f, g_freins.usure() - usureAvant);
 		if (g_freins.chauds()) g_bilan.tempsFreinsChauds += dt;
@@ -6360,6 +6391,7 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 			Lab_EtatMeca((g_joints.fuient() ? 1 : 0) | (g_roues.voilee(0) ? 2 : 0) | (g_roues.voilee(1) ? 4 : 0) |
 			             (g_amort.chaud() ? 8 : 0) | (g_roues.jeu(0) || g_roues.jeu(1) ? 16 : 0));
 		}
+		chrono.etape("usure");
 		float decalagePilote = 0.0f;
 		if (piloteActif()) {   // 3.0 RC7 : blessures et bras tétanisés sur les commandes
 			const pilote::Effets ep = g_pilote.effets();
@@ -6368,6 +6400,7 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 		publier(gaz, std::clamp(g_modele.decalageDirection(g_vitesse) + guidon + decalagePilote, -0.35f, 0.35f), g_enMarche ? 1 : 0,
 		        frein, g_enMarche ? vibG * force : 0.0f, g_enMarche ? vibD * force : 0.0f);
 		ecrirePont(_fTime, g_modele.decalageDirection(g_vitesse) + guidon);
+		chrono.etape("commandes, pont");
 	} catch (...) {}
 }
 
