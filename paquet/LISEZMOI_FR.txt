@@ -33,6 +33,18 @@ POUR COMMENCER
 - Touche 5 : fiche de réglage SetupPilot en piste (modifiable).
 - Toutes les touches se changent dans l'onglet COMMANDES.
 
+GARDER L'USURE D'UN TERRAIN À L'AUTRE
+L'usure est toujours sauvegardée, mais la moto peut être réparée toute
+seule à chaque sortie du stand (donc aussi quand tu changes de terrain) :
+- "Mode course : Oui" répare toujours au stand ;
+- "Réparation : Touche + stand" répare aussi au stand ;
+- avec "Économie : Non", cette réparation est gratuite et complète.
+Pour garder l'usure, onglet DIFFICULTÉ :
+- "Mode course" -> Non ;
+- "Réparation" -> "Touche rapide" (tu répares seulement avec ta touche).
+Ou bien "Économie" -> Oui : au stand, seules les pièces achetées sont
+posées et le reste de l'usure est conservé.
+
 NOUVEAU EN 3.0
 - Panneau tout-en-un : barre de régime, vitesse, rapport, températures,
   carrière et état de la moto dans un seul panneau (ou panneaux séparés,

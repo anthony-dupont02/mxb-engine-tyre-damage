@@ -32,6 +32,18 @@ GETTING STARTED
 - Key 5: SetupPilot setup sheet on track (can be changed).
 - Every key can be changed in the CONTROLS tab.
 
+KEEPING WEAR FROM ONE TRACK TO THE NEXT
+Wear is always saved, but the bike can be repaired automatically each
+time you leave the pits (so also when you change track):
+- "Race mode: Yes" always repairs in the pits;
+- "Repair: Key + pits" also repairs in the pits;
+- with "Economy: No", that repair is free and complete.
+To keep wear, DIFFICULTY tab:
+- "Race mode" -> No;
+- "Repair" -> "Quick key" (you only repair with your key).
+Or "Economy" -> Yes: in the pits only the parts you bought are fitted
+and the rest of the wear is kept.
+
 NEW IN 3.0
 - All-in-one panel: rev bar, speed, gear, temperatures, career and bike
   condition in one panel (or separate panels if you prefer). Text shadow
