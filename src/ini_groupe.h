@@ -170,13 +170,30 @@ namespace ini_groupe
 		return false;
 	}
 
+	// Écritures dont la réussite doit être connue tout de suite (versement des récompenses de
+	// carrière : il ne doit jamais être payé deux fois ni perdu) : directes, même dans un lot
+	inline int& directes() { static int d = 0; return d; }
+	struct Direct
+	{
+		Direct() { ++directes(); }
+		~Direct() { --directes(); }
+		Direct(const Direct&) = delete; Direct& operator=(const Direct&) = delete;
+	};
+
 	// Remplacent les fonctions de Windows dans casse.cpp (voir les #define plus bas)
 	inline BOOL ecrire(const char* section, const char* cle, const char* valeur, const char* chemin)
 	{
-		if (profondeur() <= 0 || !section || !cle || !chemin) {
+		if (!section || !cle || !chemin || directes() > 0) {   // effacer une section entière : rare, direct
 			if (chemin && enAttente(chemin)) vider(chemin);   // garder l'ordre des écritures
 			attendre();
 			return WritePrivateProfileStringA(section, cle, valeur, chemin);
+		}
+		if (profondeur() <= 0) {   // 3.1 : écriture isolée, elle aussi en arrière-plan (historique des chutes : 80 ms)
+			if (enAttente(chemin)) vider(chemin, true);
+			std::vector<Ecriture> une;
+			une.push_back({chemin, section, cle, valeur ? valeur : "", valeur == nullptr});
+			confier(std::move(une));
+			return TRUE;
 		}
 		attente().push_back({chemin, section, cle, valeur ? valeur : "", valeur == nullptr});
 		return TRUE;

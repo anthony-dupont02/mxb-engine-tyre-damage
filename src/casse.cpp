@@ -1402,6 +1402,7 @@ namespace
 	// Le journal contient le solde final, donc rejouer une écriture interrompue est idempotent.
 	bool terminerVersementA4(const char* chemin, int* soldeEnMemoire = nullptr)
 	{
+		ini_groupe::Direct direct;   // 3.1 : écritures confirmées (versement)
 		char transaction[300];
 		if (!GetPrivateProfileStringA("portefeuille", "a4_transaction", "", transaction, sizeof(transaction), chemin))
 			return true;
@@ -1439,6 +1440,8 @@ namespace
 	void sauverHistorique()
 	{
 		if (!g_dossier[0]) return;
+		Chrono chrono("historique");   // 3.1
+		ini_groupe::Lot lot;   // 3.1 : une écriture par section, en arrière-plan (à chaque chute : 80 ms avant)
 		char chemin[MAX_PATH], cle[16], v[16];
 		cheminMotos(chemin, sizeof(chemin));
 		for (int i = 0; i < NB_HISTO; ++i) {
@@ -1922,6 +1925,7 @@ namespace
 
 	void attribuerRecompensesA4()
 	{
+		ini_groupe::Direct direct;   // 3.1 : chaque écriture du versement doit être confirmée
 		if (!g_cfg.actif || !g_motoConnue || !g_dossier[0]) return;
 		for (int i = 0; i < NB_OBJECTIFS; ++i) {
 			if (g_versementsA4[i] >= 0 || mesureA4(i) < g_ciblesA4[i]) continue;
