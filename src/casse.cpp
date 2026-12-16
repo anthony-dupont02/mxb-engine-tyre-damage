@@ -2515,6 +2515,9 @@ namespace
 			snprintf(cle, sizeof(cle), "p%02d", i);
 			snprintf(v, sizeof(v), "%d|%d|%s", utile ? 1 : 0, prixPiece(i, qualitePour(BITS_PIECES[i])), etat);
 			WritePrivateProfileStringA("etat", cle, v, f);
+			snprintf(cle, sizeof(cle), "q%02d", i);   // 3.1 : qualité posée | qualité choisie (catalogue), pour Garage Info 0.5
+			snprintf(v, sizeof(v), "%d|%d", qualitePosee(BITS_PIECES[i]), qualitePour(BITS_PIECES[i]));
+			WritePrivateProfileStringA("etat", cle, v, f);
 		}
 		snprintf(v, sizeof(v), "%lld", static_cast<long long>(time(nullptr))); WritePrivateProfileStringA("etat", "horodatage", v, f);
 	}

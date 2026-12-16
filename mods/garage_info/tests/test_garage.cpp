@@ -28,12 +28,12 @@ int main()
 	const std::string p = gm::patchGarage(MNU, &boites);
 	VERIF(boites == 3);
 	VERIF(compter(p, "name ID_ETD_GARAGE") == 2);
-	VERIF(compter(p, "name ID_ETD_P16\r\n") == 2 && compter(p, "name ID_ETD_P17") == 0);
-	VERIF(compter(p, "textid etd_garage_17") == 2 && compter(p, "textid etd_garage_22") == 2);
+	VERIF(compter(p, "name ID_ETD_P17\r\n") == 2 && compter(p, "name ID_ETD_P18") == 0);   // 0.5 : 18 pièces (disques)
+	VERIF(compter(p, "textid etd_garage_18") == 2 && compter(p, "textid etd_garage_22") == 2);
 	VERIF(compter(p, "textid etd_garage_35") == 1 && compter(p, "textid etd_garage_36") == 0);
 	VERIF(p.find("backcolor 255 14 15 16") != std::string::npos);     // titre au style de l'onglet Suspensions
-	{   // colonnes des pièces : 9 à gauche, 8 à droite, dans le panneau
-		const gm::Rect a = gm::rectPiece(0), b = gm::rectPiece(8), c = gm::rectPiece(9), e = gm::rectPiece(16);
+	{   // colonnes des pièces : 9 à gauche, 9 à droite (0.5), dans le panneau
+		const gm::Rect a = gm::rectPiece(0), b = gm::rectPiece(8), c = gm::rectPiece(9), e = gm::rectPiece(17);
 		VERIF(a.x0 < c.x0 && b.y0 > a.y0 && c.y0 == a.y0 && e.y1 < gm::Y_TOTAL && e.x1 <= 0.5126f && gm::Y_RESULTAT + 0.0223f < 0.911f);
 	}
 	VERIF(compter(p, "{") == compter(p, "}"));
@@ -54,7 +54,7 @@ int main()
 	const std::string s = gm::patchStr("yes\r\nYES\r\nno\r\nNO\r\n", 'F');
 	VERIF(s.find("etd_garage_head\r\nMXB Engine & Tyre Damage") != std::string::npos);
 	VERIF(s.find("etd_garage_07\r\n~ETD07F~....") != std::string::npos);
-	VERIF(s.find("etd_garage_18") == std::string::npos && s.find("etd_garage_30\r\n~ETD30F~") != std::string::npos);
+	VERIF(s.find("etd_garage_18\r\n~ETD18F~") != std::string::npos && s.find("etd_garage_19") == std::string::npos && s.find("etd_garage_30\r\n~ETD30F~") != std::string::npos);
 	VERIF(s.find("Atelier") != std::string::npos && gm::patchStr("a\nb\n", 'E').find("Workshop") != std::string::npos);
 	VERIF(gm::patchStr(s, 'F').empty());
 	VERIF(gm::langueFichier("Fran\xE7" "ais.str") == 'F' && gm::langueFichier("fran\xC3\xA7" "ais.str") == 'F' && gm::langueFichier("english.str") == 'E');
@@ -167,6 +167,24 @@ int main()
 		for (int i = 0; i < gm::NB_LIGNES; ++i) if (!gm::ligneUtilisee(i)) VERIF(l[static_cast<size_t>(i)].empty());
 	}
 
+	{   // 0.5 : qualités (posée après le nom, achetée après le prix), disques, largeur d'une colonne
+		gm::Donnees d; d.etatConnu = true; d.economie = true; d.credits = 900; d.moto = "M"; d.fr = true;
+		for (int k = 0; k < gm::NB_PIECES; ++k) d.pieces[k] = {true, true, 350, "36 %", 3, 1};
+		d.pieces[6] = {true, true, 800, "45 %", 0, 3};
+		d.pieces[17] = {true, true, 140, "50 %", 1, 0};
+		std::vector<std::string> l = gm::lignes(d);
+		VERIF(l[gm::L_PIECE0 + 6] == "[ ] Moteur 45/100 800cr(C)");
+		VERIF(l[gm::L_PIECE0 + 17] == "[ ] Disques (R) 50/100 140cr");
+		VERIF(l[gm::L_PIECE0 + 0] == "[ ] Pneu AV (C) 36/100 350cr(R)");
+		for (bool fr : {true, false}) {
+			d.fr = fr; l = gm::lignes(d);
+			for (int k = 0; k < gm::NB_PIECES; ++k) {
+				const std::string& x = l[gm::L_PIECE0 + k];
+				VERIF(x.size() <= 36 && x.find("cr") != std::string::npos);   // le prix n'est jamais coupé
+			}
+		}
+		VERIF(gm::lignes(d)[gm::L_PIECE0 + 17].find("Brake discs") != std::string::npos);
+	}
 	{   // 0.4 : aucun « % » dans les textes écrits dans la mémoire du jeu
 		gm::Donnees d; d.etatConnu = true; d.economie = true; d.credits = 500; d.fatigue = 33.0f;
 		for (int k = 0; k < gm::NB_PIECES; ++k) d.pieces[k] = {true, true, 50, "77 %"};

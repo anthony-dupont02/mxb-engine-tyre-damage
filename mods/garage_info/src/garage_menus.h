@@ -13,11 +13,11 @@
 namespace gm
 {
 	constexpr int NB_LIGNES = 40;          // repères ~ETD00~ à ~ETD39~ (tous ne sont pas utilisés)
-	constexpr int NB_PIECES = 17;          // pièces de MXB Engine & Tyre Damage (même ordre que son atelier)
+	constexpr int NB_PIECES = 18;          // pièces de MXB Engine & Tyre Damage (même ordre que son atelier) ; 0.5 : + disques de frein
 	constexpr int LARGEUR_MARQUE = 84;     // place réservée dans le texte de chaque ligne
 	constexpr const char* NOM_CASE = "ID_ETD_GARAGE";   // case activer / couper
-	constexpr const char* PREFIXE_CASE_PIECE = "ID_ETD_P";  // cases des pièces : ID_ETD_P00 .. ID_ETD_P16
-	// Lignes : 0 = case activer / couper, 1..17 = pièces, 20..22 = atelier, 30..35 = onglet Suspensions
+	constexpr const char* PREFIXE_CASE_PIECE = "ID_ETD_P";  // cases des pièces : ID_ETD_P00 .. ID_ETD_P17
+	// Lignes : 0 = case activer / couper, 1..18 = pièces, 20..22 = atelier, 30..35 = onglet Suspensions
 	constexpr int L_ACTIF = 0, L_PIECE0 = 1, L_CREDITS = 20, L_TOTAL = 21, L_RESULTAT = 22, L_SUSP0 = 30, NB_SUSP = 6;
 	inline bool ligneUtilisee(int l) { return l == L_ACTIF || (l >= L_PIECE0 && l < L_PIECE0 + NB_PIECES) || (l >= L_CREDITS && l <= L_RESULTAT) || (l >= L_SUSP0 && l < L_SUSP0 + NB_SUSP); }
 
@@ -527,7 +527,7 @@ namespace gm
 	// ---------------------------------------------------------------------------------
 	// Lignes affichées dans le Garage
 	struct Blessure { int type = 0, gravite = 1; double restant = 0.0; };
-	struct Piece { bool connue = false, utile = false; int prix = 0; std::string etat; };
+	struct Piece { bool connue = false, utile = false; int prix = 0; std::string etat; int posee = 0, choisie = 0; };   // qualités (0.5) : 0 standard, 1 renforcée, 2 occasion, 3 compétition
 	struct Donnees
 	{
 		bool fr = true;
@@ -545,14 +545,14 @@ namespace gm
 		std::vector<Blessure> blessures;
 	};
 	// Bits des pièces de MXB Engine & Tyre Damage (dans l'ordre de son atelier)
-	constexpr int BITS_PIECES[NB_PIECES] = {1, 2, 4, 8, 16, 32, 64, 128, 512, 256, 1024, 2048, 4096, 8192, 16384, 32768, 65536};
+	constexpr int BITS_PIECES[NB_PIECES] = {1, 2, 4, 8, 16, 32, 64, 128, 512, 256, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072};
 	inline const char* nomPiece(int k, bool fr)
 	{
 		static const char* const N[2][NB_PIECES] = {
 			{"Pneu AV", "Pneu AR", "Plaquettes", "Embrayage", "Kit chaine", "Piston", "Moteur", "Radiateur G", "Radiateur D", "Guidon",
-			 "Filtre a air", "Joints fourche", "Jante AV", "Jante AR", "Roulements", "Echappement", "Liquide"},
+			 "Filtre a air", "Joints fourche", "Jante AV", "Jante AR", "Roulements", "Echappement", "Liquide", "Disques"},
 			{"Front tyre", "Rear tyre", "Brake pads", "Clutch", "Chain kit", "Piston", "Engine", "Left radiator", "Right radiator", "Handlebar",
-			 "Air filter", "Fork seals", "Front rim", "Rear rim", "Wheel bearings", "Exhaust", "Coolant"}};
+			 "Air filter", "Fork seals", "Front rim", "Rear rim", "Wheel bearings", "Exhaust", "Coolant", "Brake discs"}};
 		return N[fr ? 0 : 1][k < 0 || k >= NB_PIECES ? 0 : k];
 	}
 
@@ -561,6 +561,9 @@ namespace gm
 		if (s >= 3600.0) snprintf(b, n, "%dh%02d", static_cast<int>(s / 3600.0), static_cast<int>(s / 60.0) % 60);
 		else snprintf(b, n, "%d min", s < 60.0 ? 1 : static_cast<int>(s / 60.0 + 0.5));
 	}
+
+	// 0.5 : lettre d'une qualité (rien pour standard)
+	inline const char* lettreQualite(int q) { return q == 1 ? "R" : q == 2 ? "O" : q == 3 ? "C" : ""; }
 
 	// Coût des pièces cochées (seulement celles à changer)
 	inline int totalCoche(const Donnees& d, int* nb = nullptr)
@@ -587,17 +590,32 @@ namespace gm
 		if (d.moto.empty()) o[L_CREDITS] = L("Choisis une moto et une piste pour voir ses pieces", "Choose a bike and a track to see its parts");
 		else if (!memeMoto) o[L_CREDITS] = L("Pieces : sors une fois en piste avec cette moto (E&TD 3.0 RC7)", "Parts: ride this bike once (E&TD 3.0 RC7)");
 		else {
-			if (d.economie) snprintf(b, sizeof(b), L("Credits : %d  -  coche les pieces a changer :", "Credits: %d  -  tick the parts to replace:"), d.credits);
-			else snprintf(b, sizeof(b), "%s", L("Pieces gratuites  -  coche les pieces a changer :", "Free parts  -  tick the parts to replace:"));
+			if (d.economie) snprintf(b, sizeof(b), L("Credits : %d  -  coche les pieces  (R/C/O = qualite)", "Credits: %d  -  tick the parts  (R/C/O = quality)"), d.credits);
+			else snprintf(b, sizeof(b), "%s", L("Pieces gratuites  -  coche les pieces  (R/C/O = qualite)", "Free parts  -  tick the parts  (R/C/O = quality)"));
 			o[L_CREDITS] = b;
 			for (int k = 0; k < NB_PIECES; ++k) {
 				const Piece& p = d.pieces[k];
 				const int bit = BITS_PIECES[k];
 				const char* marqueCase = (d.commandees & bit) ? "[=]" : (d.cochees & bit) && p.utile ? "[X]" : p.utile ? "[ ]" : " - ";
-				const std::string etat = asciiCp1252(p.etat);
-				if (d.economie && p.utile && !(d.commandees & bit)) snprintf(b, sizeof(b), "%s %s %s %dcr", marqueCase, nomPiece(k, fr), etat.c_str(), p.prix);
-				else snprintf(b, sizeof(b), "%s %s %s", marqueCase, nomPiece(k, fr), etat.c_str());
+				std::string etat = asciiCp1252(p.etat);
+				for (size_t i; (i = etat.find(" %")) != std::string::npos;) etat.replace(i, 2, "/100");   // 0.5 : avant de mesurer la largeur
+				// 0.5 : qualité posée « (C) » après le nom ; qualité achetée après le prix « 350cr(C) »
+				char posee[8] = "", choisie[8] = "";
+				if (lettreQualite(p.posee)[0]) snprintf(posee, sizeof(posee), " (%s)", lettreQualite(p.posee));
+				if (lettreQualite(p.choisie)[0]) snprintf(choisie, sizeof(choisie), "(%s)", lettreQualite(p.choisie));
+				if (d.economie && p.utile && !(d.commandees & bit)) snprintf(b, sizeof(b), "%s %s%s %s %dcr%s", marqueCase, nomPiece(k, fr), posee, etat.c_str(), p.prix, choisie);
+				else snprintf(b, sizeof(b), "%s %s%s %s", marqueCase, nomPiece(k, fr), posee, etat.c_str());
 				std::string s = b;
+				// 0.5 : trop long pour la colonne : on enlève d'abord la qualité achetée, puis la posée
+				if (s.size() > 36 && choisie[0]) {
+					if (d.economie && p.utile && !(d.commandees & bit)) snprintf(b, sizeof(b), "%s %s%s %s %dcr", marqueCase, nomPiece(k, fr), posee, etat.c_str(), p.prix);
+					s = b;
+				}
+				if (s.size() > 36 && posee[0]) {
+					if (d.economie && p.utile && !(d.commandees & bit)) snprintf(b, sizeof(b), "%s %s %s %dcr", marqueCase, nomPiece(k, fr), etat.c_str(), p.prix);
+					else snprintf(b, sizeof(b), "%s %s %s", marqueCase, nomPiece(k, fr), etat.c_str());
+					s = b;
+				}
 				if (s.size() > 36) s.resize(36);   // une colonne
 				o[static_cast<size_t>(L_PIECE0 + k)] = s;
 			}

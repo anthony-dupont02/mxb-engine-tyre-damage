@@ -32,7 +32,7 @@
 namespace
 {
 	#define NOM "mxb_garage_info"
-	#define VERSION_TEST "0.4 test"
+	#define VERSION_TEST "0.5 test"
 
 	char g_dossier[MAX_PATH] = "";       // Documents\PiBoSo\MX Bikes
 	char g_copies[MAX_PATH] = "";        // ...\mxb_garage_info_menus
@@ -300,6 +300,11 @@ namespace
 					d.pieces[k].connue = true; d.pieces[k].utile = utile != 0; d.pieces[k].prix = prix;
 					d.pieces[k].etat = gm::asciiCp1252(b + lu);
 				}
+				// 0.5 : qualités (posée | choisie), écrites par E&TD 3.1
+				snprintf(cle, sizeof(cle), "q%02d", k);
+				GetPrivateProfileStringA("etat", cle, "", b, sizeof(b), g.c_str());
+				int qp = 0, qc = 0;
+				if (sscanf(b, "%d|%d", &qp, &qc) == 2) { d.pieces[k].posee = qp; d.pieces[k].choisie = qc; }
 			}
 			GetPrivateProfileStringA("demande", "moto", "", b, sizeof(b), g.c_str());
 			if (d.moto == b) d.cochees = static_cast<int>(GetPrivateProfileIntA("demande", "pieces", 0, g.c_str()));
@@ -356,7 +361,7 @@ namespace
 		return -2;
 	}
 	std::vector<Case> g_cases;
-	uint32_t g_valeurs[gm::NB_PIECES + 1] = {2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2};   // dernière valeur vue par case (2 = jamais)
+	uint32_t g_valeurs[gm::NB_PIECES + 1] = {2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2};   // dernière valeur vue par case (2 = jamais)
 	constexpr size_t DECALAGE_VALEUR = 64;  // valeur d'une case du jeu : 64 octets après son nom
 
 	bool copier(void* dst, uintptr_t src, size_t n)
