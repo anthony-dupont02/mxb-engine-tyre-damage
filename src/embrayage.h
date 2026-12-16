@@ -32,6 +32,7 @@ public:
 		if (enCharge && levier > 0.05f && levier < 0.95f)
 			patinage = 1.0f - std::abs(levier - 0.5f) / 0.45f;
 		patinage *= std::clamp(gaz, 0.0f, 1.0f) * std::clamp(regime / 0.5f, 0.0f, 1.0f);
+		m_patinage = patinage;   // 3.1 : pour le rodage
 		m_patine = patinage > 0.05f;
 		if (m_patine) m_tempsPatinage += dt;
 
@@ -59,12 +60,14 @@ public:
 	bool  patine() const { return m_patine; }
 	float chaleur() const { return m_chaleur; }
 	float usure() const { return m_usure; }
+	float patinage() const { return m_patinage; }   // 3.1 : dernier patinage (0..1)
 	float tempsPatinage() const { return m_tempsPatinage; }
 	void  remettreCompteurs() { m_tempsPatinage = 0.0f; }
 	void  reparer() { m_chaleur = 0.0f; m_usure = 0.0f; }
 	void  user(float pourcent) { m_usure = std::clamp(pourcent, 0.0f, 100.0f); }
 
 private:
+	float m_patinage = 0.0f;
 	float m_chaleur = 0.0f;   // 0..1
 	float m_usure = 0.0f;     // %
 	float m_tempsPatinage = 0.0f;

@@ -73,6 +73,55 @@ int main(){
         // une vraie sauvegarde de moto passe par un lot et se relit pareil
         std::cout << "OK: grouped INI writes (same result, reads see pending writes, nested lots).\n";
     }
+    {   // 3.1 : rodage dans le mod : lancé par une pièce neuve, pas par une réparation complète d'une moto presque neuve
+        g_rodage = rodage::Rodage{};
+        g_modele.restaurer(3.0f, false, false);
+        installerPieces(P_TOUT, "test");
+        assert(!g_rodage.e[rodage::MOTEUR].actif() && !g_rodage.e[rodage::EMBRAYAGE].actif());
+        g_modele.restaurer(40.0f, false, false);
+        installerPieces(P_TOUT, "test");
+        assert(g_rodage.e[rodage::MOTEUR].actif());
+        g_rodage = rodage::Rodage{};
+        installerPieces(P_PISTON, "test");
+        assert(g_rodage.e[rodage::MOTEUR].actif() && !g_rodage.e[rodage::EMBRAYAGE].actif());
+        if (g_cfg.niveauEmbrayage != EMBRAYAGE_DESACTIVE) { installerPieces(P_EMBRAYAGE, "test"); assert(g_rodage.e[rodage::EMBRAYAGE].actif()); }
+        const float avant = g_modele.reglages.multiplicateurMoteur;
+        g_rodage.e[rodage::MOTEUR].mult = rodage::BONUS; appliquerRenforts();
+        assert(near(g_modele.reglages.multiplicateurMoteur, avant * rodage::BONUS));
+        g_rodage = rodage::Rodage{}; appliquerRenforts(); g_modele.reparer();
+        std::cout << "OK: break-in started by new parts only, bonus applied to engine wear.\n";
+    }
+    {   // 3.1 : pression des pneus dans le mod (à l'arrêt, par pas de 0,05) et mécanicien d'équipe
+        g_enPiste = false; g_terrain = TERRAIN_NORMAL;
+        g_pression[0] = 0.90f;
+        modifierElement(EL_PRESSION_AV, -1); modifierElement(EL_PRESSION_AV, -1);
+        assert(near(g_pression[0], 0.80f) && effetsPression(0).crevaison < 1.0f);
+        const float seuilBas = g_modele.reglages.facteurSeuilPneu[0];
+        g_pression[0] = 0.90f; appliquerUsurePneus();
+        assert(g_modele.reglages.facteurSeuilPneu[0] > seuilBas);
+        g_enPiste = true; g_vitesse = 10.0f; const float avantRoulant = g_pression[1];
+        modifierElement(EL_PRESSION_AR, 1); assert(g_pression[1] == avantRoulant);   // en roulant : refusé
+        g_enPiste = false; g_vitesse = 0.0f;
+        // mécanicien : niveau 2 avec l'économie = 250 cr ; monter au 3 coûte la différence ; descendre est gratuit
+        g_cfg.economie = 1; g_credits = 1000; g_mecano = 0; g_mecanoSaison = 0;
+        modifierElement(EL_MECANO, 1); modifierElement(EL_MECANO, 1);
+        assert(g_mecano == 2 && g_credits == 1000 - 250 && g_mecanoSaison == g_saison.numero);
+        modifierElement(EL_MECANO, 1); assert(g_mecano == 3 && g_credits == 1000 - 500);
+        modifierElement(EL_MECANO, -1); assert(g_mecano == 2 && g_credits == 500);
+        // occasions contrôlées, réparations plus rapides
+        g_occasions = P_FILTRE; assert(near(facteurRenfort(P_FILTRE), 1.3f)); g_occasions = 0;
+        g_cfg.dureeReparation = 4; g_filtre.restaurer(60.0f); g_joints.restaurer(70.0f);
+        const int avecMecano = dureeReparationPour(P_JOINTS); const int m = g_mecano; g_mecano = 0;
+        assert(avecMecano < dureeReparationPour(P_JOINTS)); g_mecano = m;
+        g_filtre.restaurer(0.0f); g_joints.restaurer(0.0f); g_cfg.dureeReparation = 0;
+        // nouvelle saison : payé, ou il part faute de crédits
+        g_credits = 100; modifierElement(EL_NOUVELLE_SAISON, 1);
+        assert(g_mecano == 0 && g_credits == 100);
+        g_mecano = 1; g_credits = 1000; modifierElement(EL_NOUVELLE_SAISON, 1);
+        assert(g_mecano == 1 && g_credits == 900 && g_mecanoSaison == g_saison.numero);
+        g_mecano = 0; g_cfg.economie = 0; g_credits = 0; appliquerRenforts();
+        std::cout << "OK: tyre pressure (stopped only, effects) and team mechanic (costs, season, repair time, used parts).\n";
+    }
     g_cfg.perfQualite = 0;   // 3.1 : les tests d'usure mesurent les gaz sans la qualité des pièces (testée plus bas)
     g_modele.restaurer(80.0f, false, false);
     assert(diagnosticGaz().cause == CauseGaz::Moteur && near(diagnosticGaz().usure, 0.75f));

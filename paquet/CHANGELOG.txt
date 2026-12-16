@@ -4,6 +4,16 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Rodage des pieces neuves : apres un piston/moteur neuf, 5 minutes sous
+  75 % du regime max (2 min pour l'embrayage, sans le faire patiner). Bien
+  fait : la piece s'use 15 % moins ; rate : 10 % plus. Le voyant affiche
+  « ROD m:ss » et un rappel s'affiche si tu tires trop.
+- Pression des pneus (onglet SUSPENSIONS, a l'arret, par 0,05 bar) : un
+  conseil selon le terrain. Trop basse : moins d'usure,
+  mais crevaison et jante plus exposees ; trop haute : usure plus rapide.
+- Mecanicien d'equipe (onglet SAISON, 4 niveaux, 0/100/250/500 cr par
+  saison) : reparations jusqu'a 2 fois plus rapides, pieces d'occasion
+  mieux controlees, et il te previent quand une piece arrive a 70 %.
 - MXB Garage Info 0.5 (test) : 18 pieces avec les disques de frein ; la
   qualite posee s'affiche apres le nom « (C) », celle achetee apres le prix
   « 350cr(C) » (R renforcee, C competition, O occasion). Il n'ecrit plus dans
@@ -59,6 +69,16 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Break-in of new parts: after a new piston/engine, 5 minutes under 75 % of
+  max revs (2 min for the clutch, without slipping it). Done well: the part
+  wears 15 % less; done badly: 10 % more. The light shows "ROD m:ss" and a
+  reminder appears if you rev too high.
+- Tyre pressure (SUSPENSIONS tab, when stopped, 0.05 bar steps): advice for
+  each terrain. Too low: less wear but punctures and rims more exposed; too
+  high: faster wear.
+- Team mechanic (SEASON tab, 4 levels, 0/100/250/500 cr per season): repairs
+  up to twice as fast, used parts better checked, and a warning when a part
+  reaches 70 %.
 - MXB Garage Info 0.5 (test): 18 parts including brake discs; the fitted
   quality shows after the name "(C)", the one bought after the price
   "350cr(C)" (R reinforced, C racing, O used). It no longer writes into the

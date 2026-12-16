@@ -10,6 +10,8 @@
 #include "traductions.h"
 #include "usure.h"
 #include "chocs.h"
+#include "rodage.h"
+#include "pression.h"
 #include "pont.h"
 #include <cstring>
 #include "entretien.h"
@@ -307,6 +309,49 @@ int main()
 		ModeleFreins off; off.reglages.multiplicateurUsure = 0.0f; off.user(100.0f);
 		for (int i = 0; i < 1000; ++i) off.mettreAJour(1.0f, 20.0f, 0.01f);
 		VERIFIER(off.disque() == 0.0f);
+	}
+	// 21c. 3.1 : rodage. Moteur 5 min, embrayage 2 min ; sage = -15 %, un peu de rupteur = normal,
+	//      beaucoup = +10 % ; compte seulement en roulant ; sauvegarde / reprise
+	{
+		using namespace rodage;
+		Rodage r; r.commencer(MOTEUR);
+		VERIFIER(r.e[MOTEUR].actif() && r.facteur(MOTEUR) == 1.0f && !r.e[EMBRAYAGE].actif());
+		Fin f = AUCUNE;
+		for (int i = 0; i < 3100 && f == AUCUNE; ++i) f = r.avancer(MOTEUR, 0.6f, true, 0.1f);
+		VERIFIER(f == BIEN && r.facteur(MOTEUR) == BONUS && !r.e[MOTEUR].actif());
+		r.commencer(MOTEUR);   // pièce neuve : le bonus est perdu
+		VERIFIER(r.facteur(MOTEUR) == 1.0f);
+		f = AUCUNE;
+		for (int i = 0; f == AUCUNE && i < 4000; ++i) f = r.avancer(MOTEUR, i % 10 == 0 ? 1.0f : 0.6f, true, 0.1f);   // 10 % du temps au rupteur
+		VERIFIER(f == CORRECT && r.facteur(MOTEUR) == 1.0f);
+		r.commencer(MOTEUR); f = AUCUNE;
+		for (int i = 0; f == AUCUNE && i < 4000; ++i) f = r.avancer(MOTEUR, 1.0f, true, 0.1f);
+		VERIFIER(f == MAL && r.facteur(MOTEUR) == MALUS);
+		r.commencer(EMBRAYAGE);
+		for (int i = 0; i < 5000; ++i) VERIFIER(r.avancer(EMBRAYAGE, 0.9f, false, 0.1f) == AUCUNE);   // à l'arrêt : rien
+		VERIFIER(r.e[EMBRAYAGE].restant == DUREE[EMBRAYAGE] && r.e[EMBRAYAGE].note == 1.0f);
+		f = AUCUNE; int ticks = 0;
+		for (; f == AUCUNE && ticks < 5000; ++ticks) f = r.avancer(EMBRAYAGE, 0.1f, true, 0.1f);
+		VERIFIER(f == BIEN && ticks >= 1199 && ticks <= 1201);   // 2 min
+		Rodage r2; r2.restaurer(MOTEUR, 123.0f, 0.55f, 0.85f); r2.restaurer(EMBRAYAGE, 999.0f, 2.0f, 0.3f);
+		VERIFIER(r2.e[MOTEUR].restant == 123.0f && r2.e[MOTEUR].note == 0.55f && r2.facteur(MOTEUR) == BONUS);
+		VERIFIER(r2.e[EMBRAYAGE].restant == DUREE[EMBRAYAGE] && r2.e[EMBRAYAGE].note == 1.0f && r2.facteur(EMBRAYAGE) == BONUS);
+		printf("Rodage : OK\n");
+	}
+	// 21d. 3.1 : pression des pneus. Au conseil : aucun effet ; basse : moins d'usure, crève plus vite, jante plus exposée ;
+	//      haute : plus d'usure, crève moins vite ; bornes et pas de 0,05 bar ; conseil par terrain (AR 0,05 plus bas)
+	{
+		using namespace pression;
+		const Effets n = effets(0.9f, 0.9f);
+		VERIFIER(n.usure == 1.0f && n.crevaison == 1.0f && n.jante == 1.0f);
+		const Effets b = effets(0.7f, 0.9f), h = effets(1.1f, 0.9f);
+		VERIFIER(b.usure < 1.0f && b.crevaison < 1.0f && b.jante > 1.0f);
+		VERIFIER(h.usure > 1.0f && h.crevaison > 1.0f && h.jante == 1.0f);
+		VERIFIER(std::fabs(b.usure - 0.9f) < 0.001f && std::fabs(b.crevaison - 0.7f) < 0.001f && std::fabs(h.usure - 1.3f) < 0.001f);
+		VERIFIER(effets(0.0f, 1.3f).crevaison >= 0.4f && effets(0.0f, 1.3f).usure >= 0.7f);
+		VERIFIER(arrondir(0.93f) == 0.95f && arrondir(0.1f) == MINI && arrondir(9.0f) == MAXI);
+		VERIFIER(conseil(1, 0) == 0.70f && std::fabs(conseil(1, 1) - 0.65f) < 0.001f && conseil(3, 0) > conseil(0, 0) && conseil(99, 0) == conseil(0, 0));
+		printf("Pression : OK\n");
 	}
 	// 22. Manette : le frein (LT) est réduit, l'accélérateur (RT) non
 	{

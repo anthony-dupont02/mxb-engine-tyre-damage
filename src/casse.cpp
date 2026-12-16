@@ -47,6 +47,8 @@
 #include "etat_partage.h"
 #include "pilote.h"   // 3.0 RC7 : fatigue et blessures du pilote
 #include "secours.h"   // 3.0 RC7 : copie de secours des sauvegardes
+#include "rodage.h"   // 3.1 : rodage des pièces neuves
+#include "pression.h"   // 3.1 : pression des pneus
 #include "ini_groupe.h"   // 3.1 : écritures d'INI groupées (l'image ne se fige plus pendant les sauvegardes)
 #define WritePrivateProfileStringA ini_groupe::ecrire
 #define GetPrivateProfileIntA ini_groupe::lireInt
@@ -231,9 +233,26 @@ namespace
 	int g_cylindree = 0;           // Bêta 3.3 : cylindrée devinée (0 = inconnue)
 	bool g_prevoirSignale = false; // Bêta 3.3 : message « à prévoir » déjà montré pour cette moto
 	int g_renfortsCommandes = 0;   // pièces renforcées achetées, pas encore posées
-	float facteurRenfort(int bit) { return (g_renforts & bit) ? RENFORT : (g_competitions & bit) ? COMPETITION : (g_occasions & bit) ? OCCASION : 1.0f; }
+	// 3.1 : mécanicien d'équipe (0 aucun, 1 à 3). Coût par saison avec l'économie ; il répare plus vite,
+	// contrôle les pièces d'occasion (niveau 2 et plus) et prévient avant qu'une pièce lâche.
+	constexpr int NB_NIVEAUX_MECANO = 4;
+	constexpr int COUT_MECANO[NB_NIVEAUX_MECANO] = {0, 100, 250, 500};
+	constexpr float TEMPS_MECANO[NB_NIVEAUX_MECANO] = {1.0f, 0.85f, 0.70f, 0.50f};
+	constexpr float OCCASION_MECANO[NB_NIVEAUX_MECANO] = {1.5f, 1.5f, 1.3f, 1.2f};
+	int g_mecano = 0, g_mecanoSaison = 0;   // niveau, saison payée
+	float facteurRenfort(int bit) { return (g_renforts & bit) ? RENFORT : (g_competitions & bit) ? COMPETITION : (g_occasions & bit) ? OCCASION_MECANO[std::clamp(g_mecano, 0, 3)] : 1.0f; }
 	// 3.1 : catalogue. Qualité choisie pour chaque pièce (-1 = qualité par défaut de l'atelier)
 	int g_qualitePiece[NB_PIECES] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+	// 3.1 : rodage du moteur / piston et de l'embrayage ; usure = qualité x rodage
+	rodage::Rodage g_rodage;
+	bool g_rodageAnnonce[rodage::NB] = {true, true};
+	float facteurUsure(int bit)
+	{
+		float f = facteurRenfort(bit);
+		if (bit == P_PISTON) f *= g_rodage.facteur(rodage::MOTEUR);
+		if (bit == P_EMBRAYAGE) f *= g_rodage.facteur(rodage::EMBRAYAGE);
+		return f;
+	}
 	int qualitePosee(int bit) { return (g_renforts & bit) ? QUALITE_RENFORCEE : (g_competitions & bit) ? QUALITE_COMPETITION : (g_occasions & bit) ? QUALITE_OCCASION : QUALITE_STANDARD; }
 	// Bêta 3.1 : usure du filtre à air et des joints de fourche (Fragile ... Désactivée)
 	const float MULT_ENTRETIEN[5] = {6.0f, 1.0f, 0.5f, 0.25f, 0.0f};
@@ -345,6 +364,9 @@ namespace
 	EstimationAmortisseur g_amort;   // Bêta 3.2 : amortisseur arrière (HUD)
 	Hasard g_hasardMeca(0x5EED32u);
 	Saison g_saison;                 // Bêta 3.2 : budget de saison
+	// 3.1 : pression des pneus (bar), par moto ; réglée à l'arrêt dans l'ATELIER
+	float g_pression[2] = {0.90f, 0.85f};
+	pression::Effets effetsPression(int roue);
 	// Bêta 3.4 : carburant (la conso reste celle du jeu ; le mod lit le niveau et compte les pleins)
 	SuiviCarburant g_carb;
 	HuileMoteur4T g_huile4T;
@@ -367,7 +389,7 @@ namespace
 		for (int i = 0; i < 2; ++i) {
 			g_pneus[i].reglages.multiplicateur = MULT_USURE_PNEUS[g_cfg.niveauPneus] * facteurRenfort(i == 0 ? P_PNEU_AV : P_PNEU_AR) *
 			                                     facteursMoto(g_cylindree).pneus;   // 3.3 : selon la cylindrée
-			g_modele.reglages.facteurSeuilPneu[i] = g_pneus[i].seuilCrevaison();
+			g_modele.reglages.facteurSeuilPneu[i] = g_pneus[i].seuilCrevaison() * effetsPression(i).crevaison;   // 3.1 : pression
 		}
 	}
 	void appliquerNiveauEntretien()   // Bêta 3.1
@@ -556,6 +578,7 @@ namespace
 	// 3.0 RC6 : terrain de la piste. Choix par piste dans [terrains] : 0 = auto (d'après le nom), 1 + Terrain sinon.
 	int g_terrainChoix = 0, g_terrain = TERRAIN_NORMAL;
 	FacteursTerrain g_fTerrain;
+	pression::Effets effetsPression(int roue) { return pression::effets(g_pression[roue & 1], pression::conseil(g_terrain, roue & 1)); }   // 3.1
 	const char* const NOMS_TERRAINS[2][NB_TERRAINS] = {{"Normal", "Sable", "Boue", "Sol dur", "Supercross"},
 	                                                   {"Normal", "Sand", "Mud", "Hard pack", "Supercross"}};   // message « en ligne » déjà montré pour cette épreuve
 	bool enLigne() { return g_surServeur.load() || g_nbAutresPilotes.load() > 0; }
@@ -790,7 +813,7 @@ namespace
 		g_cfg.fumee           = GetPrivateProfileIntA("general", "fumee", 1, chemin) ? 1 : 0;
 		appliquerNiveauFreins();
 		g_cfg.niveauEmbrayage = std::clamp(static_cast<int>(GetPrivateProfileIntA("embrayage", "niveau", 1, chemin)), 0, 4);
-		g_embrayage.reglages.multiplicateur = MULT_EMBRAYAGE[g_cfg.niveauEmbrayage] * facteurRenfort(P_EMBRAYAGE) * facteursMoto(g_cylindree).embrayage;
+		g_embrayage.reglages.multiplicateur = MULT_EMBRAYAGE[g_cfg.niveauEmbrayage] * facteurUsure(P_EMBRAYAGE) * facteursMoto(g_cylindree).embrayage;
 		g_embrayage.reglages.multiplicateurChauffe = MULT_CHAUFFE_EMBRAYAGE[g_cfg.niveauEmbrayage];
 		g_cfg.typeMoteur      = std::clamp(static_cast<int>(GetPrivateProfileIntA("moteur", "type", 0, chemin)), 0, 2);
 		g_cfg.usureConservee  = GetPrivateProfileIntA("general", "usure_conservee", 1, chemin) ? 1 : 0;
@@ -835,7 +858,7 @@ namespace
 		{
 			const int ancien = niveauLePlusProche(USURE_RUPTEUR, lireFloat("moteur", "usure_rupteur", 0.75f, chemin));
 			g_cfg.niveauMoteur = std::clamp(static_cast<int>(GetPrivateProfileIntA("moteur", "niveau", ancien, chemin)), 0, 3);
-			r.multiplicateurMoteur = MULT_MOTEUR[g_cfg.niveauMoteur] * facteurRenfort(P_PISTON);
+			r.multiplicateurMoteur = MULT_MOTEUR[g_cfg.niveauMoteur] * facteurUsure(P_PISTON);
 		}
 		r.thermiqueProgressive = GetPrivateProfileIntA("moteur", "thermique_progressive", 0, chemin) != 0;
 		r.usureSurchauffeParSeconde = lireFloat("moteur", "usure_surchauffe", r.usureSurchauffeParSeconde, chemin);
@@ -1608,6 +1631,8 @@ namespace
 		WritePrivateProfileStringA("portefeuille", "commandes_occasion", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_competitionsCommandes);   // 3.1
 		WritePrivateProfileStringA("portefeuille", "commandes_competition", v, chemin);
+		snprintf(v, sizeof(v), "%d", g_mecano); WritePrivateProfileStringA("portefeuille", "mecano", v, chemin);   // 3.1
+		snprintf(v, sizeof(v), "%d", g_mecanoSaison); WritePrivateProfileStringA("portefeuille", "mecano_saison", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_saison.numero);  WritePrivateProfileStringA("saison", "numero", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_saison.depenses); WritePrivateProfileStringA("saison", "depenses", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_saison.gains);   WritePrivateProfileStringA("saison", "gains", v, chemin);
@@ -1887,6 +1912,8 @@ namespace
 		g_renfortsCommandes = static_cast<int>(GetPrivateProfileIntA("portefeuille", "commandes_renforcees", 0, chemin)) & g_commandes;
 		g_occasionsCommandes = static_cast<int>(GetPrivateProfileIntA("portefeuille", "commandes_occasion", 0, chemin)) & g_commandes & ~g_renfortsCommandes;
 		g_competitionsCommandes = static_cast<int>(GetPrivateProfileIntA("portefeuille", "commandes_competition", 0, chemin)) & g_commandes & ~g_renfortsCommandes & ~g_occasionsCommandes;   // 3.1
+		g_mecano = std::clamp(static_cast<int>(GetPrivateProfileIntA("portefeuille", "mecano", 0, chemin)), 0, NB_NIVEAUX_MECANO - 1);   // 3.1
+		g_mecanoSaison = static_cast<int>(GetPrivateProfileIntA("portefeuille", "mecano_saison", 0, chemin));
 		g_saison.numero = std::max(1, static_cast<int>(GetPrivateProfileIntA("saison", "numero", 1, chemin)));
 		g_saison.depenses = std::max(0, static_cast<int>(GetPrivateProfileIntA("saison", "depenses", 0, chemin)));
 		g_saison.gains = std::max(0, static_cast<int>(GetPrivateProfileIntA("saison", "gains", 0, chemin)));
@@ -2009,6 +2036,11 @@ namespace
 		ecrire("freins", garder ? g_freins.usure() : 0.0f);
 		ecrire("disques", garder ? g_freins.disque() : 0.0f);   // 3.1
 		ecrire("embrayage", garder ? g_embrayage.usure() : 0.0f);
+		ecrire("pression_av", g_pression[0]); ecrire("pression_ar", g_pression[1]);   // 3.1 (réglage : gardé même sans « usure conservée »)
+		for (int k = 0; k < rodage::NB; ++k) {   // 3.1 : rodage « restant|note|multiplicateur »
+			snprintf(v, sizeof(v), "%.1f|%.3f|%.2f", g_rodage.e[k].restant, g_rodage.e[k].note, g_rodage.e[k].mult);
+			WritePrivateProfileStringA(s, k == rodage::MOTEUR ? "rodage_moteur" : "rodage_embrayage", v, chemin);
+		}
 		ecrire("pneu_av", garder && g_modele.pneuAvantCreve() ? 1.0f : 0.0f);
 		ecrire("pneu_ar", garder && g_modele.pneuArriereCreve() ? 1.0f : 0.0f);
 		ecrire("usure_pneu_av", garder ? g_pneus[0].usure() : 0.0f);
@@ -2039,6 +2071,8 @@ namespace
 	void chargerMoto()
 	{
 		g_modele.reparer(); g_freins.reparer(); g_embrayage.reparer();
+		g_rodage = rodage::Rodage{}; g_rodageAnnonce[0] = g_rodageAnnonce[1] = true;   // 3.1
+		g_pression[0] = pression::conseil(g_terrain, 0); g_pression[1] = pression::conseil(g_terrain, 1);   // 3.1
 		g_pneus[0].reparer(); g_pneus[1].reparer(); g_chaine.reparer();
 		g_chocs.reparerRadiateurs(); g_chocs.reparerGuidon(); g_chocs.nouvellesLunettes();
 		g_filtre.nettoyer(); g_joints.reparer();
@@ -2118,6 +2152,16 @@ namespace
 			g_freins.user(lireFloat(s, "freins", 0.0f, chemin));
 			g_freins.userDisque(lireFloat(s, "disques", 0.0f, chemin));   // 3.1 : absent des anciennes sauvegardes = neuf
 			g_embrayage.user(lireFloat(s, "embrayage", 0.0f, chemin));
+			for (int r = 0; r < 2; ++r)   // 3.1 : pression ; absente = conseil du terrain
+				g_pression[r] = pression::arrondir(lireFloat(s, r ? "pression_ar" : "pression_av", pression::conseil(g_terrain, r), chemin));
+			for (int k = 0; k < rodage::NB; ++k) {   // 3.1
+				char b[64]; float rr = 0.0f, nn = 1.0f, mm = 1.0f;
+				GetPrivateProfileStringA(s, k == rodage::MOTEUR ? "rodage_moteur" : "rodage_embrayage", "", b, sizeof(b), chemin);
+				if (sscanf(b, "%f|%f|%f", &rr, &nn, &mm) == 3) {
+					g_rodage.restaurer(static_cast<rodage::Piece>(k), rr, nn, mm);
+					g_rodageAnnonce[k] = !g_rodage.e[k].actif();
+				}
+			}
 			g_pneus[0].user(lireFloat(s, "usure_pneu_av", 0.0f, chemin));
 			g_pneus[1].user(lireFloat(s, "usure_pneu_ar", 0.0f, chemin));
 			if (g_cfg.niveauChaine != CHAINE_DESACTIVEE) {
@@ -2169,8 +2213,44 @@ namespace
 		return FenetreEntretien::Eligible;
 	}
 
+	// 3.1 : un tick de rodage : annonce, rappels si on force, note à la fin
+	void suivreRodage(rodage::Piece p, float valeur, bool roule, float dt)
+	{
+		static double prochainRappel[rodage::NB] = {0.0, 0.0};
+		const bool moteur = p == rodage::MOTEUR;
+		const int tours = g_event.m_iLimiter > 0 ? static_cast<int>(g_event.m_iLimiter * rodage::SEUIL_REGIME / 100.0f + 0.5f) * 100 : 0;
+		if (roule && !g_rodageAnnonce[p]) {
+			g_rodageAnnonce[p] = true;
+			char m[100];
+			if (moteur && tours > 0) snprintf(m, sizeof(m), L("RODAGE MOTEUR : 5 MIN SOUS %d TR/MIN", "ENGINE BREAK-IN: 5 MIN BELOW %d RPM"), tours);
+			else if (moteur) snprintf(m, sizeof(m), "%s", L("RODAGE MOTEUR : 5 MIN EN DOUCEUR", "ENGINE BREAK-IN: 5 MIN GENTLY"));
+			else snprintf(m, sizeof(m), "%s", L("RODAGE EMBRAYAGE : 2 MIN SANS PATINER", "CLUTCH BREAK-IN: 2 MIN, NO SLIPPING"));
+			afficherMessage(m, ACCENT, 5000);
+			journal("Rodage %s commencé", moteur ? "moteur" : "embrayage");
+		}
+		if (roule && rodage::Rodage::exces(p, valeur) > 0.3f && g_tempsJeu >= prochainRappel[p]) {
+			prochainRappel[p] = g_tempsJeu + 8.0;
+			afficherMessage(moteur ? L("RODAGE : MOINS DE RÉGIME", "BREAK-IN: LOWER THE REVS") : L("RODAGE : NE FAIS PAS PATINER", "BREAK-IN: DON'T SLIP THE CLUTCH"), ATTENTION, 2000);
+		}
+		const rodage::Fin fin = g_rodage.avancer(p, valeur, roule, dt);
+		if (fin == rodage::AUCUNE) return;
+		const char* nom = moteur ? L("MOTEUR", "ENGINE") : L("EMBRAYAGE", "CLUTCH");
+		char m[100];
+		if (fin == rodage::BIEN) snprintf(m, sizeof(m), L("RODAGE %s RÉUSSI : USURE -15 %%", "%s BREAK-IN DONE: WEAR -15 %%"), nom);
+		else if (fin == rodage::CORRECT) snprintf(m, sizeof(m), L("RODAGE %s TERMINÉ", "%s BREAK-IN DONE"), nom);
+		else snprintf(m, sizeof(m), L("RODAGE %s RATÉ : USURE +10 %%", "%s BREAK-IN FAILED: WEAR +10 %%"), nom);
+		afficherMessage(m, fin == rodage::MAL ? NEGATIF : fin == rodage::BIEN ? POSITIF : SECONDAIRE, 4000);
+		journal("Rodage %s terminé : note %.2f, usure x%.2f", moteur ? "moteur" : "embrayage", g_rodage.e[p].note, g_rodage.e[p].mult);
+		appliquerRenforts();
+	}
+
 	void installerPieces(int pieces, const char* origine)
 	{
+		// 3.1 : moteur / piston ou embrayage neufs = rodage (réparation complète : seulement s'ils étaient usés)
+		const bool rodageMoteur = (pieces & (P_PISTON | P_MOTEUR)) && (pieces != P_TOUT || g_modele.usureMoteur() >= 10.0f);
+		const bool rodageEmbrayage = (pieces & P_EMBRAYAGE) && g_cfg.niveauEmbrayage != EMBRAYAGE_DESACTIVE && (pieces != P_TOUT || g_embrayage.usure() >= 10.0f);
+		if (rodageMoteur) { g_rodage.commencer(rodage::MOTEUR); g_rodageAnnonce[rodage::MOTEUR] = false; }
+		if (rodageEmbrayage) { g_rodage.commencer(rodage::EMBRAYAGE); g_rodageAnnonce[rodage::EMBRAYAGE] = false; }
 		if (pieces & P_PNEU_AV) { g_modele.reparerPneu(0); g_pneus[0].reparer(); }
 		if (pieces & P_PNEU_AR) { g_modele.reparerPneu(1); g_pneus[1].reparer(); }
 		if (pieces & P_CHAINE) g_chaine.reparer();
@@ -2262,14 +2342,15 @@ namespace
 	int dureeReparationPour(int pieces)
 	{
 		const int d = DUREES_REPARATION[std::clamp(g_cfg.dureeReparation, 0, 4)];
-		if (d >= 0) return d;
+		const float m = TEMPS_MECANO[std::clamp(g_mecano, 0, 3)];   // 3.1 : le mécanicien répare plus vite
+		if (d >= 0) return static_cast<int>(d * m + 0.5f);
 		int total = 0; char txt[64];
 		for (int i = 0; i < NB_PIECES; ++i) {
 			if (!(pieces & BITS_PIECES[i])) continue;
 			if (pieces == P_TOUT && !etatPiece(i, txt, sizeof(txt))) continue;
 			total += TEMPS_PIECES[i];
 		}
-		return std::clamp(total, 5, 120);
+		return std::clamp(static_cast<int>(total * m + 0.5f), 5, 120);
 	}
 	void lancerReparation(int pieces, const char* origine)
 	{
@@ -2445,6 +2526,80 @@ namespace
 	// --- 3.1 : graisser et retendre la chaîne (menu ATELIER) -------------------------------
 	// À l'arrêt hors mode course : tout de suite. En piste en mode course (ou réparation au stand
 	// seulement) : payé maintenant, fait au prochain passage au stand.
+	// 3.1 : pression des pneus, réglée à l'arrêt (au stand, ou arrêté si la réparation en piste est permise)
+	void reglerPression(int roue, int sens)
+	{
+		if (g_enPiste && !(reparationManuelleAutorisee() && g_vitesse < 1.0f)) { afficherMessage(L("ARRÊTE-TOI D'ABORD", "STOP FIRST"), ATTENTION, 2000); return; }
+		g_pression[roue] = pression::arrondir(g_pression[roue] + sens * pression::PAS);
+		appliquerUsurePneus();
+		sauverMoto();
+	}
+	// 3.1 : mécanicien. Monter de niveau coûte la différence (avec l'économie) ; descendre est gratuit.
+	void changerMecano(int sens)
+	{
+		const int nouveau = std::clamp(g_mecano + (sens > 0 ? 1 : -1), 0, NB_NIVEAUX_MECANO - 1);
+		if (nouveau == g_mecano) return;
+		if (nouveau > g_mecano && g_cfg.economie) {
+			const int deja = g_mecanoSaison == g_saison.numero ? COUT_MECANO[g_mecano] : 0;
+			const int prix = std::max(0, COUT_MECANO[nouveau] - deja);
+			if (g_credits < prix) { afficherMessage(L("PAS ASSEZ DE CRÉDITS", "NOT ENOUGH CREDITS"), NEGATIF, 2500); return; }
+			g_credits -= prix;
+			noterDepense(L("Mécanicien", "Mechanic"), prix, QUALITE_STANDARD);
+			g_mecanoSaison = g_saison.numero;
+		}
+		g_mecano = nouveau;
+		appliquerRenforts();   // pièces d'occasion contrôlées
+		sauverPortefeuille();
+		journal("Mécanicien : niveau %d", g_mecano);
+	}
+	// 3.1 : nouvelle saison : le mécanicien est payé pour la saison, sinon il part
+	void payerMecanoSaison()
+	{
+		if (g_mecano <= 0 || !g_cfg.economie || g_mecanoSaison == g_saison.numero) return;
+		const int prix = COUT_MECANO[g_mecano];
+		if (g_credits < prix) {
+			g_mecano = 0;
+			appliquerRenforts();
+			afficherMessage(L("MÉCANICIEN PARTI : PAS ASSEZ DE CRÉDITS", "MECHANIC LEFT: NOT ENOUGH CREDITS"), ATTENTION, 3500);
+			journal("Mécanicien parti (saison %d, %d crédits)", g_saison.numero, g_credits);
+		} else {
+			g_credits -= prix;
+			noterDepense(L("Mécanicien", "Mechanic"), prix, QUALITE_STANDARD);
+			g_mecanoSaison = g_saison.numero;
+		}
+	}
+	// 3.1 : le mécanicien prévient avant qu'une pièce lâche (70 %), une fois par pièce
+	void conseilsMecano()
+	{
+		static double prochain = 0.0;
+		static bool dit[5] = {};
+		if (g_mecano <= 0 || g_tempsJeu < prochain) return;
+		prochain = g_tempsJeu + 2.0;
+		struct P { int niveau; float usure; const char* fr; const char* en; };
+		const P liste[5] = {
+			{1, g_modele.usureMoteur(), "MOTEUR", "ENGINE"},
+			{2, g_cfg.niveauEmbrayage == EMBRAYAGE_DESACTIVE ? 0.0f : g_embrayage.usure(), "EMBRAYAGE", "CLUTCH"},
+			{2, g_cfg.niveauChaine == CHAINE_DESACTIVEE ? 0.0f : g_chaine.usure(), "CHAÎNE", "CHAIN"},
+			{3, g_freins.pire(), "FREINS", "BRAKES"},
+			{3, std::max(g_pneus[0].usure(), g_pneus[1].usure()), "PNEUS", "TYRES"}};
+		for (int i = 0; i < 5; ++i) {
+			if (liste[i].usure < 50.0f) dit[i] = false;
+			if (g_mecano < liste[i].niveau || dit[i] || liste[i].usure < 70.0f || g_modele.moteurCasse()) continue;
+			dit[i] = true;
+			char m[100];
+			snprintf(m, sizeof(m), L("MÉCANO : %s À CHANGER BIENTÔT", "MECHANIC: %s DUE SOON"), L(liste[i].fr, liste[i].en));
+			afficherMessage(m, ATTENTION, 3500);
+			journal("Mécanicien : %s à %.0f %%", liste[i].fr, liste[i].usure);
+			return;
+		}
+	}
+	// 3.1 : nombre décimal avec la virgule (sauf en anglais)
+	void decimal(char* b, size_t n, const char* format, float x)
+	{
+		snprintf(b, n, format, x);
+		if (g_langue != LANGUE_EN) for (char* p = b; *p; ++p) if (*p == '.') *p = ',';
+	}
+
 	void entretenirChaine()
 	{
 		if (g_cfg.niveauChaine == CHAINE_DESACTIVEE) { afficherMessage(L("USURE DE LA CHAÎNE DÉSACTIVÉE", "CHAIN WEAR OFF"), SECONDAIRE, 2000); return; }
@@ -2700,11 +2855,11 @@ namespace
 		// Onglet PILOTE (3.1) : fatigue et blessures, séparées de la mécanique
 		EL_PILOTE, EL_MEDECIN, EL_GUERISON, EL_CONDITION,   // + pilote 0.3 : guérison, condition physique
 		// Onglet SUSPENSIONS : les lignes de SetupPilot MX (son ancien menu F2)
-		EL_SUSP_0, EL_SUSP_DERNIERE = EL_SUSP_0 + NB_SUSP - 1,
+		EL_SUSP_0, EL_SUSP_DERNIERE = EL_SUSP_0 + NB_SUSP - 1, EL_PRESSION_AV, EL_PRESSION_AR,   /* 3.1 : pression des pneus */
 		// Onglet OBJECTIFS
 		EL_A4_OBJECTIF, EL_A4_CIBLE, EL_A4_GAIN, EL_A4_BARRE, EL_A4_DETAILS, EL_A4_NOTIF,
 		// Onglet SAISON (ex-HISTORIQUE, 3.2)
-		EL_BUDGET, EL_CHAMPIONNAT, EL_NOUVELLE_SAISON,
+		EL_BUDGET, EL_CHAMPIONNAT, EL_MECANO, EL_NOUVELLE_SAISON,   /* 3.1 : mécanicien d'équipe */
 		// Onglet DIFFICULTÉ (ex-CASSE)
 		EL_PRESET, EL_ACTIF, EL_STAND, EL_MOTEUR, EL_TYPE, EL_THERMIQUE, EL_PNEUS, EL_FREINS, EL_EMBRAYAGE, EL_CHAINE, EL_ENTRETIEN, EL_ROUES, EL_CHUTES, EL_TERRAIN,
 		EL_COURSE, EL_DUREE, EL_CONSERVER, EL_ECONOMIE, EL_PERF_QUALITE,
@@ -2905,7 +3060,7 @@ namespace
 
 	void appliquerNiveauEmbrayage()
 	{
-		g_embrayage.reglages.multiplicateur = MULT_EMBRAYAGE[g_cfg.niveauEmbrayage] * facteurRenfort(P_EMBRAYAGE) * facteursMoto(g_cylindree).embrayage;
+		g_embrayage.reglages.multiplicateur = MULT_EMBRAYAGE[g_cfg.niveauEmbrayage] * facteurUsure(P_EMBRAYAGE) * facteursMoto(g_cylindree).embrayage;
 		g_embrayage.reglages.multiplicateurChauffe = MULT_CHAUFFE_EMBRAYAGE[g_cfg.niveauEmbrayage];
 		if (g_cfg.niveauEmbrayage == EMBRAYAGE_DESACTIVE) g_embrayage.reparer();
 	}
@@ -2913,7 +3068,7 @@ namespace
 	void appliquerRenforts()
 	{
 		appliquerUsurePneus(); appliquerNiveauFreins(); appliquerNiveauEmbrayage(); appliquerNiveauChaine(); appliquerNiveauEntretien();
-		g_modele.reglages.multiplicateurMoteur = MULT_MOTEUR[std::clamp(g_cfg.niveauMoteur, 0, 3)] * facteurRenfort(P_PISTON);
+		g_modele.reglages.multiplicateurMoteur = MULT_MOTEUR[std::clamp(g_cfg.niveauMoteur, 0, 3)] * facteurUsure(P_PISTON);
 	}
 
 	void appliquerPrereglage(int i)
@@ -2921,7 +3076,7 @@ namespace
 		i = std::clamp(i, 0, NB_PREREGLAGES - 1);
 		const Prereglage& p = PREREGLAGES[i];
 		ReglagesDegats& r = g_modele.reglages;
-		g_cfg.niveauMoteur = p.moteur;       r.multiplicateurMoteur = MULT_MOTEUR[p.moteur] * facteurRenfort(P_PISTON);
+		g_cfg.niveauMoteur = p.moteur;       r.multiplicateurMoteur = MULT_MOTEUR[p.moteur] * facteurUsure(P_PISTON);
 		g_cfg.niveauPneus = p.pneus;         r.seuilAtterrissage = SEUIL_PNEUS[p.pneus]; appliquerUsurePneus();
 		g_cfg.niveauChaine = p.chaine;       appliquerNiveauChaine();
 		ecrireIniInt("chaine", "niveau", p.chaine);
@@ -3007,7 +3162,7 @@ namespace
 			break;
 		case EL_MOTEUR: {
 			g_cfg.niveauMoteur = (g_cfg.niveauMoteur + sens + 4) % 4;
-			r.multiplicateurMoteur = MULT_MOTEUR[g_cfg.niveauMoteur] * facteurRenfort(P_PISTON);
+			r.multiplicateurMoteur = MULT_MOTEUR[g_cfg.niveauMoteur] * facteurUsure(P_PISTON);
 			ecrireIniInt("moteur", "niveau", g_cfg.niveauMoteur);
 			break;
 		}
@@ -3189,6 +3344,9 @@ namespace
 		case EL_SON_POT: g_cfg.sonPot = !g_cfg.sonPot; ecrireIniInt("general", "son_echappement", g_cfg.sonPot); if (g_cfg.sonPot) jouerSon(SON_POT); break;
 		case EL_BIP_DANGER: g_cfg.bipDanger = !g_cfg.bipDanger; ecrireIniInt("general", "bip_casse_imminente", g_cfg.bipDanger); if (g_cfg.bipDanger) jouerSon(SON_ALERTE); break;
 		case EL_ENTRETIEN_CHAINE: if (sens >= 0) entretenirChaine(); break;   // 3.1
+		case EL_PRESSION_AV: reglerPression(0, sens); break;   // 3.1
+		case EL_PRESSION_AR: reglerPression(1, sens); break;
+		case EL_MECANO: changerMecano(sens); break;
 		case EL_QUALITE:   // 3.0 RC6 : + occasion ; 3.1 : + compétition, et toutes les pièces du catalogue reprennent ce choix
 			g_cfg.qualite = (g_cfg.qualite + sens + NB_QUALITES) % NB_QUALITES; ecrireIniInt("atelier", "pieces_renforcees", g_cfg.qualite);
 			for (int i = 0; i < NB_PIECES; ++i) {
@@ -3260,6 +3418,7 @@ namespace
 		case EL_NOUVELLE_SAISON:
 			if (sens < 0) break;
 			g_saison.nouvelle(); g_budgetSignale = false;
+			payerMecanoSaison();   // 3.1
 			sauverPortefeuille();
 			afficherMessage(L("NOUVELLE SAISON", "NEW SEASON"), POSITIF, 2000);
 			journal("Saison %d commencée", g_saison.numero);
@@ -3525,6 +3684,25 @@ namespace
 				snprintf(valeur + n, taille - n, " · %d cr", PRIX_ENTRETIEN_CHAINE);
 			}
 			couleur = g_chaine.jeuTotal() >= 80.0f ? NEGATIF : g_chaine.aEntretenir() ? ATTENTION : PRIMAIRE;
+			break;
+		case EL_PRESSION_AV:   // 3.1
+		case EL_PRESSION_AR: {
+			const int r = e == EL_PRESSION_AR ? 1 : 0;
+			libelle = r ? L("Pression pneu AR", "Rear tyre pressure") : L("Pression pneu AV", "Front tyre pressure");
+			const float c = pression::conseil(g_terrain, r);
+			char a[16], b[16];
+			decimal(a, sizeof(a), "%.2f", g_pression[r]); decimal(b, sizeof(b), "%.2f", c);
+			snprintf(valeur, taille, L("%s bar (conseil %s)", "%s bar (advice %s)"), a, b);
+			const float ecart = std::fabs(g_pression[r] - c);
+			couleur = ecart < 0.026f ? POSITIF : ecart >= 0.2f ? ATTENTION : PRIMAIRE;
+			break;
+		}
+		case EL_MECANO:   // 3.1
+			libelle = L("Mécanicien d'équipe", "Team mechanic");
+			if (g_mecano == 0) { snprintf(valeur, taille, "%s", L("Aucun", "None")); couleur = SECONDAIRE; break; }
+			if (g_cfg.economie) snprintf(valeur, taille, L("Niveau %d · %d cr/saison", "Level %d · %d cr/season"), g_mecano, COUT_MECANO[g_mecano]);
+			else snprintf(valeur, taille, L("Niveau %d", "Level %d"), g_mecano);
+			couleur = ACCENT;
 			break;
 		case EL_BUDGET:
 			libelle = L("Budget de la saison", "Season budget");
@@ -4131,6 +4309,14 @@ namespace
 			if (!voyantAffiche(8) && v[8].actif) autre = std::max(autre, v[8].niveau);
 			if (!voyantAffiche(9) && v[9].actif) autre = std::max(autre, std::min(1, v[9].niveau));
 			v[0].niveau = std::max(v[0].niveau, autre);
+			// 3.1 : rodage en cours : le temps restant à la place du pourcentage
+			const rodage::Etat& rm = g_rodage.e[rodage::MOTEUR];
+			if (rm.actif() && !g_modele.moteurCasse())
+				snprintf(v[0].valeur, 16, "%s %d:%02d", L("ROD", "RUN"), static_cast<int>(rm.restant) / 60, static_cast<int>(rm.restant) % 60);
+		}
+		if (v[8].actif && g_rodage.e[rodage::EMBRAYAGE].actif()) {   // 3.1 : rodage de l'embrayage
+			const float t = g_rodage.e[rodage::EMBRAYAGE].restant;
+			snprintf(v[8].valeur, 16, "%s %d:%02d", L("ROD", "RUN"), static_cast<int>(t) / 60, static_cast<int>(t) % 60);
 		}
 		{	// Pneus : le plus usé des deux (+ jantes, roulements et guidon s'ils n'ont pas leur voyant)
 			const bool cav = g_modele.pneuAvantCreve(), car = g_modele.pneuArriereCreve();
@@ -6032,6 +6218,13 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 				e.usureExterne = g_filtre.usureMoteur(g_charge, rd.multiplicateurMoteur, dt) +   // Bêta 3.1 : poussière d'un filtre très sale
 				                 g_refroid.usureMoteur(true, g_charge, rd.multiplicateurMoteur, dt) +  // 3.3.1 : presque plus de liquide
 				                 (typeMoteurEffectif() == MOTEUR_4T ? g_huile4T.usureMoteur(g_charge, rd.multiplicateurMoteur, dt) : 0.0f);   // 3.4 : vidange en retard
+			// 3.1 : rodage du moteur
+			if (g_rodage.e[rodage::MOTEUR].actif()) {
+				const bool roule = d.m_iRPM > 0 && !d.m_iCrashed && g_vitesse > 2.0f;
+				if (roule && regime >= 0.97f && d.m_afWheelSpeed[1] > 1.0f)   // rupteur pendant le rodage : usure x2
+					e.usureExterne += rd.usureRupteurParSeconde * rd.multiplicateurMoteur * rd.multRupteur * dt;
+				suivreRodage(rodage::MOTEUR, regime, roule, dt);
+			}
 			// Bêta 3.2 : le radiateur percé vide le liquide ; sans liquide, le moteur chauffe (température estimée)
 			// et l'usure de surchauffe du jeu s'applique (remplace l'usure directe de la 2.1)
 			const float niveauAvant = g_refroid.niveau();
@@ -6065,7 +6258,7 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 		auto appliquerChoc = [&](int roue, float choc) {
 			{	// Bêta 3.2 : gros choc, la jante encaisse
 				const bool avant = g_roues.voilee(roue);
-				g_roues.reception(roue, choc * g_fTerrain.jantes);   // 3.0 RC6 : sol dur, supercross
+				g_roues.reception(roue, choc * g_fTerrain.jantes * effetsPression(roue).jante);   // 3.0 RC6 : sol dur, supercross ; 3.1 : pression
 				if (!avant && g_roues.voilee(roue)) {
 					afficherMessage(roue == 0 ? L("JANTE AVANT VOILÉE", "FRONT RIM BENT") : L("JANTE ARRIÈRE VOILÉE", "REAR RIM BENT"), NEGATIF, 3000);
 					journal("Jante %s voilée (choc %.1f m/s)", roue == 0 ? "avant" : "arrière", choc);
@@ -6223,6 +6416,8 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 			const float regime = g_event.m_iLimiter > 0 ? static_cast<float>(d.m_iRPM) / static_cast<float>(g_event.m_iLimiter) : 0.0f;
 			const bool enCharge = d.m_iGear > 0 && e.roueAuSol[1] && !d.m_iCrashed;
 			g_embrayage.mettreAJour(d.m_fClutch, d.m_fThrottle, regime, enCharge, dt);
+			if (g_rodage.e[rodage::EMBRAYAGE].actif())   // 3.1 : rodage de l'embrayage
+				suivreRodage(rodage::EMBRAYAGE, g_embrayage.patinage(), d.m_iRPM > 0 && !d.m_iCrashed && g_vitesse > 2.0f, dt);
 			g_bilan.usureEmbrayage += std::max(0.0f, g_embrayage.usure() - usureEmb);
 			g_bilan.tempsPatinage = g_embrayage.tempsPatinage();
 			if (g_embrayage.chaud() && !etaitChaud) {
@@ -6296,13 +6491,13 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 		}
 		// Seuil de crevaison à jour : pneu usé (depuis 1.5) et, pour l'avant, joints de fourche qui fuient
 		for (int i = 0; i < 2; ++i)
-			g_modele.reglages.facteurSeuilPneu[i] = g_pneus[i].seuilCrevaison() * (i == 0 ? g_joints.facteurSeuilAvant() : 1.0f);
+			g_modele.reglages.facteurSeuilPneu[i] = g_pneus[i].seuilCrevaison() * (i == 0 ? g_joints.facteurSeuilAvant() : 1.0f) * effetsPression(i).crevaison;   // 3.1 : pression
 
 		// --- Pneus : s'usent avec la distance et le glissement (patinage, roue bloquée)
 		if (!d.m_iCrashed) {
 			for (int i = 0; i < 2; ++i) {
 				const float avant = g_pneus[i].usure();
-				g_pneus[i].mettreAJour(g_vitesse, d.m_afWheelSpeed[i], e.roueAuSol[i] != 0, dt * g_fTerrain.pneus);
+				g_pneus[i].mettreAJour(g_vitesse, d.m_afWheelSpeed[i], e.roueAuSol[i] != 0, dt * g_fTerrain.pneus * effetsPression(i).usure);   // 3.1 : pression
 				g_bilan.usurePneus[i] += std::max(0.0f, g_pneus[i].usure() - avant);
 				for (float seuil : {50.0f, 80.0f})
 					if (avant < seuil && g_pneus[i].usure() >= seuil) {
@@ -6398,6 +6593,7 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 			Lab_EtatMeca((g_joints.fuient() ? 1 : 0) | (g_roues.voilee(0) ? 2 : 0) | (g_roues.voilee(1) ? 4 : 0) |
 			             (g_amort.chaud() ? 8 : 0) | (g_roues.jeu(0) || g_roues.jeu(1) ? 16 : 0));
 		}
+		conseilsMecano();   // 3.1
 		chrono.etape("usure");
 		float decalagePilote = 0.0f;
 		if (piloteActif()) {   // 3.0 RC7 : blessures et bras tétanisés sur les commandes
