@@ -139,6 +139,7 @@ static const SLTrad SL_TRAD[] = {
     {"Fais un saut pour calibrer", {"Haz un salto para calibrar", "Fai un salto per calibrare", "Einmal springen zum Kalibrieren", "Faz um salto para calibrar"}},
     {"Fiche apres chaque test", {"Ficha tras cada prueba", "Scheda dopo ogni test", "Blatt nach jedem Test", "Ficha apos cada teste"}},
     {"Fiche de reglage", {"Ficha de ajuste", "Scheda setup", "Setup-Blatt", "Ficha de afinacao"}},
+    {"Fiche de reglage : touche %s", {"Ficha de ajuste: tecla %s", "Scheda setup: tasto %s", "Setup-Blatt: Taste %s", "Ficha de afinacao: tecla %s"}},
     {"Fin", {"Fin", "Fine", "Ende", "Fim"}},
     {"Fleches ou souris : changer  -  %s ou Echap : fermer", {"Flechas o raton: cambiar  -  %s o Esc: cerrar", "Frecce o mouse: cambia  -  %s o Esc: chiudi", "Pfeile oder Maus: aendern  -  %s oder Esc: schliessen", "Setas ou rato: mudar  -  %s ou Esc: fechar"}},
     {"Fourche", {"Horquilla", "Forcella", "Gabel", "Garfo"}},

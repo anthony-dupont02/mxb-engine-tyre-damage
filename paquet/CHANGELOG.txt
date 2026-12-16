@@ -4,6 +4,9 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- SetupPilot : la fiche de reglage ne s'ouvre plus en plein ecran quand tu
+  repars du stand (elle cachait la piste 15 s). Un message de 4 s rappelle
+  sa touche. Elle s'affiche toujours a la fin du test, au stand.
 - Correction : l'image pouvait se figer 1 a 2 s en roulant. Les sauvegardes
   automatiques (moto toutes les 60 s, pilote toutes les 30 s) ecrivaient
   une centaine de valeurs une par une, et Windows reecrit tout le fichier a
@@ -47,6 +50,9 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- SetupPilot: the setup sheet no longer opens full screen when you leave
+  the pits (it hid the track for 15 s). A 4 s message reminds you of its
+  key. It still shows at the end of the test, in the pits.
 - Fix: the picture could freeze for 1 to 2 s while riding. The automatic
   saves (bike every 60 s, rider every 30 s) wrote about a hundred values one
   by one, and Windows rewrites the whole file each time (very slow when

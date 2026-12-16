@@ -164,6 +164,7 @@ static DWORD g_toastUntil = 0;
 static char g_toast[100] = "";
 static SLResult g_fiche;            /* fiche du dernier test terminé */
 static int g_haveFiche = 0, g_ficheTest = 0;
+static int g_rappelFiche = 0;        /* 3.1 : petit rappel de la touche en sortant du stand */
 static DWORD g_ficheUntil = 0;      /* affichage auto de la fiche (GetTickCount) */
 static FILE *g_raw = NULL;
 static char g_runStamp[32];
@@ -1359,7 +1360,9 @@ EXPORT void RunInit(void *_pData, int _iDataSize) {
         }                                                     /* sinon : on garde « Reglage pret : ... » */
     } else { g_autoMsg[0] = 0; g_autoName[0] = 0; }
     g_onTrack = 1;
-    if (g_haveFiche && g_ficheAfter) g_ficheUntil = GetTickCount() + 15000; /* rappel de la fiche en sortant du stand */
+    /* 3.1 : plus de fiche plein écran en repartant (elle cachait la piste 15 s) : un message de 4 s */
+    g_ficheUntil = 0;
+    g_rappelFiche = g_haveFiche && g_ficheAfter && Lab_NomToucheFiche[0];
     start_test();
 }
 
@@ -1393,6 +1396,11 @@ EXPORT void RunTelemetry(void *_pData, int _iDataSize, float _fTime, float _fPos
         snprintf(g_msg, sizeof g_msg, TR("Test %d enregistre - nouveau test lance", "Test %d saved - new test started"), g_testNum);
         g_msgUntil = _fTime + 4.0f;
         start_test();
+    }
+    if (g_rappelFiche) {   /* 3.1 */
+        g_rappelFiche = 0;
+        snprintf(g_msg, sizeof g_msg, TR("Fiche de reglage : touche %s", "Setup sheet: key %s"), Lab_NomToucheFiche);
+        g_msgUntil = _fTime + 4.0f;
     }
 
     s.t = _fTime;
