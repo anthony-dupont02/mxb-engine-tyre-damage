@@ -648,6 +648,7 @@ T = {
 "Mécanicien": ("Mecánico", "Meccanico", "Mechaniker", "Mecânico"),
 "MÉCANICIEN PARTI : PAS ASSEZ DE CRÉDITS": ("MECÁNICO SE FUE: CRÉDITOS INSUFICIENTES", "MECCANICO ANDATO VIA: CREDITI INSUFFICIENTI", "MECHANIKER WEG: ZU WENIG CREDITS", "MECÂNICO SAIU: CRÉDITOS INSUFICIENTES"),
 "MÉCANO : %s À CHANGER BIENTÔT": ("MECÁNICO: %s A CAMBIAR PRONTO", "MECCANICO: %s DA CAMBIARE PRESTO", "MECHANIKER: %s BALD WECHSELN", "MECÂNICO: %s A TROCAR EM BREVE"),
+"PRESSION DES PNEUS": ("PRESIÓN DE LOS NEUMÁTICOS", "PRESSIONE GOMME", "REIFENDRUCK", "PRESSÃO DOS PNEUS"),
 "Pression pneu AV": ("Presión neumático del.", "Pressione gomma ant.", "Reifendruck vorne", "Pressão pneu diant."),
 "Pression pneu AR": ("Presión neumático tras.", "Pressione gomma post.", "Reifendruck hinten", "Pressão pneu tras."),
 "%s bar (conseil %s)": ("%s bar (consejo %s)", "%s bar (consiglio %s)", "%s bar (Empfehlung %s)", "%s bar (conselho %s)"),

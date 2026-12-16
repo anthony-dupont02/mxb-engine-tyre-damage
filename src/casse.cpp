@@ -2924,13 +2924,13 @@ namespace
 
 	struct SectionNom { int premier; const char* fr; const char* en; };
 	// Sections de SetupPilot : ses lignes 0 (fiche), 3 (ressenti avant) et 7 (réglages _auto)
-	const SectionNom SECTIONS[18] = {{EL_PILOTE, "PILOTE", "RIDER"}, {EL_RAPPORT_BUG, "AIDE", "HELP"}, {EL_CARB_ACTIF, "RAVITAILLEMENT", "REFUELLING"}, {EL_BUDGET, "SAISON", "SEASON"},{EL_PRESET, "CASSE", "DAMAGE"}, {EL_COURSE, "MODE RÉALISTE", "REALISM"},
+	const SectionNom SECTIONS[19] = {{EL_PILOTE, "PILOTE", "RIDER"}, {EL_RAPPORT_BUG, "AIDE", "HELP"}, {EL_CARB_ACTIF, "RAVITAILLEMENT", "REFUELLING"}, {EL_BUDGET, "SAISON", "SEASON"},{EL_PRESET, "CASSE", "DAMAGE"}, {EL_COURSE, "MODE RÉALISTE", "REALISM"},
 	                                {EL_TOUCHE_REPARATION, "COMMANDES", "CONTROLS"}, {EL_VIBRATIONS, "EFFETS", "EFFECTS"},
 	                                {EL_WIDGET, "DISPOSITION", "LAYOUT"}, {EL_RIDE_VISIBLE, "PILOTAGE", "RIDE DATA"}, {EL_ALERT_VISIBLE, "ALERTES", "ALERTS"},
 	                                {EL_LANGUE, "APPARENCE", "APPEARANCE"}, {EL_PIECE_0, "PIÈCES", "PARTS"},
 	                                {EL_SUSP_0, "TEST DE SUSPENSIONS", "SUSPENSION TEST"},
 	                                {EL_SUSP_0 + 3, "RESSENTI DU TEST EN COURS", "RIDER FEEL (CURRENT TEST)"},
-	                                {EL_SUSP_0 + 7, "OPTIONS DE SETUPPILOT", "SETUPPILOT OPTIONS"},
+	                                {EL_SUSP_0 + 7, "OPTIONS DE SETUPPILOT", "SETUPPILOT OPTIONS"}, {EL_PRESSION_AV, "PRESSION DES PNEUS", "TYRE PRESSURE"},
 	                                {EL_VITESSE_VOYANTS, "AFFICHAGE DES VOYANTS", "LIGHTS DISPLAY"}, {EL_VOY_0, "VOYANTS AFFICHÉS", "LIGHTS SHOWN"}};
 	const char* const NOMS_ONGLETS[2][NB_ONGLETS] = {{"TABLEAU DE BORD", "ATELIER", "CARBURANT", "PILOTE", "SUSPENSIONS", "BILAN", "OBJECTIFS", "CARRIÈRE", "TROPHÉES", "SAISON", "DIFFICULTÉ", "AFFICHAGE", "VOYANTS", "COMMANDES", "EFFETS"},
 	                                                {"DASHBOARD", "WORKSHOP", "FUEL", "RIDER", "SUSPENSION", "SUMMARY", "GOALS", "CAREER", "TROPHIES", "SEASON", "DIFFICULTY", "DISPLAY", "LIGHTS", "CONTROLS", "EFFECTS"}};
@@ -5392,7 +5392,7 @@ namespace
 				char etat[200]; unsigned long ce = SECONDAIRE;
 				Lab_StatusText(etat, sizeof(etat), &ce);
 				if (strlen(etat) > 84) { memcpy(etat + 81, "...", 4); }
-				texte(etat, xContenu(), yElement(EL_SUSP_DERNIERE) + MENU_LIGNE + 0.4f * MENU_SECTION, fs * 0.8f, 0, ce);
+				texte(etat, xContenu(), yElement(EL_PRESSION_AR) + MENU_LIGNE + 0.4f * MENU_SECTION, fs * 0.8f, 0, ce);   // 3.1 : sous la pression des pneus
 			}
 			if (g_onglet == ONGLET_ATELIER) {
 				// Crédits à droite du titre « PIÈCES », puis comment en gagner

@@ -420,6 +420,7 @@ static const Traduction TRADUCTIONS[] = {
 	{"PNEUS", {"NEUMÁTICOS", "PNEUMATICI", "REIFEN", "PNEUS"}},
 	{"PNEUS USÉS (TEST)", {"NEUMÁTICOS GASTADOS (PRUEBA)", "GOMME USURATE (PROVA)", "REIFEN ABGENUTZT (TEST)", "PNEUS GASTOS (TESTE)"}},
 	{"PNEUS bar", {"NEUM. bar", "GOMME bar", "REIFEN bar", "PNEUS bar"}},
+	{"PRESSION DES PNEUS", {"PRESIÓN DE LOS NEUMÁTICOS", "PRESSIONE GOMME", "REIFENDRUCK", "PRESSÃO DOS PNEUS"}},
 	{"PROGRESSION", {"PROGRESO", "PROGRESSI", "FORTSCHRITT", "PROGRESSO"}},
 	{"PROGRESSION A3", {"PROGRESO A3", "PROGRESSI A3", "FORTSCHRITT A3", "PROGRESSO A3"}},
 	{"Paliers atteints", {"Metas logradas", "Traguardi raggiunti", "Etappen erreicht", "Metas atingidas"}},
