@@ -133,7 +133,7 @@ int main()
 		l = gm::lignes(d);
 		VERIF(l[gm::L_ACTIF].find("COUPE") != std::string::npos);
 		VERIF(l[gm::L_CREDITS].find("Credits : 500") != std::string::npos);
-		VERIF(l[gm::L_PIECE0 + 6] == "[X] Moteur 45 % 800cr");
+		VERIF(l[gm::L_PIECE0 + 6] == "[X] Moteur 45/100 800cr");
 		VERIF(l[gm::L_PIECE0 + 4].rfind("[=] Kit chaine", 0) == 0 && l[gm::L_PIECE0 + 4].find("cr") == std::string::npos);
 		VERIF(l[gm::L_PIECE0 + 0].rfind(" -  Pneu AV", 0) == 0);
 		VERIF(l[gm::L_PIECE0 + 9].rfind(" -  Guidon", 0) == 0);
@@ -141,7 +141,7 @@ int main()
 		VERIF(gm::totalCoche(d, &nb) == 860 && nb == 2);
 		VERIF(l[gm::L_TOTAL].find("2 piece(s), 860 cr (credits insuffisants)") != std::string::npos);
 		d.economie = false; l = gm::lignes(d);
-		VERIF(l[gm::L_TOTAL].find("2 piece(s) - posees") != std::string::npos && l[gm::L_PIECE0 + 6] == "[X] Moteur 45 %");
+		VERIF(l[gm::L_TOTAL].find("2 piece(s) - posees") != std::string::npos && l[gm::L_PIECE0 + 6] == "[X] Moteur 45/100");
 		d.resultat = "Derniere commande : 2 piece(s)"; d.message = ""; l = gm::lignes(d);
 		VERIF(l[gm::L_RESULTAT] == d.resultat);
 		d.message = "Guidon : en bon etat"; l = gm::lignes(d);
@@ -152,7 +152,7 @@ int main()
 		l = gm::lignes(d);
 		VERIF(l[gm::L_SUSP0].find("Test 3 (Club) : score 70") != std::string::npos);
 		VERIF(l[gm::L_SUSP0 + 1] == "  Ressort AR : 54 -> 56");
-		VERIF(l[gm::L_SUSP0 + 3].find("fatigue 70 %  -  3 blessure(s)") != std::string::npos);
+		VERIF(l[gm::L_SUSP0 + 3].find("fatigue 70/100  -  3 blessure(s)") != std::string::npos);
 		VERIF(l[gm::L_SUSP0 + 4].find("Poignet droit (grave, 11h06)") != std::string::npos);
 		bool cheville = false;
 		for (const std::string& x : l) {
@@ -163,10 +163,15 @@ int main()
 		VERIF(cheville);
 		for (int k = 0; k < gm::NB_PIECES; ++k) VERIF(l[static_cast<size_t>(gm::L_PIECE0 + k)].size() <= 36);
 		d.fr = false; l = gm::lignes(d);
-		VERIF(l[gm::L_ACTIF].find("OFF") != std::string::npos && l[gm::L_PIECE0 + 6].find("Engine 45 %") != std::string::npos);
+		VERIF(l[gm::L_ACTIF].find("OFF") != std::string::npos && l[gm::L_PIECE0 + 6].find("Engine 45/100") != std::string::npos);
 		for (int i = 0; i < gm::NB_LIGNES; ++i) if (!gm::ligneUtilisee(i)) VERIF(l[static_cast<size_t>(i)].empty());
 	}
 
+	{   // 0.4 : aucun « % » dans les textes écrits dans la mémoire du jeu
+		gm::Donnees d; d.etatConnu = true; d.economie = true; d.credits = 500; d.fatigue = 33.0f;
+		for (int k = 0; k < gm::NB_PIECES; ++k) d.pieces[k] = {true, true, 50, "77 %"};
+		for (bool fr : {true, false}) { d.fr = fr; for (const std::string& x : gm::lignes(d)) VERIF(x.find('%') == std::string::npos); }
+	}
 	if (g_echecs) { printf("%d echec(s)\n", g_echecs); return 1; }
 	printf("MXB Garage Info : tous les tests passent\n");
 	return 0;

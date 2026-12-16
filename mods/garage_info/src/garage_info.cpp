@@ -32,7 +32,7 @@
 namespace
 {
 	#define NOM "mxb_garage_info"
-	#define VERSION_TEST "0.3 test"
+	#define VERSION_TEST "0.4 test"
 
 	char g_dossier[MAX_PATH] = "";       // Documents\PiBoSo\MX Bikes
 	char g_copies[MAX_PATH] = "";        // ...\mxb_garage_info_menus
@@ -141,8 +141,12 @@ namespace
 
 	// Chemin à donner au jeu à la place de « chemin » (nullptr = le sien)
 	std::atomic<int> g_ouvertures{0}, g_remplacees{0};
+	// 0.4 : heure de la dernière ouverture de fichier du jeu. On n'écrit rien dans sa mémoire tant
+	// qu'il charge (menus, motos, pilote) : le 16/12, une écriture pendant le chargement l'a fait planter.
+	std::atomic<unsigned long long> g_derniereOuverture{0};
 	const char* redirection(const char* chemin)
 	{
+		g_derniereOuverture = GetTickCount64();
 		if (!chemin) return nullptr;
 		const size_t n = strnlen(chemin, MAX_PATH);
 		if (n < 6 || n >= MAX_PATH) return nullptr;
@@ -456,6 +460,8 @@ namespace
 	}
 
 	// Écrit le texte d'une ligne si l'emplacement contient toujours ce qu'on y a laissé
+	constexpr ULONGLONG CALME_MS = 10000;
+	std::vector<uintptr_t> g_adressesNotees;   // 0.4 : diagnostic, première écriture à chaque adresse
 	bool mettreAJour(Emplacement& e, const std::string& texte)
 	{
 		std::string actuel(e.ecrit.size() + 1, '\0');
@@ -463,6 +469,14 @@ namespace
 		if (texte == e.ecrit) return true;
 		std::string t = texte.substr(0, e.place - 1);
 		t.push_back('\0');
+		if (std::find(g_adressesNotees.begin(), g_adressesNotees.end(), e.adresse) == g_adressesNotees.end() && g_adressesNotees.size() < 400) {
+			g_adressesNotees.push_back(e.adresse);
+			MEMORY_BASIC_INFORMATION m = {};
+			VirtualQuery(reinterpret_cast<void*>(e.adresse), &m, sizeof(m));
+			journal("écriture n°%d : 0x%llx (zone 0x%llx +0x%llx, %zu octets, ligne %d%c)", static_cast<int>(g_adressesNotees.size()),
+			        static_cast<unsigned long long>(e.adresse), static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(m.AllocationBase)),
+			        static_cast<unsigned long long>(e.adresse - reinterpret_cast<uintptr_t>(m.AllocationBase)), t.size(), e.ligne, e.langue);
+		}
 		if (!ecrire(e.adresse, t.data(), t.size())) return false;
 		t.pop_back();
 		e.ecrit = t;
@@ -532,11 +546,18 @@ namespace
 		const ULONGLONG debut = GetTickCount64();
 		ULONGLONG prochaineRecherche = debut + 4000, prochainesDonnees = 0, prochainesCopies = 0;
 		int recherches = 0, copiesJournal = 0;
+		bool attenteNotee = false;
 		std::vector<std::string> textes[2];   // [0] français, [1] anglais
 		while (!g_fin) {
 			Sleep(150);
 			if (g_enPiste) continue;   // en piste : rien (pas de ralentissement)
 			const ULONGLONG t = GetTickCount64();
+			// 0.4 : le jeu charge encore (fichier ouvert il y a moins de 10 s, ou moins de 20 s après le démarrage)
+			if (t - g_derniereOuverture.load() < CALME_MS || t - debut < 20000) {
+				if (!attenteNotee) { journal("attente : le jeu charge encore, aucune écriture dans sa mémoire"); attenteNotee = true; }
+				continue;
+			}
+			if (attenteNotee) { journal("le jeu a fini de charger : reprise"); attenteNotee = false; }
 			bool changement = false, perdu = false;
 			// La case : un clic change sa valeur (le jeu la recrée parfois : on la recherche alors)
 			for (size_t i = 0; i < g_cases.size(); ++i) {
@@ -616,6 +637,10 @@ int Startup(char* _szSavePath)
 	if (_szSavePath) snprintf(g_dossier, sizeof(g_dossier), "%s", _szSavePath);
 	snprintf(g_copies, sizeof(g_copies), "%s\\" NOM "_menus", g_dossier);
 	char c[MAX_PATH]; snprintf(c, sizeof(c), "%s\\" NOM ".log", g_dossier);
+	{   // 0.4 : garder le journal du démarrage précédent (utile après un plantage)
+		char ancien[MAX_PATH]; snprintf(ancien, sizeof(ancien), "%s\\" NOM "_precedent.log", g_dossier);
+		MoveFileExA(c, ancien, MOVEFILE_REPLACE_EXISTING);
+	}
 	g_log = fopen(c, "w");
 	journal("MXB Garage Info " VERSION_TEST " (cross6200) démarré");
 	char exe[MAX_PATH] = "";

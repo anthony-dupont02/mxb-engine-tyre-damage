@@ -646,7 +646,13 @@ namespace gm
 			}
 			if (!ligne.empty() && s < static_cast<size_t>(L_SUSP0 + NB_SUSP)) o[s++] = "  " + ligne;
 		}
-		for (std::string& x : o) if (x.size() > static_cast<size_t>(LARGEUR_MARQUE) - 1) x.resize(static_cast<size_t>(LARGEUR_MARQUE) - 1);
+		for (std::string& x : o) {
+			// 0.4 : aucun « % » dans un texte écrit dans la mémoire du jeu (s'il le réutilisait comme
+			// modèle d'affichage, un « % » lui ferait lire n'importe où) : « 85 % » devient « 85/100 »
+			for (size_t i; (i = x.find(" %")) != std::string::npos;) x.replace(i, 2, "/100");
+			for (size_t i; (i = x.find('%')) != std::string::npos;) x.replace(i, 1, "/100");
+			if (x.size() > static_cast<size_t>(LARGEUR_MARQUE) - 1) x.resize(static_cast<size_t>(LARGEUR_MARQUE) - 1);
+		}
 		return o;
 	}
 }
