@@ -52,6 +52,27 @@ int main(){
         for (int langue = LANGUE_ES; langue < NB_LANGUES; ++langue)
             assert(!strcmp(traduire(langue, traduction.fr, "??"), traduction.autres[langue - LANGUE_ES]));
     }
+    {   // 3.1 : écritures d'INI groupées (l'image ne se fige plus) : même résultat qu'une écriture par clé
+        const char* f = "test_lot.ini";
+        WritePrivateProfileStringA("a", "garde", "1", f); WritePrivateProfileStringA("a", "efface", "x", f); WritePrivateProfileStringA("b", "k", "0", f);
+        {
+            ini_groupe::Lot lot;
+            WritePrivateProfileStringA("a", "nouvelle", "2", f);
+            WritePrivateProfileStringA("a", "garde", "3", f);
+            WritePrivateProfileStringA("a", "efface", nullptr, f);
+            WritePrivateProfileStringA("b", "k", "5", f);
+            assert(ini_groupe::enAttente(f) && mxb_test_ini[iniKey("a", "garde", f)] == "1");   // rien d'écrit encore
+            assert(GetPrivateProfileIntA("b", "k", 0, f) == 5);   // une lecture voit ce qui attend
+            WritePrivateProfileStringA("b", "k", "6", f);
+            { ini_groupe::Lot imbrique; WritePrivateProfileStringA("c", "z", "9", f); }
+            assert(ini_groupe::enAttente(f));   // le lot imbriqué n'écrit pas
+        }
+        assert(!ini_groupe::enAttente(f));
+        assert(GetPrivateProfileIntA("a", "garde", 0, f) == 3 && GetPrivateProfileIntA("a", "nouvelle", 0, f) == 2);
+        assert(GetPrivateProfileIntA("a", "efface", -1, f) == -1 && GetPrivateProfileIntA("b", "k", 0, f) == 6 && GetPrivateProfileIntA("c", "z", 0, f) == 9);
+        // une vraie sauvegarde de moto passe par un lot et se relit pareil
+        std::cout << "OK: grouped INI writes (same result, reads see pending writes, nested lots).\n";
+    }
     g_cfg.perfQualite = 0;   // 3.1 : les tests d'usure mesurent les gaz sans la qualité des pièces (testée plus bas)
     g_modele.restaurer(80.0f, false, false);
     assert(diagnosticGaz().cause == CauseGaz::Moteur && near(diagnosticGaz().usure, 0.75f));

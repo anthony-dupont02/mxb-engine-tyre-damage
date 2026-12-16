@@ -47,6 +47,10 @@
 #include "etat_partage.h"
 #include "pilote.h"   // 3.0 RC7 : fatigue et blessures du pilote
 #include "secours.h"   // 3.0 RC7 : copie de secours des sauvegardes
+#include "ini_groupe.h"   // 3.1 : écritures d'INI groupées (l'image ne se fige plus pendant les sauvegardes)
+#define WritePrivateProfileStringA ini_groupe::ecrire
+#define GetPrivateProfileIntA ini_groupe::lireInt
+#define GetPrivateProfileStringA ini_groupe::lireTexte
 
 namespace
 {
@@ -508,6 +512,16 @@ namespace
 		fprintf(g_log, "\n");
 		fflush(g_log);
 	}
+
+	// 3.1 : chronomètre de diagnostic. Une sauvegarde ou un calcul du mod de plus de 40 ms est noté
+	// dans le journal (« Lent : ... »), pour savoir si un blocage de l'image vient du mod.
+	struct Chrono
+	{
+		const char* quoi; ULONGLONG debut;
+		explicit Chrono(const char* q) : quoi(q), debut(GetTickCount64()) {}
+		~Chrono() { const ULONGLONG d = GetTickCount64() - debut; if (d >= 40) journal("Lent : %s %llu ms", quoi, static_cast<unsigned long long>(d)); }
+		Chrono(const Chrono&) = delete; Chrono& operator=(const Chrono&) = delete;
+	};
 
 	void afficherMessage(const char* texte, unsigned long couleur, DWORD dureeMs)
 	{
@@ -1557,6 +1571,7 @@ namespace
 
 	void sauverPortefeuille()
 	{
+		ini_groupe::Lot lot;   // 3.1 : une écriture par section au lieu d'une par valeur
 		if (!g_dossier[0]) return;
 		char chemin[MAX_PATH], v[32];
 		cheminMotos(chemin, sizeof(chemin));
@@ -1656,6 +1671,8 @@ namespace
 
 	void sauverPilote()
 	{
+		Chrono chrono("sauvegarde pilote");   // 3.1
+		ini_groupe::Lot lot;   // 3.1 : une écriture par section au lieu d'une par valeur
 		if (!g_dossier[0]) return;
 		char b[64];
 		ecrireIniInt("pilote", "niveau", g_niveauPilote);
@@ -1935,6 +1952,8 @@ namespace
 
 	void sauverMoto()
 	{
+		Chrono chrono("sauvegarde moto");   // 3.1
+		ini_groupe::Lot lot;   // 3.1 : une écriture par section au lieu d'une par valeur
 		sauverPortefeuille();
 		if (!g_motoConnue || !g_dossier[0]) return;
 		char chemin[MAX_PATH], s[100], v[32];
@@ -2459,6 +2478,8 @@ namespace
 
 	void ecrireEtatGarage()
 	{
+		Chrono chrono("état garage");   // 3.1
+		ini_groupe::Lot lot;   // 3.1 : une écriture par section au lieu d'une par valeur
 		if (!g_dossier[0] || !g_motoConnue) return;
 		char f[MAX_PATH], cle[16], v[160], etat[32];
 		cheminGarage(f, sizeof(f));
@@ -5931,6 +5952,7 @@ void RaceClassification(void* _pData, int _iDataSize, void* _pArray, int _iElemS
 
 void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 {
+	Chrono chrono("télémétrie");   // 3.1 : diagnostic des blocages
 	// La télémétrie reçue reflète les commandes déjà envoyées au jeu.
 	AcquireSRWLockShared(&g_verrou);
 	const EtatCasse2 commandes = g_etatPublie;
@@ -6361,6 +6383,7 @@ int DrawInit(int* _piNumSprites, char** _pszSpriteName, int* _piNumFonts, char**
 
 void Draw(int _iState, int* _piNumQuads, void** _ppQuad, int* _piNumString, void** _ppString)
 {
+	Chrono chrono("affichage");   // 3.1 : diagnostic des blocages
 	if (_piNumQuads) *_piNumQuads = 0;
 	if (_ppQuad) *_ppQuad = nullptr;
 	if (_piNumString) *_piNumString = 0;

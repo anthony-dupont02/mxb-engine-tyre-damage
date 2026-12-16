@@ -9,6 +9,10 @@
 #define __declspec(x)
 #endif
 #define MAX_PATH 260
+typedef int BOOL;
+#ifndef TRUE
+#define TRUE 1
+#endif
 typedef unsigned long DWORD; typedef unsigned long long ULONGLONG; typedef unsigned int UINT; typedef long LONG;
 typedef void* HWND; typedef void* HMODULE; typedef void* HANDLE;
 struct POINT { long x, y; }; struct RECT { long left, top, right, bottom; };
@@ -35,10 +39,27 @@ inline int WritePrivateProfileStringA(const char* section, const char* key, cons
 }
 inline UINT GetPrivateProfileIntA(const char* section,const char* key,int d,const char* path) { auto i=mxb_test_ini.find(iniKey(section,key,path)); return i==mxb_test_ini.end()?UINT(d):UINT(std::strtoul(i->second.c_str(),nullptr,0)); }
 inline DWORD GetPrivateProfileStringA(const char* section,const char* key,const char* d,char* b,DWORD n,const char* path) { auto i=mxb_test_ini.find(iniKey(section,key,path)); snprintf(b,n,"%s",i==mxb_test_ini.end()?d:i->second.c_str()); return strlen(b); }
+inline DWORD GetPrivateProfileSectionA(const char* section, char* b, DWORD n, const char* path) {   // 3.1 : lignes « clé=valeur », double zéro final
+    const std::string pre = std::string(path) + "|" + section + "|"; DWORD k = 0;
+    for (auto& [cle, val] : mxb_test_ini) if (cle.compare(0, pre.size(), pre) == 0) {
+        const std::string l = cle.substr(pre.size()) + "=" + val;
+        if (k + l.size() + 2 >= n) { b[k] = 0; return n - 2; }
+        memcpy(b + k, l.c_str(), l.size() + 1); k += DWORD(l.size() + 1);
+    }
+    b[k] = 0; return k;
+}
+inline int WritePrivateProfileSectionA(const char* section, const char* txt, const char* path) {
+    const std::string pre = std::string(path) + "|" + section + "|";
+    for (auto i = mxb_test_ini.begin(); i != mxb_test_ini.end();) i = i->first.compare(0, pre.size(), pre) == 0 ? mxb_test_ini.erase(i) : std::next(i);
+    for (const char* p = txt; *p; p += strlen(p) + 1) { const char* e = strchr(p, '='); if (e) mxb_test_ini[pre + std::string(p, e)] = e + 1; }
+    return 1;
+}
 #else
 inline int WritePrivateProfileStringA(const char*, const char*, const char*, const char*) { return 1; }
 inline UINT GetPrivateProfileIntA(const char*, const char*, int d, const char*) { return d; }
 inline DWORD GetPrivateProfileStringA(const char*, const char*, const char* d, char* b, DWORD n, const char*) { snprintf(b, n, "%s", d); return 0; }
+inline DWORD GetPrivateProfileSectionA(const char*, char* b, DWORD, const char*) { b[0] = b[1] = 0; return 0; }
+inline int WritePrivateProfileSectionA(const char*, const char*, const char*) { return 1; }
 #endif
 #ifndef _MSC_VER
 inline int _stricmp(const char* a, const char* b) { return strcasecmp(a, b); }
