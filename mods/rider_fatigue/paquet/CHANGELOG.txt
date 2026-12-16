@@ -1,0 +1,64 @@
+﻿MXB Rider Fatigue - HISTORIQUE DES VERSIONS / CHANGELOG
+par / by cross6200
+=======================================================
+
+0.3 test (decembre 2026)
+FR
+- Bras gauche et bras droit separes (droit : gaz, frein avant ; gauche :
+  embrayage ; les deux : guidon), tetanises chacun au-dela de 65 %.
+  Recuperation des bras en 6 min. Effet « guidon » pour le bras gauche.
+- Jambes et dos (receptions surtout) ; jambes fatiguees -> les bras et le
+  dos encaissent plus ; dos fatigue -> fatigue un peu plus rapide.
+- Hydratation selon l'effort et la temperature de l'air de la session ;
+  sous 50 % : fatigue plus rapide ; on boit hors de la piste seulement.
+- Modes de guerison Arcade / Realiste / Hardcore (Realiste = durees 0.2).
+- Historique des 10 dernieres blessures dans le menu.
+- Condition physique selon le grade de carriere de MXB Engine & Tyre
+  Damage (Sans grade a Legende MX) : fatigue, recuperation et risque de
+  blessure. Choisi dans le menu en version de test ; suivra la carriere
+  une fois integre au mod casse.
+- 6 langues (francais par defaut, Auto possible) ; la 0.2 n'avait que
+  francais et anglais.
+- Frein arriere (au pied) compte pour le corps seulement.
+- Messages separes pour chaque bras et pour la deshydratation.
+- Correction : les bosses comptaient comme de grosses receptions (des
+  4 % par seconde : 41 % en un tour). Maintenant : seulement au-dela de
+  4,5 m/s de suspension, et au plus 1,5 % de fatigue par minute de
+  roulage pour toutes les receptions. Detail par minute dans le journal.
+- Correction : une chute ajoutait 5 a 16 % de fatigue (huit chutes en
+  7 min : 80 %). Maintenant 0,5 / 1,5 / 3 / 5 % selon la vitesse.
+- Conserve : fatigue, blessures, medecin, menu Ctrl+F7, position du
+  panneau, sauvegarde. Les fichiers de la 0.2 sont relus.
+EN
+- Separate left and right arms (right: throttle, front brake; left:
+  clutch; both: bars), each pumps up above 65 %. Arms recover in 6 min.
+  "Bars" effect for the left arm.
+- Legs and back (mostly landings); tired legs -> arms and back take more;
+  tired back -> slightly faster fatigue.
+- Hydration from effort and the session air temperature; below 50 %:
+  faster fatigue; you only drink off track.
+- Healing modes Arcade / Realistic / Hardcore (Realistic = 0.2 times).
+- History of the last 10 injuries in the menu.
+- Fitness from the MXB Engine & Tyre Damage career rank (No rank to MX
+  Legend): fatigue, recovery and injury risk. Picked in the menu in the
+  test version; will follow the career once merged into the damage mod.
+- 6 languages (French by default, Auto possible); 0.2 only had French
+  and English.
+- Rear brake (foot) counts for the body only.
+- Separate messages for each arm and for dehydration.
+- Fix: bumps counted as big landings (up to 4 % per second: 41 % in one
+  lap). Now: only above 4.5 m/s of suspension speed, and at most 1.5 %
+  fatigue per minute of riding for all landings. Per-minute detail in
+  the log.
+- Fix: a crash added 5 to 16 % fatigue (eight crashes in 7 min: 80 %).
+  Now 0.5 / 1.5 / 3 / 5 % depending on speed.
+- Kept: fatigue, injuries, doctor, Ctrl+F7 menu, panel position, saving.
+  0.2 files are read back.
+
+0.2 test
+- Medecin, position du panneau reglable, guerison en temps reel. /
+  Doctor, movable panel, real-time healing.
+
+0.1 test
+- Premiere version : fatigue et blessures. / First version: fatigue and
+  injuries.

@@ -640,7 +640,7 @@ int main(){
             const int c0 = g_credits; const bool e0 = g_cfg.economie;
             g_cfg.actif = 1; g_niveauPilote = 2; g_pilote.intensite = INTENSITE_PILOTE[2];
             g_pilote.blessures.clear(); g_pilote.fixerFatigue(0.0f);
-            for (int i = 0; i < 600; ++i) roulerPilote(0.1f, 1.0f, 0.0f, 0.0f, 0.0f);   // 1 min plein gaz
+            for (int i = 0; i < 600; ++i) roulerPilote(0.1f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);   // 1 min plein gaz
             assert(g_pilote.fatigue() > 1.0f && g_pilote.fatigue() < 10.0f);
             for (int k = 0; k < 40 && g_pilote.blessures.empty(); ++k) chutePilote(25.0f);   // grosses chutes : une blessure finit par arriver
             assert(!g_pilote.blessures.empty());
@@ -684,6 +684,29 @@ int main(){
             modifierElement(EL_PILOTE, 1); modifierElement(EL_PILOTE, 1); assert(g_niveauPilote == 0 && !piloteActif());
             modifierElement(EL_PILOTE, -1); assert(g_niveauPilote == 3);
             g_niveauPilote = 2; g_pilote.blessures.clear(); g_pilote.fixerFatigue(0.0f); sauverPilote();
+            {   // 3.1 (pilote 0.3) : bras séparés, jambes/dos, eau, mode de guérison, historique, carrière
+                g_pilote.fixerBras(70.0f, 20.0f); g_pilote.fixerJambesDos(30.0f, 40.0f); g_pilote.fixerEau(45.0f);
+                g_pilote.changerMode(pilote::HARDCORE);
+                pilote::Evenement ev; ev.date = 1765000000LL; ev.type = pilote::GENOU; ev.gravite = pilote::GRAVE; ev.kmh = 76.0f; ev.aggravee = true;
+                g_pilote.historique.clear(); g_pilote.noter(ev);
+                sauverPilote();
+                g_pilote.fixerBras(0, 0); g_pilote.fixerJambesDos(0, 0); g_pilote.fixerEau(100); g_pilote.fixerMode(pilote::REALISTE); g_pilote.historique.clear();
+                chargerPilote();
+                assert(std::fabs(g_pilote.bras(pilote::BRAS_GAUCHE) - 70.0f) < 2.0f && g_pilote.bras(pilote::BRAS_DROIT) < 25.0f);
+                assert(g_pilote.jambes() > 25.0f && g_pilote.dos() > 35.0f && g_pilote.eau() < 50.0f);
+                assert(g_pilote.mode() == pilote::HARDCORE && g_pilote.historique.size() == 1 && g_pilote.historique[0].aggravee && g_pilote.historique[0].kmh == 76.0f);
+                modifierElement(EL_GUERISON, 1); assert(g_pilote.mode() == pilote::ARCADE);
+                // Bras gauche tétanisé, droit non : effet sur la direction (guidon) seulement, pas sur les gaz
+                assert(g_pilote.effets().bras[0] && !g_pilote.effets().bras[1] && g_pilote.effets().gazMax == 1.0f);
+                // Grade de carrière -> condition physique
+                const double km = g_kmA4; int v[NB_OBJECTIFS]; std::copy(g_versementsA4, g_versementsA4 + NB_OBJECTIFS, v);
+                for (int i = 0; i < NB_OBJECTIFS; ++i) g_versementsA4[i] = -1;
+                g_kmA4 = 0.0; assert(gradePilote() == pilote::SANS_GRADE);
+                g_kmA4 = 160.0; assert(gradePilote() == pilote::CONFIRME);
+                g_kmA4 = 10000.0; assert(gradePilote() == pilote::LEGENDE);
+                g_kmA4 = km; std::copy(v, v + NB_OBJECTIFS, g_versementsA4);
+                g_pilote.fixerBras(0, 0); g_pilote.fixerJambesDos(0, 0); g_pilote.fixerEau(100); g_pilote.fixerMode(pilote::REALISTE); g_pilote.historique.clear(); sauverPilote();
+            }
             g_credits = c0; g_cfg.economie = e0;
         }
         {   // 3.1 : graisser et retendre la chaîne (ATELIER)

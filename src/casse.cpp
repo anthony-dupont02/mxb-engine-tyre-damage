@@ -91,7 +91,7 @@ namespace
 
 	// Noms des fichiers (dossier plugins et dossier de sauvegarde du jeu)
 	#define NOM_PLUGIN "mxb_engine_damage"
-	#define VERSION_MOD "3.1 bêta 1"
+	#define VERSION_MOD "3.1 bêta 2"
 
 	// --- Polices et sprites (chemins relatifs au dossier plugins) ----------------
 	enum { POLICE_TITRE = 1, POLICE_NORMALE = 2, POLICE_GRASSE = 3 };
@@ -1584,12 +1584,43 @@ namespace
 		return m;
 	}
 
+	// 3.1 (pilote 0.3) : la condition physique suit le grade de carrière (Sans grade, Débutant... Légende MX)
+	int gradePilote()
+	{
+		int grade = -1;
+		for (int i = 0; i < NB_PALIERS; ++i) {
+			if (g_versementsA4[i] < 0 && g_kmA4 < g_ciblesA4[i]) continue;
+			grade = i;
+		}
+		return grade + 1;   // pilote::SANS_GRADE = 0
+	}
+	const char* nomObjectifA4(int i);   // plus bas (noms des grades)
+	const char* nomGradePilote(int g) { return g <= pilote::SANS_GRADE ? L("Sans grade", "No rank") : nomObjectifA4(std::min(g, pilote::NB_GRADES - 1) - 1); }
+	const char* nomModeGuerison(int m)
+	{
+		return m == pilote::ARCADE ? L("Arcade", "Arcade") : m == pilote::HARDCORE ? L("Hardcore", "Hardcore") : L("Réaliste", "Realistic");
+	}
+
 	void sauverPilote()
 	{
 		if (!g_dossier[0]) return;
 		char b[64];
 		ecrireIniInt("pilote", "niveau", g_niveauPilote);
+		ecrireIniInt("pilote", "mode_guerison", g_pilote.mode());
 		snprintf(b, sizeof(b), "%.2f", g_pilote.fatigue()); ecrireIni("pilote", "fatigue", b);
+		snprintf(b, sizeof(b), "%.2f", g_pilote.bras(pilote::BRAS_GAUCHE)); ecrireIni("pilote", "bras_gauche", b);
+		snprintf(b, sizeof(b), "%.2f", g_pilote.bras(pilote::BRAS_DROIT)); ecrireIni("pilote", "bras_droit", b);
+		snprintf(b, sizeof(b), "%.2f", g_pilote.jambes()); ecrireIni("pilote", "jambes", b);
+		snprintf(b, sizeof(b), "%.2f", g_pilote.dos()); ecrireIni("pilote", "dos", b);
+		snprintf(b, sizeof(b), "%.2f", g_pilote.eau()); ecrireIni("pilote", "hydratation", b);
+		for (int i = 0; i < pilote::MAX_HISTORIQUE; ++i) {   // historique : date,type,gravité,km/h,aggravée
+			char k[16]; snprintf(k, sizeof(k), "h%d", i);
+			if (i < static_cast<int>(g_pilote.historique.size())) {
+				const pilote::Evenement& e = g_pilote.historique[static_cast<size_t>(i)];
+				snprintf(b, sizeof(b), "%lld,%d,%d,%.0f,%d", e.date, e.type, e.gravite, e.kmh, e.aggravee ? 1 : 0);
+				ecrireIni("pilote", k, b);
+			} else ecrireIni("pilote", k, nullptr);
+		}
 		snprintf(b, sizeof(b), "%lld", static_cast<long long>(time(nullptr))); ecrireIni("pilote", "horodatage", b);
 		ecrireIniInt("pilote", "soins_payes", g_soinsPayes);
 		ecrireIniInt("pilote", "nb", static_cast<int>(g_pilote.blessures.size()));
@@ -1609,6 +1640,32 @@ namespace
 		GetPrivateProfileStringA("pilote", "fatigue", "", b, sizeof(b), chemin);
 		if (!b[0]) return false;
 		g_pilote.fixerFatigue(static_cast<float>(atof(b)));
+		// 3.1 (pilote 0.3) : bras séparés, jambes, dos, hydratation, mode de guérison, historique
+		// (absents des sauvegardes 3.0 : bras = fatigue du corps, eau pleine, mode Réaliste)
+		g_pilote.fixerMode(static_cast<int>(GetPrivateProfileIntA("pilote", "mode_guerison", pilote::REALISTE, chemin)));
+		{
+			char g[32], d[32];
+			GetPrivateProfileStringA("pilote", "bras_gauche", b, g, sizeof(g), chemin);
+			GetPrivateProfileStringA("pilote", "bras_droit", b, d, sizeof(d), chemin);
+			g_pilote.fixerBras(static_cast<float>(atof(g)), static_cast<float>(atof(d)));
+			GetPrivateProfileStringA("pilote", "jambes", "0", g, sizeof(g), chemin);
+			GetPrivateProfileStringA("pilote", "dos", "0", d, sizeof(d), chemin);
+			g_pilote.fixerJambesDos(static_cast<float>(atof(g)), static_cast<float>(atof(d)));
+			GetPrivateProfileStringA("pilote", "hydratation", "100", g, sizeof(g), chemin);
+			g_pilote.fixerEau(static_cast<float>(atof(g)));
+		}
+		g_pilote.historique.clear();
+		for (int i = 0; i < pilote::MAX_HISTORIQUE; ++i) {
+			char k[16], h[64]; snprintf(k, sizeof(k), "h%d", i);
+			GetPrivateProfileStringA("pilote", k, "", h, sizeof(h), chemin);
+			if (!h[0]) GetPrivateProfileStringA("historique", k, "", h, sizeof(h), chemin);   // ini du mod de test
+			pilote::Evenement e; int ag = 0;
+			if (sscanf(h, "%lld,%d,%d,%f,%d", &e.date, &e.type, &e.gravite, &e.kmh, &ag) == 5 && e.type >= 0 && e.type < pilote::NB_TYPES &&
+			    e.gravite >= 1 && e.gravite <= 3 && std::isfinite(e.kmh)) {
+				e.kmh = std::clamp(e.kmh, 0.0f, 400.0f); e.aggravee = ag != 0;
+				g_pilote.historique.push_back(e);
+			}
+		}
 		g_pilote.blessures.clear();
 		const int nb = std::clamp(static_cast<int>(GetPrivateProfileIntA("pilote", "nb", 0, chemin)), 0, pilote::MAX_BLESSURES);
 		for (int i = 0; i < nb; ++i) {
@@ -1655,8 +1712,10 @@ namespace
 		const double dt = std::min(30.0 * 24 * 3600, (t - g_tickPilote) / 1000.0);
 		g_tickPilote = t;
 		const size_t avant = g_pilote.blessures.size();
+		g_pilote.grade = gradePilote();   // 3.1 : la condition physique suit la carrière
 		g_pilote.tempsReel(dt);
-		if (!roule || dt > 1.0) g_pilote.reposer(dt);
+		// On récupère à l'arrêt ; on ne boit que hors de la piste (stand, menus, jeu fermé)
+		if (!roule || dt > 1.0) g_pilote.reposer(dt, !g_enPiste || dt > 1.0);
 		if (g_pilote.blessures.size() < avant) afficherMessage(L("BLESSURE GUÉRIE", "INJURY HEALED"), POSITIF, 3000);
 		if (t >= g_sauvegardePilote) { sauverPilote(); g_sauvegardePilote = t + 30000; }
 	}
@@ -1668,6 +1727,9 @@ namespace
 		const int i = g_pilote.chute(vitesse, g_hasardPilote);
 		if (i >= 0) {
 			const pilote::Blessure& b = g_pilote.blessures[static_cast<size_t>(i)];
+			pilote::Evenement ev; ev.date = static_cast<long long>(time(nullptr)); ev.type = b.type; ev.gravite = b.gravite;
+			ev.kmh = vitesse * 3.6f; ev.aggravee = g_pilote.derniereAggravee();
+			g_pilote.noter(ev);   // 3.1 : historique des blessures
 			char m[100]; snprintf(m, sizeof(m), L("BLESSURE : %s (%s)", "INJURY: %s (%s)"), nomBlessure(b.type), nomGravite(b.gravite));
 			for (char* p = m; *p; ++p) {   // majuscules, accents CP1252 compris
 				const unsigned char c = static_cast<unsigned char>(*p);
@@ -1679,16 +1741,29 @@ namespace
 		sauverPilote();
 	}
 
-	// En roulant : fatigue, grosses réceptions, bras tétanisés
-	void roulerPilote(float dt, float gaz, float frein, float braquage, float choc)
+	// En roulant : fatigue, grosses réceptions, bras tétanisés (chacun), hydratation
+	// 3.1 (pilote 0.3) : bras droit = gaz et frein avant, bras gauche = embrayage ; frein arrière au pied
+	bool g_deshydrate = false;
+	void roulerPilote(float dt, float gaz, float freinAvant, float freinArriere, float braquage, float embrayage, float choc)
 	{
 		if (!piloteActif() || !(dt > 0.0f)) return;
+		const pilote::Effets avant = g_pilote.effets();
 		g_depuisChocPilote += dt;
-		if (choc > 2.5f && g_depuisChocPilote > 1.0f) { g_pilote.reception(choc); g_depuisChocPilote = 0.0f; }
-		g_pilote.rouler(dt, gaz, frein, braquage);
-		const bool t = g_pilote.effets().brasTetanises;
-		if (t && !g_tetanise) { afficherMessage(L("BRAS TÉTANISÉS", "ARM PUMP"), ATTENTION, 3500); journal("Pilote : bras tétanisés (fatigue %.0f %%)", g_pilote.fatigue()); }
-		g_tetanise = t;
+		if (choc > pilote::SEUIL_RECEPTION && g_depuisChocPilote > 1.0f) { g_pilote.reception(choc); g_depuisChocPilote = 0.0f; }
+		g_pilote.rouler(dt, gaz, freinAvant, freinArriere, braquage, embrayage);
+		const pilote::Effets e = g_pilote.effets();
+		for (int cote = 0; cote < 2; ++cote)
+			if (e.bras[cote] && !avant.bras[cote]) {
+				afficherMessage(e.bras[0] && e.bras[1] ? L("BRAS TÉTANISÉS", "ARM PUMP")
+				                : cote == pilote::BRAS_GAUCHE ? L("BRAS GAUCHE TÉTANISÉ", "LEFT ARM PUMP") : L("BRAS DROIT TÉTANISÉ", "RIGHT ARM PUMP"), ATTENTION, 3500);
+				journal("Pilote : bras %s tétanisé (bras %.0f %%, fatigue %.0f %%)", cote == pilote::BRAS_GAUCHE ? "gauche" : "droit", g_pilote.bras(cote), g_pilote.fatigue());
+			}
+		g_tetanise = e.brasTetanises;
+		if (e.deshydrate && !g_deshydrate) {
+			afficherMessage(L("DÉSHYDRATÉ : BOIS AU STAND", "DEHYDRATED: DRINK IN THE PITS"), ATTENTION, 4000);
+			journal("Pilote : déshydraté (air %.0f °C)", g_pilote.tempAir());
+		}
+		g_deshydrate = e.deshydrate;
 	}
 
 	// Médecin : soigne la blessure la plus grave (crédits si l'économie est active)
@@ -2504,7 +2579,7 @@ namespace
 		// Onglet CARBURANT (3.4)
 		EL_CARB_ACTIF, EL_CARB_PRIX, EL_CARB_ACHAT, EL_HUILE_ACHAT, EL_VIDANGE,
 		// Onglet PILOTE (3.1) : fatigue et blessures, séparées de la mécanique
-		EL_PILOTE, EL_MEDECIN,
+		EL_PILOTE, EL_MEDECIN, EL_GUERISON, EL_CONDITION,   // + pilote 0.3 : guérison, condition physique
 		// Onglet SUSPENSIONS : les lignes de SetupPilot MX (son ancien menu F2)
 		EL_SUSP_0, EL_SUSP_DERNIERE = EL_SUSP_0 + NB_SUSP - 1,
 		// Onglet OBJECTIFS
@@ -2872,6 +2947,12 @@ namespace
 			if (sens < 0) break;
 			soignerPilote();
 			break;
+		case EL_GUERISON:   // 3.1 : Arcade / Réaliste / Hardcore ; le temps restant des blessures suit
+			g_pilote.changerMode((g_pilote.mode() + sens + pilote::NB_MODES) % pilote::NB_MODES);
+			sauverPilote();
+			journal("Pilote : guérison %d", g_pilote.mode());
+			break;
+		case EL_CONDITION: break;   // suit la carrière : rien à changer
 		case EL_ECONOMIE:
 			g_cfg.economie = !g_cfg.economie;
 			ecrireIniInt("general", "economie", g_cfg.economie);
@@ -3185,6 +3266,19 @@ namespace
 			couleur = !g_niveauPilote ? MUET : g_pilote.effets().brasTetanises ? ATTENTION : ACCENT;
 			break;
 		}
+		case EL_GUERISON:   // 3.1
+			libelle = L("Guérison des blessures", "Injury healing");
+			snprintf(valeur, taille, "%s", nomModeGuerison(g_pilote.mode()));
+			couleur = piloteActif() ? ACCENT : MUET;
+			break;
+		case EL_CONDITION: {   // 3.1 : suit le grade de carrière
+			libelle = L("Condition physique (carrière)", "Fitness (career)");
+			const int g = gradePilote();
+			if (g <= pilote::SANS_GRADE) snprintf(valeur, taille, "%s", nomGradePilote(g));   // pas de « -0 % »
+			else snprintf(valeur, taille, L("%s  fatigue -%.0f %%", "%s  fatigue -%.0f %%"), nomGradePilote(g), (1.0f - pilote::CONDITION_FATIGUE[g]) * 100.0f);
+			couleur = piloteActif() ? (g ? POSITIF : SECONDAIRE) : MUET;
+			break;
+		}
 		case EL_MEDECIN: {   // 3.0 RC7
 			const int i = blessureASoigner();
 			if (i < 0) { libelle = L("Médecin", "Doctor"); snprintf(valeur, taille, "%s", L("Aucune blessure", "No injury")); couleur = MUET; break; }
@@ -3448,7 +3542,7 @@ namespace
 		else if (g_cfg.carbActif && g_carb.alerte() >= 1) ++n;
 		if (typeMoteurEffectif() == MOTEUR_4T && g_cfg.niveauEntretien != 4 && g_huile4T.aFaire()) ++n;   // VIDANGE
 		if (ligneCauseGaz()) ++n;            // 3.8 : cause du bridage des gaz
-		if (piloteActif()) n += g_pilote.blessures.empty() ? 1 : 2;   // 3.0 RC7 : PILOTE (+ blessure)
+		if (piloteActif()) n += (g_pilote.blessures.empty() ? 1 : 2) + (g_pilote.effets().deshydrate ? 1 : 0);   // PILOTE (+ blessure, + eau)
 		if ((g_message[0] && GetTickCount64() < g_finMessage) || aAlerter() || g_reparationRestante > 0.0f) ++n;
 		return n;
 	}
@@ -3936,7 +4030,12 @@ namespace
 			v[7].niveau = niv(r);
 			const int i = blessureASoigner();
 			if (i >= 0) v[7].niveau = std::max(v[7].niveau, g_pilote.blessures[static_cast<size_t>(i)].gravite >= pilote::GRAVE ? 2 : 1);
-			if (g_pilote.effets().brasTetanises) v[7].niveau = 2;
+			const pilote::Effets ep = g_pilote.effets();
+			if (ep.brasTetanises) v[7].niveau = 2;
+			if (ep.deshydrate) {   // pilote 0.3 : déshydraté = orange (rouge sous 25 %), « EAU » à la place de l'endurance
+				v[7].niveau = std::max(v[7].niveau, g_pilote.eau() < 25.0f ? 2 : 1);
+				if (!ep.brasTetanises) snprintf(v[7].valeur, 16, "%s", L("EAU", "WATER"));
+			}
 		}
 	}
 	// 3.1 : voyants à dessiner (choisis dans l'onglet VOYANTS ; « cacher les éteints » ne garde que les allumés)
@@ -4223,12 +4322,21 @@ namespace
 		// 3.0 RC7 : pilote (fatigue) et sa blessure la plus grave (Smart Dash : endurance en barre)
 		if (!dash && piloteActif()) {
 			const float f = g_pilote.fatigue();
-			const bool tet = g_pilote.effets().brasTetanises;
+			const pilote::Effets ep = g_pilote.effets();
+			const bool tet = ep.brasTetanises;
 			texte(L("PILOTE", "RIDER"), x0, y, fs, 0, SECONDAIRE);
-			if (tet) snprintf(buf, sizeof(buf), "%s %.0f%%", L("TÉTANISÉ", "ARM PUMP"), f);
+			// 3.1 : quel bras est tétanisé
+			const char* quel = ep.bras[0] && ep.bras[1] ? L("TÉTANISÉ", "ARM PUMP") : ep.bras[0] ? L("BRAS G", "L ARM") : L("BRAS D", "R ARM");
+			if (tet) snprintf(buf, sizeof(buf), "%s %.0f%%", quel, f);
 			else snprintf(buf, sizeof(buf), "%.0f%%", f);
 			texte(buf, x1, y, fs, 2, tet ? NEGATIF : f >= 50.0f ? ATTENTION : PRIMAIRE, POLICE_GRASSE);
 			y += lh;
+			if (ep.deshydrate) {   // 3.1 : hydratation, seulement quand elle compte
+				texte(L("EAU", "WATER"), x0, y, fs * 0.9f, 0, SECONDAIRE);
+				snprintf(buf, sizeof(buf), "%.0f%%", g_pilote.eau());
+				texte(buf, x1, y, fs * 0.9f, 2, g_pilote.eau() < 25.0f ? NEGATIF : ATTENTION, POLICE_GRASSE);
+				y += lh;
+			}
 			const int i = blessureASoigner();
 			if (i >= 0) {
 				const pilote::Blessure& b = g_pilote.blessures[static_cast<size_t>(i)];
@@ -4681,7 +4789,13 @@ namespace
 		const float endu = 100.0f - g_pilote.fatigue();
 		const pilote::Effets ef = g_pilote.effets();
 		snprintf(ligne(L("Endurance", "Stamina"), endu <= 20.0f ? NEGATIF : endu <= 50.0f ? ATTENTION : POSITIF), T, "%.0f %%", endu);
-		snprintf(ligne(L("Bras", "Arms"), ef.brasTetanises ? NEGATIF : PRIMAIRE), T, "%s", ef.brasTetanises ? L("TÉTANISÉS", "ARM PUMP") : L("OK", "OK"));
+		// pilote 0.3 : chaque bras, jambes, dos, hydratation
+		snprintf(ligne(L("Bras gauche / droit", "Left / right arm"), ef.brasTetanises ? NEGATIF : PRIMAIRE), T, "%s / %s",
+		         ef.bras[0] ? L("TÉTANISÉ", "PUMPED") : L("OK", "OK"), ef.bras[1] ? L("TÉTANISÉ", "PUMPED") : L("OK", "OK"));
+		snprintf(ligne(L("Jambes / dos", "Legs / back"), std::max(g_pilote.jambes(), g_pilote.dos()) >= 60.0f ? ATTENTION : PRIMAIRE), T,
+		         "%.0f %% / %.0f %%", g_pilote.jambes(), g_pilote.dos());
+		snprintf(ligne(L("Hydratation", "Hydration"), ef.deshydrate ? (g_pilote.eau() < 25.0f ? NEGATIF : ATTENTION) : PRIMAIRE), T,
+		         ef.deshydrate ? L("%.0f %% · bois au stand", "%.0f %% · drink in the pits") : "%.0f %%", g_pilote.eau());
 		if (ef.gazMax < 0.999f || ef.freinMax < 0.999f)
 			snprintf(ligne(L("Gaz / frein maximum", "Max throttle / brake"), ATTENTION), T, "%.0f %% / %.0f %%", ef.gazMax * 100.0f, ef.freinMax * 100.0f);
 		if (std::fabs(ef.direction) > 0.001f)
@@ -4696,6 +4810,15 @@ namespace
 			char* v = ligne(noms[i], b.gravite >= pilote::GRAVE ? NEGATIF : ATTENTION);
 			if (g_cfg.economie) snprintf(v, T, L("guérit dans %s · soin %d cr", "heals in %s · care %d cr"), d, pilote::PRIX_SOIN[b.gravite]);
 			else snprintf(v, T, L("guérit dans %s", "heals in %s"), d);
+		}
+		if (!g_pilote.historique.empty()) {   // pilote 0.3 : les 3 dernières blessures (10 sont gardées)
+			section(L("DERNIÈRES BLESSURES", "RECENT INJURIES"));
+			static char hist[3][64];
+			for (size_t i = 0; i < g_pilote.historique.size() && i < 3; ++i) {
+				const pilote::Evenement& e = g_pilote.historique[i];
+				snprintf(hist[i], sizeof(hist[i]), "%s (%s)", nomBlessure(e.type), nomGravite(e.gravite));
+				snprintf(ligne(hist[i], SECONDAIRE), T, "%.0f km/h", e.kmh);
+			}
 		}
 		char touche[48]; nomRaccourci(g_cfg.toucheSoin, touche, sizeof(touche));
 		static char aide[96];
@@ -4890,7 +5013,7 @@ namespace
 				texte(libelle, xContenu(), y+(MENU_LIGNE-fl)/2.0f, fl, 0, choisi ? PRIMAIRE : SECONDAIRE);
 				// Contrôle « <  valeur  > » (les touches s'ouvrent en capture, sans flèches)
 				const bool capture = (e == EL_TOUCHE_REPARATION || e == EL_TOUCHE_MENU || e == EL_TOUCHE_LUNETTES || e == EL_TOUCHE_FICHE || e == EL_TOUCHE_SOIN || estPiece(e) || e == EL_NOUVELLE_SAISON || e == EL_RAPPORT_BUG ||
-				                       e == EL_CARB_ACHAT || e == EL_HUILE_ACHAT || e == EL_VIDANGE || e == EL_MEDECIN || e == EL_ENTRETIEN_CHAINE || (estSusp(e) && suspBouton(e)));
+				                       e == EL_CARB_ACHAT || e == EL_HUILE_ACHAT || e == EL_VIDANGE || e == EL_MEDECIN || e == EL_ENTRETIEN_CHAINE || e == EL_CONDITION || (estSusp(e) && suspBouton(e)));   // CONDITION : lecture seule
 				rectangle(xc, y + 0.004f, MENU_CONTROLE, MENU_LIGNE - 0.008f, avecAlpha(PRIMAIRE, choisi ? 0.10f : 0.05f));
 				if (!capture) {
 					const unsigned long cf = choisi ? ACCENT : TERTIAIRE;
@@ -4913,7 +5036,7 @@ namespace
 				const int n = remplirPilote();
 				int sections = 0;
 				for (int i = 0; i < n; ++i) if (g_lignesBilan[i].section) ++sections;
-				const float y0 = yElement(EL_MEDECIN) + MENU_LIGNE + 0.006f;
+				const float y0 = yElement(EL_CONDITION) + MENU_LIGNE + 0.006f;
 				const float place = yBoutons() - 0.012f - y0 - sections * MENU_SECTION;
 				const float hl = std::min(0.85f * MENU_LIGNE, place / std::max(1, n - sections));
 				dessinerLignesBilan(n, xContenu(), MENU_X + MENU_L - MENU_PAD, y0, hl, fs * 0.92f);
@@ -5429,6 +5552,11 @@ void RunInit(void* _pData, int _iDataSize)
 {
 	Lab_RunInit(_pData, _iDataSize);   // nom du réglage, nouveau test de suspensions
 	try {
+		// 3.1 (pilote 0.3) : température de l'air de la session -> hydratation
+		if (_pData && _iDataSize >= static_cast<int>(sizeof(SPluginsBikeSession_t))) {
+			SPluginsBikeSession_t sess; memcpy(&sess, _pData, sizeof(sess));
+			g_pilote.fixerTempAir(sess.m_fAirTemperature);
+		}
 		g_minutesPropresA4 = 0.0;
 		g_enPiste = true;
 		g_tempsPrecedent = -1.0f;
@@ -5757,7 +5885,7 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 		if (d.m_iCrashed && !g_chutePrecedente) { ++g_cpt.chutes; surChute(g_vitesse); chutePilote(g_vitesse); }
 		if (!d.m_iCrashed) g_chocs.rouler(g_vitesse, e.roueAuSol[0] || e.roueAuSol[1], dt);
 		if (!d.m_iCrashed && g_vitesse > 1.0f)   // 3.0 RC7 : fatigue du pilote
-			roulerPilote(dt, d.m_fThrottle, std::max(d.m_fFrontBrake, d.m_fRearBrake), std::fabs(d.m_fSteer) / 30.0f,
+			roulerPilote(dt, d.m_fThrottle, d.m_fFrontBrake, d.m_fRearBrake, std::fabs(d.m_fSteer) / 30.0f, d.m_fClutch,
 			             std::max(std::fabs(d.m_afSuspVelocity[0]), std::fabs(d.m_afSuspVelocity[1])));
 		const int evts = g_modele.mettreAJour(e);
 		if (evts & EVT_ATTERRISSAGE) ++g_cpt.receptions;

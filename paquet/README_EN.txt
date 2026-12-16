@@ -1,4 +1,4 @@
-﻿MXB Engine & Tyre Damage 3.1 beta 1 - by cross6200
+﻿MXB Engine & Tyre Damage 3.1 beta 2 - by cross6200
 ================================================
 
 A plugin for MX Bikes: the engine wears out, tyres wear and go flat,
@@ -71,8 +71,11 @@ WHAT THE MOD DOES (REMINDER)
 - Chain: wears, jumps at 80 %, snaps at 100 %.
 - Crashes: holed radiators, bent handlebar, mud on goggles (Ctrl+F5 or a
   controller button = tear-off).
-- Rider: fatigue, arm pump, crash injuries; key 6 = quick doctor (treats
-  the worst injury, paid with credits when the economy is on).
+- Rider: fatigue, left and right arm pump, legs and back, hydration (heat;
+  you drink in the pits), crash injuries with history; Arcade / Realistic
+  / Hardcore healing; fitness that improves with your career rank; key 6
+  = quick doctor (treats the worst injury, paid with credits when the
+  economy is on).
 - Chain (3.1): watch oil and slack; WORKSHOP > Chain care to oil and adjust
   (5 cr with the economy).
 - Workshop ("Economy" option): credits earned by riding, paid parts, race

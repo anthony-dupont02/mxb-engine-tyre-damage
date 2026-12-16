@@ -615,6 +615,22 @@ T = {
 'En ligne : casse sur les commandes': ('En línea: daños en los mandos', 'Online: danni sui comandi', 'Online: Schäden an der Steuerung', 'Online: danos nos comandos'),
 'Non (affichée)': ('No (solo visible)', 'No (solo mostrati)', 'Nein (nur Anzeige)', 'Não (só mostrados)'),
 'EN LIGNE : CASSE AFFICHÉE SEULEMENT': ('EN LÍNEA: DAÑOS SOLO VISIBLES', 'ONLINE: DANNI SOLO MOSTRATI', 'ONLINE: SCHÄDEN NUR ANGEZEIGT', 'ONLINE: DANOS SÓ MOSTRADOS'),
+"Sans grade": ("Sin rango", "Nessun grado", "Ohne Rang", "Sem graduação"),
+"BRAS GAUCHE TÉTANISÉ": ("BRAZO IZQUIERDO AGARROTADO", "BRACCIO SINISTRO INDURITO", "LINKER ARM VERKRAMPFT", "BRAÇO ESQUERDO TRAVADO"),
+"BRAS DROIT TÉTANISÉ": ("BRAZO DERECHO AGARROTADO", "BRACCIO DESTRO INDURITO", "RECHTER ARM VERKRAMPFT", "BRAÇO DIREITO TRAVADO"),
+"DÉSHYDRATÉ : BOIS AU STAND": ("DESHIDRATADO: BEBE EN BOXES", "DISIDRATATO: BEVI AI BOX", "DEHYDRIERT: TRINK IN DER BOX", "DESIDRATADO: BEBA NOS BOXES"),
+"Bras gauche / droit": ("Brazo izq. / der.", "Braccio sx / dx", "Arm links / rechts", "Braço esq. / dir."),
+"Jambes / dos": ("Piernas / espalda", "Gambe / schiena", "Beine / Rücken", "Pernas / costas"),
+"Hydratation": ("Hidratación", "Idratazione", "Flüssigkeit", "Hidratação"),
+"%.0f %% · bois au stand": ("%.0f %% · bebe en boxes", "%.0f %% · bevi ai box", "%.0f %% · in der Box trinken", "%.0f %% · beba nos boxes"),
+"DERNIÈRES BLESSURES": ("ÚLTIMAS LESIONES", "ULTIMI INFORTUNI", "LETZTE VERLETZUNGEN", "ÚLTIMAS LESÕES"),
+"Guérison des blessures": ("Curación de lesiones", "Guarigione infortuni", "Heilung der Verletzungen", "Cura das lesões"),
+"Condition physique (carrière)": ("Forma física (carrera)", "Forma fisica (carriera)", "Fitness (Karriere)", "Forma física (carreira)"),
+"%s  fatigue -%.0f %%": ("%s  fatiga -%.0f %%", "%s  fatica -%.0f %%", "%s  Ermüdung -%.0f %%", "%s  fadiga -%.0f %%"),
+"BRAS G": ("BRAZO I", "BRACCIO S", "ARM L", "BRAÇO E"),
+"BRAS D": ("BRAZO D", "BRACCIO D", "ARM R", "BRAÇO D"),
+"Réaliste": ("Realista", "Realistico", "Realistisch", "Realista"),
+"EAU": ("AGUA", "ACQUA", "WASSER", "ÁGUA"),
 }
 
 def textes_du_plugin(chemin):

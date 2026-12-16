@@ -1,58 +1,92 @@
-﻿MXB Rider Fatigue 0.2 - VERSION DE TEST - par cross6200
+﻿MXB Rider Fatigue 0.3 - VERSION DE TEST - par cross6200
 =======================================================
 
 Plugin MX Bikes séparé, à tester avant de l'ajouter à MXB Engine & Tyre
-Damage. Il marche avec ou sans MXB Engine & Tyre Damage.
+Damage. Il marche avec ou sans MXB Engine & Tyre Damage et ne touche à
+aucun autre plugin.
 
 CE QU'IL FAIT
-- Fatigue du pilote : elle monte en roulant (plus vite à fond, au freinage,
+- Fatigue du corps : elle monte en roulant (plus vite à fond, au freinage,
   sur les grosses réceptions et après une chute) et redescend au repos
   (arrêt, stand, menus, jeu fermé : environ 10 min pour tout récupérer).
-- Bras tétanisés au-delà de 65 % de fatigue.
+- NOUVEAU : bras gauche et bras droit séparés, chacun tétanisé au-delà de
+  65 %. Le droit tient les gaz et le frein avant, le gauche l'embrayage ;
+  les deux tiennent le guidon. Un pilote déjà fatigué se tétanise plus
+  vite. Les bras récupèrent en 6 min.
+- NOUVEAU : jambes et dos. Ils se fatiguent surtout sur les réceptions.
+  Jambes fatiguées : elles amortissent moins, les bras et le dos prennent
+  plus. Dos fatigué : tout se fatigue un peu plus vite.
+- NOUVEAU : hydratation. Elle baisse en roulant, plus vite quand tu
+  forces et quand il fait chaud (température de l'air donnée par le jeu).
+  Sous 50 %, tu es déshydraté : tout se fatigue plus vite. Tu bois
+  seulement hors de la piste (stand, menus, entre deux sorties) : 3 min
+  pour revenir à 100 %. Arrêté sur la piste, tu récupères mais tu ne bois
+  pas.
 - Blessures après les chutes rapides : poignet droit, main gauche, épaule,
   côtes, genou, cheville, commotion ; légère, moyenne ou grave. Une chute
   à moins de 22 km/h ne blesse pas. Une blessure au même endroit
-  s'aggrave.
-- Guérison en temps réel, même jeu fermé : légère 30 min, moyenne 6 h,
-  grave 48 h.
+  s'aggrave. Poignet droit et main gauche blessés : le bras concerné se
+  fatigue plus vite.
+- NOUVEAU : 3 modes de guérison (en temps réel, même jeu fermé) :
+                 légère    moyenne   grave
+    Arcade       5 min     15 min    30 min
+    Réaliste     30 min    6 h       48 h    (par défaut, comme la 0.2)
+    Hardcore     2 h       24 h      72 h
+  En changeant de mode, le temps restant des blessures suit.
+  Ce sont des réglages de jeu, pas des durées médicales.
+- NOUVEAU : condition physique selon le grade de carrière de MXB Engine
+  & Tyre Damage. Pour l'instant tu le choisis dans le menu ; une fois
+  intégré au mod casse, il suivra ta carrière tout seul :
+                 fatigue   récupération   risque de blessure
+    Sans grade   x1,00     x1,00          x1,00   (par défaut)
+    Débutant     x0,95     x1,05          x0,97
+    Amateur      x0,90     x1,10          x0,94
+    Confirmé     x0,85     x1,15          x0,91
+    Professionnel x0,78    x1,20          x0,88
+    Légende MX   x0,70     x1,30          x0,85
+- Chutes : 0,5 à 5 % de fatigue selon la vitesse (avant : 5 à 16 %).
+- NOUVEAU : historique des 10 dernières blessures (date, vitesse,
+  gravité, aggravée ou non), dans le menu.
 - Médecin (menu) : soigne tout de suite une blessure légère ou moyenne ;
   une grave redevient moyenne avec un quart du temps restant. Les prix
-  (80, 300, 900 crédits) sont SIMULÉS dans cette version : ils sont
-  comptés dans « Frais médicaux » mais ne touchent pas tes crédits de
-  MXB Engine & Tyre Damage.
+  (80, 300, 900 crédits) sont SIMULÉS dans cette version.
+- NOUVEAU : 6 langues : français par défaut, anglais, espagnol, italien,
+  allemand, portugais, ou Auto (langue de Windows).
 
 CE QU'IL NE FAIT PAS (VERSION DE TEST)
 Il ne modifie PAS tes commandes. Le panneau montre ce que la fatigue et
-les blessures feraient (« gaz -15 % », « tire à gauche »...). Ces effets
+les blessures feraient (« gaz -15 % », « guidon -10 % »...). Ces effets
 seront appliqués quand le module sera intégré à MXB Engine & Tyre Damage
 (avec son plugin manette optionnel, hors ligne seulement).
 
 EN JEU
-- Panneau PILOTE en bas à gauche par défaut, pendant que tu roules.
+- Panneau PILOTE en bas à gauche par défaut, pendant que tu roules :
+  fatigue, bras G / D, jambes / dos, eau, blessures, effets.
 - Ctrl+F7 : menu. Haut / Bas pour choisir, Gauche / Droite ou Entrée pour
   changer, Ctrl+F7 ou Échap pour fermer.
-- Réglages : activé, intensité (douce, normale, dure), panneau, position
-  du panneau, médecin, remise à zéro.
+- Réglages : activé, intensité (douce, normale, dure), guérison,
+  condition physique, langue,
+  panneau, position du panneau, historique, médecin, remise à zéro.
 - Déplacer le panneau : dans le menu, va sur « Position du panneau » puis
   Gauche / Droite (touche maintenue = rapide). Le panneau reste affiché
-  avec un cadre orange pendant le réglage. Pour la ligne « haut / bas »,
-  Gauche monte et Droite descend. « Position par défaut » le remet en
-  bas à gauche. La position est gardée pour les prochaines sessions.
+  avec un cadre orange pendant le réglage. « Position par défaut » le
+  remet en bas à gauche.
 
 INSTALLATION
 Ferme MX Bikes, décompresse le zip, double-clique INSTALL.bat (il montre
-ce qu'il va copier et attend Y/N ; il ne supprime rien).
+ce qu'il va copier et attend Y/N ; il ne supprime rien). Tes réglages,
+ta fatigue et tes blessures de la 0.2 sont gardés.
 Désinstallation : UNINSTALL.bat.
 
 SUR TON PC
 Pas d'Internet, pas de registre. Fichiers : mxb_rider_fatigue.dlo et
 mxb_rider_fatigue_data dans MX Bikes\plugins ; mxb_rider_fatigue.ini
-(réglages, fatigue, blessures) et mxb_rider_fatigue.log dans
+(réglages, pilote, blessures, historique) et mxb_rider_fatigue.log dans
 Documents\PiBoSo\MX Bikes.
 
 DONNE TON AVIS
 Ce qui est trop fort, trop faible, trop souvent : dis-le avant
 l'intégration. Joins mxb_rider_fatigue.log si quelque chose cloche.
 
-Licence : GNU GPL v3 (LICENCE.txt). Code : 
+Licence : GNU GPL v3 (LICENCE.txt). Code :
 https://github.com/anthony-dupont02/mxb-engine-tyre-damage (dossier mods/rider_fatigue)
