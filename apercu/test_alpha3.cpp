@@ -52,15 +52,16 @@ int main(){
         for (int langue = LANGUE_ES; langue < NB_LANGUES; ++langue)
             assert(!strcmp(traduire(langue, traduction.fr, "??"), traduction.autres[langue - LANGUE_ES]));
     }
+    g_cfg.perfQualite = 0;   // 3.1 : les tests d'usure mesurent les gaz sans la qualité des pièces (testée plus bas)
     g_modele.restaurer(80.0f, false, false);
-    assert(diagnosticGaz().cause == CauseGaz::Moteur && near(diagnosticGaz().facteur, 0.75f));
+    assert(diagnosticGaz().cause == CauseGaz::Moteur && near(diagnosticGaz().usure, 0.75f));
     g_modele.restaurer(80.0f, false, true);
-    assert(diagnosticGaz().cause == CauseGaz::Pneus && near(diagnosticGaz().facteur, 0.55f));
+    assert(diagnosticGaz().cause == CauseGaz::Pneus && near(diagnosticGaz().usure, 0.55f));
     g_modele.reparer();
     g_embrayage.user(100.0f);
-    assert(diagnosticGaz().cause == CauseGaz::Embrayage && near(diagnosticGaz().facteur, 0.45f));
+    assert(diagnosticGaz().cause == CauseGaz::Embrayage && near(diagnosticGaz().usure, 0.45f));
     g_chaine.casser();
-    assert(diagnosticGaz().cause == CauseGaz::Chaine && diagnosticGaz().facteur == 0.0f);
+    assert(diagnosticGaz().cause == CauseGaz::Chaine && diagnosticGaz().usure == 0.0f);
     g_embrayage.reparer();
     g_chaine.reparer();
     g_pneus[0].user(100.0f);
@@ -536,7 +537,7 @@ int main(){
         assert(ongletDe(EL_ENTRETIEN) == ONGLET_DIFFICULTE);
         g_cfg.niveauEntretien = 1; appliquerNiveauEntretien();
         g_filtre.restaurer(80.0f); g_joints.restaurer(70.0f);
-        assert(diagnosticGaz().facteur < 1.0f);
+        assert(diagnosticGaz().usure < 1.0f);
         char txt[64];
         assert(etatPiece(PIECE_FILTRE, txt, sizeof(txt)) && etatPiece(PIECE_JOINTS, txt, sizeof(txt)));
         assert(aReparer());
@@ -755,7 +756,7 @@ int main(){
         for (int i = 0; i < 1000; ++i) { tt += 0.1f; RunTelemetry(&c, sizeof(c), tt, 0); }   // 100 s
         assert(g_refroid.niveau() < 1.0f && g_tempMoteur > 115.0f && g_tempMoteurReel == 92.0f);
         assert(g_modele.usureMoteur() > 5.0f);
-        assert(diagnosticGaz().facteur < 0.95f);
+        assert(diagnosticGaz().usure < 0.95f);
         assert(g_modele.moteurCasse() || dangerImminent());   // 100 s sans liquide : moteur cassé (ou sur le point de l'être)
         installerPieces(P_RADIATEUR, "test");
         assert(g_refroid.niveau() == 100.0f && !g_chocs.radiateurPerce(0));
@@ -825,9 +826,9 @@ int main(){
         g_modele.reparer(); g_chocs.reparerRadiateurs(); g_pneus[0].user(0); g_pneus[1].user(0); g_embrayage.user(0); g_chaine.user(0);
         g_filtre.nettoyer(); g_roues.reparerJante(0); g_roues.reparerJante(1); g_roues.reparerRoulements(); g_pot.reparer();
         g_refroid.restaurer(0.0f); g_tempMoteur = 80.0f; g_event.m_afEngineTemperatureAlarm[1] = 115;
-        assert(diagnosticGaz().facteur <= 0.701f && diagnosticGaz().cause == CauseGaz::Surchauffe);
+        assert(diagnosticGaz().usure <= 0.701f && diagnosticGaz().cause == CauseGaz::Surchauffe);
         g_refroid.appoint(); g_pot.restaurer(100.0f);
-        assert(std::fabs(diagnosticGaz().facteur - 0.85f) < 0.002f && diagnosticGaz().cause == CauseGaz::Echappement);
+        assert(std::fabs(diagnosticGaz().usure - 0.85f) < 0.002f && diagnosticGaz().cause == CauseGaz::Echappement);
         g_pot.reparer();
         std::cout << "OK: old saves (2.1.1, 3.1, 3.2) load, preventive maintenance, per-bike stats, style, boil-over.\n";
     }
@@ -1044,11 +1045,47 @@ int main(){
         modifierElement(EL_QUALITE, 1); assert(g_cfg.qualite == QUALITE_RENFORCEE);
         modifierElement(EL_QUALITE, 1); assert(g_cfg.qualite == QUALITE_OCCASION);
         assert(qualitePour(P_LIQUIDE) == QUALITE_STANDARD && qualitePour(P_FILTRE) == QUALITE_OCCASION);
+        modifierElement(EL_QUALITE, 1); assert(g_cfg.qualite == QUALITE_COMPETITION);   // 3.1
         modifierElement(EL_QUALITE, 1); assert(g_cfg.qualite == QUALITE_STANDARD);
         g_renforts = 0; g_occasions = P_FILTRE; assert(facteurRenfort(P_FILTRE) == OCCASION && facteurRenfort(P_JOINTS) == 1.0f);
         g_renforts = P_JOINTS; assert(facteurRenfort(P_JOINTS) == RENFORT);
         g_renforts = 0; g_occasions = 0;
         std::cout << "OK: used parts (half price, x1.5 wear), quality cycle, coolant always standard.\n";
+    }
+    {   // 3.1 : catalogue (qualité pièce par pièce), qualité Compétition, puissance selon la qualité
+        g_cfg.qualite = QUALITE_STANDARD; for (int& q : g_qualitePiece) q = -1;
+        assert(prixPiece(PIECE_FILTRE, QUALITE_COMPETITION) == static_cast<int>(PRIX_PIECES[PIECE_FILTRE] * 2.5f + 0.5f));
+        const int eFiltre = EL_PIECE_0 + PIECE_FILTRE;
+        modifierElement(eFiltre, -1); assert(qualitePour(P_FILTRE) == QUALITE_COMPETITION && qualitePour(P_JOINTS) == QUALITE_STANDARD);
+        modifierElement(eFiltre, +1); assert(qualitePour(P_FILTRE) == QUALITE_STANDARD);
+        modifierElement(eFiltre, -1);
+        modifierElement(EL_PIECE_0 + PIECE_LIQUIDE, +1); assert(qualitePour(P_LIQUIDE) == QUALITE_STANDARD);
+        // achat avec l'économie : posée en Compétition, usure x0,4
+        g_cfg.economie = 1; g_credits = 1000; g_commandes = 0; g_piecesEnCours = 0; g_competitions = 0;
+        g_filtre.restaurer(60.0f);
+        auto poser = [] { if ((g_commandes | g_piecesEnCours) & P_FILTRE) { installerPieces(P_FILTRE, "test"); g_commandes &= ~P_FILTRE; g_piecesEnCours = 0; g_reparationRestante = 0.0f; } };
+        modifierElement(eFiltre, ACHETER);
+        assert(g_credits == 1000 - prixPiece(PIECE_FILTRE, QUALITE_COMPETITION));
+        poser();
+        assert((g_competitions & P_FILTRE) && qualitePosee(P_FILTRE) == QUALITE_COMPETITION && facteurRenfort(P_FILTRE) == COMPETITION);
+        assert(g_competitionsCommandes == 0);
+        // une pièce standard posée ensuite remplace la Compétition
+        g_qualitePiece[PIECE_FILTRE] = QUALITE_STANDARD; g_filtre.restaurer(60.0f);
+        modifierElement(eFiltre, ACHETER); poser();
+        assert(!(g_competitions & P_FILTRE) && qualitePosee(P_FILTRE) == QUALITE_STANDARD);
+        // le choix par défaut efface le catalogue
+        g_qualitePiece[PIECE_JOINTS] = QUALITE_OCCASION; modifierElement(EL_QUALITE, 1); modifierElement(EL_QUALITE, -1);
+        assert(g_qualitePiece[PIECE_JOINTS] == -1 && g_cfg.qualite == QUALITE_STANDARD);
+        // puissance : toutes standard -4,2 %, Compétition 100 %, occasion -9 %, option coupée = 100 %
+        g_cfg.perfQualite = 1; g_renforts = g_occasions = g_competitions = 0;
+        assert(near(facteurPiecesQualite(), 0.958f));
+        g_competitions = P_PISTON | P_MOTEUR | P_ECHAPPEMENT | P_FILTRE | P_EMBRAYAGE | P_CHAINE; assert(facteurPiecesQualite() == 1.0f);
+        g_competitions = 0; g_occasions = P_PISTON | P_MOTEUR | P_ECHAPPEMENT | P_FILTRE | P_EMBRAYAGE | P_CHAINE; assert(near(facteurPiecesQualite(), 0.91f));
+        g_occasions = 0; g_modele.reparer();
+        const auto dg = diagnosticGaz(); assert(near(dg.usure, 1.0f) && near(dg.facteur, 0.958f) && !ligneCauseGaz());
+        g_cfg.perfQualite = 0; assert(facteurPiecesQualite() == 1.0f);
+        g_cfg.economie = 0; g_credits = 0; g_filtre.restaurer(0.0f); for (int& q : g_qualitePiece) q = -1;
+        std::cout << "OK: parts catalogue (quality per part, Racing), power from part quality.\n";
     }
     {   // 3.0 RC6 : championnat
         Saison c; assert(c.compterManche(1) == -1);             // pas de championnat

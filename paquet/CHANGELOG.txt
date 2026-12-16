@@ -29,6 +29,16 @@ FR
   disque use freine jusqu'a 15 % de moins et chauffe plus vite. Nouvelle
   piece « Disques de frein » a l'atelier (140 cr) ; voyant et barre des
   freins = le pire des deux. Anciennes sauvegardes : disques neufs.
+- Catalogue de pieces dans l'ATELIER : chaque piece a sa qualite (fleches
+  ou bords du bouton), Entree ou clic au centre pour l'acheter. La qualite
+  posee sur la moto s'affiche entre crochets. « Qualite par defaut » regle
+  toutes les pieces d'un coup.
+- Nouvelle qualite Competition : 2,5 fois le prix, s'use et s'abime 60 %
+  moins.
+- Puissance selon la qualite (DIFFICULTE, oui par defaut, hors ligne) :
+  piston, moteur, echappement, filtre, embrayage et chaine. Le jeu ne
+  permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
+  moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
 - Separate left and right arms: right = throttle and front brake (effect
   on throttle and brake), left = clutch and bars. Per-arm messages.
@@ -52,6 +62,14 @@ EN
   or when it overheats. A worn disc brakes up to 15 % less and heats up
   faster. New "Brake discs" part in the workshop (140 cr); brake light and
   bar show the worse of the two. Old saves: new discs.
+- Parts catalogue in the WORKSHOP: each part has its own quality (arrows or
+  button edges), Enter or a click in the middle buys it. The quality fitted
+  on the bike shows in brackets. "Default quality" sets every part at once.
+- New Racing quality: 2.5 times the price, wears and breaks 60 % less.
+- Power from part quality (DIFFICULTY, on by default, offline): piston,
+  engine, exhaust, filter, clutch and chain. The game does not allow adding
+  power: all Racing = 100 % of the stock bike; all standard -4 %; all used
+  -9 %.
 
 3.1 beta 1 (decembre 2026) - version de test / test build
 FR

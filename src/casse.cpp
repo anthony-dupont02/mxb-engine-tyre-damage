@@ -141,7 +141,7 @@ namespace
 		bool effetsEnLigne = false;   // 3.0 : avec d'autres pilotes (en ligne), la casse est seulement affichée, sauf si le joueur dit Oui
 		int niveauEntretien = 1;     // Bêta 3.1 : filtre à air et joints de fourche
 		int niveauRoues = 1;         // Bêta 3.2 : jantes (voile, rayons) et roulements
-		int detailsMeca = 1, sonPot = 1, bipDanger = 1, qualite = 0;   // Bêta 3.2 : HUD mécanique, sons, pièces renforcées
+		int detailsMeca = 1, sonPot = 1, bipDanger = 1, qualite = 0, perfQualite = 1;   // perfQualite (3.1) : la qualité des pièces change la puissance   // Bêta 3.2 : HUD mécanique, sons, pièces renforcées
 		int carbActif = 1, prixLitre = 4;   // Bêta 3.4 : gestion du carburant, prix au litre (indice dans PRIX_LITRE : 4 = 8 cr/L)
 		int modeReparation = 0;      // 0 touche rapide + stand, 1 touche rapide seulement, 2 stand seulement
 		int afficherWidget = 1;
@@ -216,14 +216,21 @@ namespace
 	constexpr float RENFORT = 0.6f, SURCOUT_RENFORT = 1.6f;
 	// 3.0 RC6 : pièces d'occasion (moitié prix, s'usent et s'abîment 50 % plus vite). Qualité : 0 standard, 1 renforcée, 2 occasion
 	constexpr float OCCASION = 1.5f, PRIX_OCCASION = 0.5f;
-	enum { QUALITE_STANDARD = 0, QUALITE_RENFORCEE = 1, QUALITE_OCCASION = 2 };
+	enum { QUALITE_STANDARD = 0, QUALITE_RENFORCEE = 1, QUALITE_OCCASION = 2, QUALITE_COMPETITION = 3, NB_QUALITES = 4 };
+	// 3.1 : qualité Compétition (2,5 fois le prix, s'use et s'abîme 60 % moins)
+	constexpr float COMPETITION = 0.4f, PRIX_COMPETITION = 2.5f;
+	int g_competitions = 0;            // 3.1 : pièces Compétition posées (par moto)
+	int g_competitionsCommandes = 0;   // 3.1 : achetées, pas encore posées
 	int g_renforts = 0;            // pièces renforcées posées sur la moto (par moto)
 	int g_occasions = 0;           // 3.0 RC6 : pièces d'occasion posées (par moto)
 	int g_occasionsCommandes = 0;  // 3.0 RC6 : pièces d'occasion achetées, pas encore posées
 	int g_cylindree = 0;           // Bêta 3.3 : cylindrée devinée (0 = inconnue)
 	bool g_prevoirSignale = false; // Bêta 3.3 : message « à prévoir » déjà montré pour cette moto
 	int g_renfortsCommandes = 0;   // pièces renforcées achetées, pas encore posées
-	float facteurRenfort(int bit) { return (g_renforts & bit) ? RENFORT : (g_occasions & bit) ? OCCASION : 1.0f; }
+	float facteurRenfort(int bit) { return (g_renforts & bit) ? RENFORT : (g_competitions & bit) ? COMPETITION : (g_occasions & bit) ? OCCASION : 1.0f; }
+	// 3.1 : catalogue. Qualité choisie pour chaque pièce (-1 = qualité par défaut de l'atelier)
+	int g_qualitePiece[NB_PIECES] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+	int qualitePosee(int bit) { return (g_renforts & bit) ? QUALITE_RENFORCEE : (g_competitions & bit) ? QUALITE_COMPETITION : (g_occasions & bit) ? QUALITE_OCCASION : QUALITE_STANDARD; }
 	// Bêta 3.1 : usure du filtre à air et des joints de fourche (Fragile ... Désactivée)
 	const float MULT_ENTRETIEN[5] = {6.0f, 1.0f, 0.5f, 0.25f, 0.0f};
 	const char* const NOMS_PIECES[2][NB_PIECES] = {
@@ -763,7 +770,12 @@ namespace
 		g_cfg.detailsMeca = GetPrivateProfileIntA("hud", "details_mecanique", 1, chemin) != 0;   // Bêta 3.2
 		g_cfg.sonPot = GetPrivateProfileIntA("general", "son_echappement", 1, chemin) != 0;
 		g_cfg.bipDanger = GetPrivateProfileIntA("general", "bip_casse_imminente", 1, chemin) != 0;
-		g_cfg.qualite = std::clamp(int(GetPrivateProfileIntA("atelier", "pieces_renforcees", 0, chemin)), 0, 2);   // 3.0 RC6 : 2 = occasion
+		g_cfg.qualite = std::clamp(int(GetPrivateProfileIntA("atelier", "pieces_renforcees", 0, chemin)), 0, NB_QUALITES - 1);
+		g_cfg.perfQualite = GetPrivateProfileIntA("atelier", "performances_qualite", 1, chemin) != 0;   // 3.1   // 2 = occasion, 3 = compétition (3.1)
+		for (int i = 0; i < NB_PIECES; ++i) {   // 3.1 : catalogue, qualité de chaque pièce
+			char k[16]; snprintf(k, sizeof(k), "qualite_p%02d", i);
+			g_qualitePiece[i] = std::clamp(static_cast<int>(GetPrivateProfileIntA("atelier", k, -1, chemin)), -1, NB_QUALITES - 1);
+		}
 		g_cfg.carbActif = GetPrivateProfileIntA("carburant", "actif", 1, chemin) != 0;   // Bêta 3.4
 		g_cfg.prixLitre = std::clamp(static_cast<int>(GetPrivateProfileIntA("carburant", "prix_niveau", 4, chemin)), 0, 8);   // 4 = 8 cr/L
 		appliquerNiveauEntretien();
@@ -1216,7 +1228,22 @@ namespace
 	}
 
 	enum class CauseGaz { Moteur, Embrayage, Chaine, Pneus, Filtre, Roues, Echappement, Surchauffe };
-	struct DiagnosticGaz { float facteur; CauseGaz cause; };
+	struct DiagnosticGaz { float facteur; CauseGaz cause; float usure; };   // usure : sans la qualité des pièces (3.1)
+
+	// 3.1 : la qualité des pièces du moteur et de la transmission règle la puissance. Le jeu ne permet
+	// pas d'en ajouter : Compétition = 100 % de la moto d'origine, les autres brident un peu les gaz.
+	constexpr int PIECES_PERF[6] = {P_PISTON, P_MOTEUR, P_ECHAPPEMENT, P_FILTRE, P_EMBRAYAGE, P_CHAINE};
+	float pertePieceQualite(int q)   // en fraction de puissance, par pièce
+	{
+		return q == QUALITE_COMPETITION ? 0.0f : q == QUALITE_RENFORCEE ? 0.004f : q == QUALITE_OCCASION ? 0.015f : 0.007f;
+	}
+	float facteurPiecesQualite()
+	{
+		if (!g_cfg.perfQualite) return 1.0f;
+		float perte = 0.0f;
+		for (int bit : PIECES_PERF) perte += pertePieceQualite(qualitePosee(bit));
+		return 1.0f - perte;   // toutes standard : -4,2 % ; toutes d'occasion : -9 %
+	}
 
 	DiagnosticGaz diagnosticGaz()
 	{
@@ -1233,7 +1260,8 @@ namespace
 		const float chauffe = g_refroid.facteurGaz(g_tempMoteur, g_event.m_afEngineTemperatureAlarm[1]);
 		const float facteurs[] = {moteur, embrayage, chaine, pneus, filtre, roues, pot, chauffe};
 		const auto cause = std::min_element(facteurs, facteurs + 8) - facteurs;
-		return {limite * embrayage * chaine * adherence * filtre * roues * pot * chauffe, static_cast<CauseGaz>(cause)};
+		const float usure = limite * embrayage * chaine * adherence * filtre * roues * pot * chauffe;
+		return {usure * facteurPiecesQualite(), static_cast<CauseGaz>(cause), usure};
 	}
 
 	// 3.8 : cause du bridage en clair (« Liquide à 0 % ») et intervention qui le corrige
@@ -1280,7 +1308,7 @@ namespace
 		return "-";
 	}
 	// 3.8 : ligne « cause du bridage » dans le panneau quand les gaz sont limités
-	bool ligneCauseGaz() { return g_cfg.actif && effetsActifs() && diagnosticGaz().facteur < 0.995f; }
+	bool ligneCauseGaz() { return g_cfg.actif && effetsActifs() && diagnosticGaz().usure < 0.995f; }   // 3.1 : la qualité des pièces n'est pas une panne
 
 	const char* causeFreinAvant()
 	{
@@ -1416,7 +1444,7 @@ namespace
 	{
 		char d[24], txt[120];
 		dateCourte(d, sizeof(d));
-		snprintf(txt, sizeof(txt), "%s|%.40s|%.40s%s|%d", d, g_event.m_szBikeName, quoi, qualite == QUALITE_RENFORCEE ? " +" : qualite == QUALITE_OCCASION ? " (occ.)" : "", cout);
+		snprintf(txt, sizeof(txt), "%s|%.40s|%.40s%s|%d", d, g_event.m_szBikeName, quoi, qualite == QUALITE_RENFORCEE ? " +" : qualite == QUALITE_OCCASION ? " (occ.)" : qualite == QUALITE_COMPETITION ? " (comp.)" : "", cout);
 		ajouterHisto(g_histoAtelier, g_nbHistoAtelier, txt);
 		g_saison.depenses += std::max(0, cout);
 		g_depensesVie = std::min(g_depensesVie + std::max(0, cout), 1000000000);   // 3.3 : par moto
@@ -1501,10 +1529,31 @@ namespace
 	{
 		if (qualite == QUALITE_RENFORCEE) return static_cast<int>(PRIX_PIECES[i] * SURCOUT_RENFORT + 0.5f);
 		if (qualite == QUALITE_OCCASION) return std::max(1, static_cast<int>(PRIX_PIECES[i] * PRIX_OCCASION + 0.5f));
+		if (qualite == QUALITE_COMPETITION) return static_cast<int>(PRIX_PIECES[i] * PRIX_COMPETITION + 0.5f);   // 3.1
 		return PRIX_PIECES[i];
 	}
-	// Qualité appliquée à une pièce : le liquide de refroidissement est toujours standard
-	int qualitePour(int bit) { return bit == P_LIQUIDE ? QUALITE_STANDARD : g_cfg.qualite; }
+	// Qualité appliquée à une pièce : celle du catalogue (3.1), sinon celle par défaut ;
+	// le liquide de refroidissement est toujours standard
+	int qualitePour(int bit)
+	{
+		if (bit == P_LIQUIDE) return QUALITE_STANDARD;
+		for (int i = 0; i < NB_PIECES; ++i) if (BITS_PIECES[i] == bit) return g_qualitePiece[i] >= 0 ? g_qualitePiece[i] : g_cfg.qualite;
+		return g_cfg.qualite;
+	}
+	// 3.1 : pièce achetée dans une qualité donnée, posée plus tard
+	void noterCommandeQualite(int bits, int qualite)
+	{
+		bits &= ~P_LIQUIDE;
+		g_renfortsCommandes &= ~bits; g_occasionsCommandes &= ~bits; g_competitionsCommandes &= ~bits;
+		if (qualite == QUALITE_RENFORCEE) g_renfortsCommandes |= bits;
+		if (qualite == QUALITE_OCCASION) g_occasionsCommandes |= bits;
+		if (qualite == QUALITE_COMPETITION) g_competitionsCommandes |= bits;
+	}
+	const char* nomQualite(int q)
+	{
+		return q == QUALITE_RENFORCEE ? L("Renforcée", "Reinforced") : q == QUALITE_OCCASION ? L("Occasion", "Used")
+		     : q == QUALITE_COMPETITION ? L("Compétition", "Racing") : L("Standard", "Standard");
+	}
 
 	void sauverPortefeuille()
 	{
@@ -1521,6 +1570,8 @@ namespace
 		WritePrivateProfileStringA("portefeuille", "commandes_renforcees", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_occasionsCommandes);   // 3.0 RC6
 		WritePrivateProfileStringA("portefeuille", "commandes_occasion", v, chemin);
+		snprintf(v, sizeof(v), "%d", g_competitionsCommandes);   // 3.1
+		WritePrivateProfileStringA("portefeuille", "commandes_competition", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_saison.numero);  WritePrivateProfileStringA("saison", "numero", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_saison.depenses); WritePrivateProfileStringA("saison", "depenses", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_saison.gains);   WritePrivateProfileStringA("saison", "gains", v, chemin);
@@ -1797,6 +1848,7 @@ namespace
 		g_entretienChainePrevu = GetPrivateProfileIntA("portefeuille", "entretien_chaine", 0, chemin) != 0;   // 3.1
 		g_renfortsCommandes = static_cast<int>(GetPrivateProfileIntA("portefeuille", "commandes_renforcees", 0, chemin)) & g_commandes;
 		g_occasionsCommandes = static_cast<int>(GetPrivateProfileIntA("portefeuille", "commandes_occasion", 0, chemin)) & g_commandes & ~g_renfortsCommandes;
+		g_competitionsCommandes = static_cast<int>(GetPrivateProfileIntA("portefeuille", "commandes_competition", 0, chemin)) & g_commandes & ~g_renfortsCommandes & ~g_occasionsCommandes;   // 3.1
 		g_saison.numero = std::max(1, static_cast<int>(GetPrivateProfileIntA("saison", "numero", 1, chemin)));
 		g_saison.depenses = std::max(0, static_cast<int>(GetPrivateProfileIntA("saison", "depenses", 0, chemin)));
 		g_saison.gains = std::max(0, static_cast<int>(GetPrivateProfileIntA("saison", "gains", 0, chemin)));
@@ -1936,6 +1988,7 @@ namespace
 		ecrire("echappement", garder ? g_pot.cabosse() : 0.0f);
 		snprintf(v, sizeof(v), "%d", g_renforts); WritePrivateProfileStringA(s, "renforts", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_occasions); WritePrivateProfileStringA(s, "occasions", v, chemin);   // 3.0 RC6
+		snprintf(v, sizeof(v), "%d", g_competitions); WritePrivateProfileStringA(s, "competitions", v, chemin);   // 3.1
 		ecrire("carb_niveau", g_carb.dernier()); ecrire("carb_conso", g_carb.consoAMemoriser());   // Bêta 3.4
 		ecrire("carb_litres_vie", g_litresVie); ecrire("huile4t_heures", g_huile4T.heures());
 		sauverDispositionHud();
@@ -2045,6 +2098,7 @@ namespace
 		}
 		g_renforts = static_cast<int>(GetPrivateProfileIntA(s, "renforts", 0, chemin)) & P_TOUT;   // Bêta 3.2
 		g_occasions = static_cast<int>(GetPrivateProfileIntA(s, "occasions", 0, chemin)) & P_TOUT & ~g_renforts;   // 3.0 RC6
+		g_competitions = static_cast<int>(GetPrivateProfileIntA(s, "competitions", 0, chemin)) & P_TOUT & ~g_renforts & ~g_occasions;   // 3.1
 		g_prevoirSignale = false;   // Bêta 3.3
 		g_carb.restaurer(lireFloat(s, "carb_niveau", -1.0f, chemin), lireFloat(s, "carb_conso", 0.0f, chemin));   // Bêta 3.4
 		g_litresVie = std::clamp(lireFloat(s, "carb_litres_vie", 0.0f, chemin), 0.0f, 1e7f);
@@ -2097,16 +2151,29 @@ namespace
 		if (pieces & (P_LIQUIDE | P_RADIATEUR | P_RADIATEUR_D)) g_refroid.appoint();
 		{	// Pièces renforcées : posées renforcées si achetées ainsi (ou réglage de l'atelier sans économie).
 			// Une pièce standard posée seule remplace la renforcée ; une réparation complète ne déclasse rien.
-			const int poseesRenf = (g_cfg.economie ? g_renfortsCommandes : (g_cfg.qualite == QUALITE_RENFORCEE ? P_TOUT : 0)) & pieces & ~P_LIQUIDE;
+			// 3.1 : sans l'économie, chaque pièce prend la qualité choisie dans le catalogue
+			int choixR = 0, choixO = 0, choixC = 0;
+			if (!g_cfg.economie)
+				for (int i = 0; i < NB_PIECES; ++i) {
+					const int q = qualitePour(BITS_PIECES[i]);
+					if (q == QUALITE_RENFORCEE) choixR |= BITS_PIECES[i];
+					if (q == QUALITE_OCCASION) choixO |= BITS_PIECES[i];
+					if (q == QUALITE_COMPETITION) choixC |= BITS_PIECES[i];
+				}
+			const int poseesRenf = (g_cfg.economie ? g_renfortsCommandes : choixR) & pieces & ~P_LIQUIDE;
+			const int poseesComp = (g_cfg.economie ? g_competitionsCommandes : choixC) & pieces & ~P_LIQUIDE & ~poseesRenf;   // 3.1
 			// 3.0 RC6 : une pièce d'occasion remplace la pièce posée, renforcée ou non ; toute autre pièce neuve la remplace
-			const int poseesOcc = (g_cfg.economie ? g_occasionsCommandes : (g_cfg.qualite == QUALITE_OCCASION ? P_TOUT : 0)) & pieces & ~P_LIQUIDE & ~poseesRenf;
-			if (pieces != P_TOUT) g_renforts &= ~(pieces & ~poseesRenf);
-			g_renforts &= ~poseesOcc;
+			const int poseesOcc = (g_cfg.economie ? g_occasionsCommandes : choixO) & pieces & ~P_LIQUIDE & ~poseesRenf & ~poseesComp;
+			if (pieces != P_TOUT) { g_renforts &= ~(pieces & ~poseesRenf); g_competitions &= ~(pieces & ~poseesComp); }
+			g_renforts &= ~(poseesOcc | poseesComp);
 			g_renforts |= poseesRenf;
+			g_competitions &= ~(poseesOcc | poseesRenf);
+			g_competitions |= poseesComp;
 			g_occasions &= ~(pieces & ~poseesOcc);
 			g_occasions |= poseesOcc;
 			g_renfortsCommandes &= ~pieces;
 			g_occasionsCommandes &= ~pieces;
+			g_competitionsCommandes &= ~pieces;
 			appliquerRenforts();
 			if (!g_cfg.economie && g_motoConnue) {
 				int premier = -1, nb = 0;
@@ -2115,7 +2182,7 @@ namespace
 				if (pieces == P_TOUT || nb > 3) snprintf(quoi, sizeof(quoi), "%s", L("Réparation complète", "Full repair"));
 				else if (premier >= 0) snprintf(quoi, sizeof(quoi), nb > 1 ? "%s +%d" : "%s", N(NOMS_PIECES, premier), nb - 1);
 				else quoi[0] = 0;
-				if (quoi[0]) noterDepense(quoi, 0, poseesRenf ? QUALITE_RENFORCEE : poseesOcc ? QUALITE_OCCASION : QUALITE_STANDARD);
+				if (quoi[0]) noterDepense(quoi, 0, poseesRenf ? QUALITE_RENFORCEE : poseesComp ? QUALITE_COMPETITION : poseesOcc ? QUALITE_OCCASION : QUALITE_STANDARD);
 			}
 		}
 		++g_cpt.reparations;
@@ -2320,10 +2387,9 @@ namespace
 		}
 		if (g_credits < prix) { afficherMessage(L("PAS ASSEZ DE CRÉDITS", "NOT ENOUGH CREDITS"), NEGATIF, 2500); return; }
 		g_credits -= prix;
-		if (qualite == QUALITE_RENFORCEE) g_renfortsCommandes |= bit;
-		if (qualite == QUALITE_OCCASION) g_occasionsCommandes |= bit;
+		noterCommandeQualite(bit, qualite);
 		noterDepense(N(NOMS_PIECES, i), prix, qualite);
-		journal("Achat : %s%s (%d crédits), reste %d", NOMS_PIECES[0][i], qualite == QUALITE_RENFORCEE ? " (renforcée)" : qualite == QUALITE_OCCASION ? " (occasion)" : "", prix, g_credits);
+		journal("Achat : %s (%s, %d crédits), reste %d", NOMS_PIECES[0][i], qualite == QUALITE_RENFORCEE ? "renforcée" : qualite == QUALITE_OCCASION ? "occasion" : qualite == QUALITE_COMPETITION ? "compétition" : "standard", prix, g_credits);
 		if (g_saison.depasse() && !g_budgetSignale) { afficherMessage(L("BUDGET DE SAISON DÉPASSÉ", "SEASON BUDGET EXCEEDED"), ATTENTION, 3000); g_budgetSignale = true; }
 		if (!reparationManuelleAutorisee()) {
 			g_commandes |= bit;
@@ -2439,8 +2505,7 @@ namespace
 				const int qualite = qualitePour(bit), prix = prixPiece(i, qualite);
 				if (g_credits < prix) { ++manque; continue; }
 				g_credits -= prix; total += prix;
-				if (qualite == QUALITE_RENFORCEE) g_renfortsCommandes |= bit;
-				if (qualite == QUALITE_OCCASION) g_occasionsCommandes |= bit;
+				noterCommandeQualite(bit, qualite);
 				noterDepense(N(NOMS_PIECES, i), prix, qualite);
 				g_commandes |= bit;   // posée juste après, au stand (RunInit)
 			} else gratuites |= bit;
@@ -2555,8 +2620,7 @@ namespace
 			return;
 		}
 		g_credits -= total;
-		if (g_cfg.qualite == QUALITE_RENFORCEE) g_renfortsCommandes |= pieces & ~P_LIQUIDE;
-		if (g_cfg.qualite == QUALITE_OCCASION) g_occasionsCommandes |= pieces & ~P_LIQUIDE;
+		for (int i = 0; i < NB_PIECES; ++i) if (pieces & BITS_PIECES[i]) noterCommandeQualite(BITS_PIECES[i], qualitePour(BITS_PIECES[i]));   // 3.1 : chacune sa qualité
 		noterDepense(L("Réparation (touche)", "Repair (key)"), total, g_cfg.qualite);
 		journal("Achat rapide : pièces %d (%d crédits), reste %d", pieces, total, g_credits);
 		char msg[64];
@@ -2597,7 +2661,7 @@ namespace
 		EL_BUDGET, EL_CHAMPIONNAT, EL_NOUVELLE_SAISON,
 		// Onglet DIFFICULTÉ (ex-CASSE)
 		EL_PRESET, EL_ACTIF, EL_STAND, EL_MOTEUR, EL_TYPE, EL_THERMIQUE, EL_PNEUS, EL_FREINS, EL_EMBRAYAGE, EL_CHAINE, EL_ENTRETIEN, EL_ROUES, EL_CHUTES, EL_TERRAIN,
-		EL_COURSE, EL_DUREE, EL_CONSERVER, EL_ECONOMIE,
+		EL_COURSE, EL_DUREE, EL_CONSERVER, EL_ECONOMIE, EL_PERF_QUALITE,
 		// Onglet AFFICHAGE (ex-HUD + STYLE)
 		EL_WIDGET, EL_HUD_UNIQUE, EL_ENGINE_VISIBLE, EL_OMBRE, EL_TAILLE, EL_OPACITE, EL_DETAILS_MECA, EL_RIDE_VISIBLE, EL_RIDE_RAPPORT, EL_RIDE_SIZE, EL_RIDE_OPACITY, EL_ALERT_VISIBLE, EL_ALERT_SIZE, EL_ALERT_OPACITY,
 		EL_LANGUE, EL_THEME, EL_ACCENT_R, EL_ACCENT_G, EL_ACCENT_B,
@@ -2647,6 +2711,7 @@ namespace
 		return true;
 	}
 	bool estPiece(int e) { return e >= EL_PIECE_0 && e <= EL_PIECE_DERNIERE; }
+	constexpr int ACHETER = 2;   // 3.1 : sens « acheter » d'une ligne de pièce (les flèches changent sa qualité)
 	bool estSusp(int e) { return e >= EL_SUSP_0 && e <= EL_SUSP_DERNIERE; }
 	// Ligne de SetupPilot présentée comme un bouton (Voir, Terminer, Entrer) : pas de flèches
 	bool suspBouton(int e)
@@ -2967,6 +3032,10 @@ namespace
 			ecrireIniInt("general", "economie", g_cfg.economie);
 			journal("Économie %s (%d crédits)", g_cfg.economie ? "activée" : "désactivée", g_credits);
 			break;
+		case EL_PERF_QUALITE:   // 3.1
+			g_cfg.perfQualite = !g_cfg.perfQualite;
+			ecrireIniInt("atelier", "performances_qualite", g_cfg.perfQualite);
+			break;
 		case EL_CONSERVER:
 			g_cfg.usureConservee = !g_cfg.usureConservee;
 			ecrireIniInt("general", "usure_conservee", g_cfg.usureConservee);
@@ -3074,7 +3143,14 @@ namespace
 		case EL_SON_POT: g_cfg.sonPot = !g_cfg.sonPot; ecrireIniInt("general", "son_echappement", g_cfg.sonPot); if (g_cfg.sonPot) jouerSon(SON_POT); break;
 		case EL_BIP_DANGER: g_cfg.bipDanger = !g_cfg.bipDanger; ecrireIniInt("general", "bip_casse_imminente", g_cfg.bipDanger); if (g_cfg.bipDanger) jouerSon(SON_ALERTE); break;
 		case EL_ENTRETIEN_CHAINE: if (sens >= 0) entretenirChaine(); break;   // 3.1
-		case EL_QUALITE: g_cfg.qualite = (g_cfg.qualite + sens + 3) % 3; ecrireIniInt("atelier", "pieces_renforcees", g_cfg.qualite); break;   // 3.0 RC6 : + occasion
+		case EL_QUALITE:   // 3.0 RC6 : + occasion ; 3.1 : + compétition, et toutes les pièces du catalogue reprennent ce choix
+			g_cfg.qualite = (g_cfg.qualite + sens + NB_QUALITES) % NB_QUALITES; ecrireIniInt("atelier", "pieces_renforcees", g_cfg.qualite);
+			for (int i = 0; i < NB_PIECES; ++i) {
+				if (g_qualitePiece[i] < 0) continue;
+				g_qualitePiece[i] = -1;
+				char k[16]; snprintf(k, sizeof(k), "qualite_p%02d", i); ecrireIni("atelier", k, nullptr);
+			}
+			break;
 		case EL_BUDGET: {
 			static const int BUDGETS[] = {0, 500, 1000, 2000, 3000, 5000, 10000, 20000};
 			int i = 0; while (i < 7 && BUDGETS[i] != g_saison.budget) ++i;
@@ -3185,7 +3261,15 @@ namespace
 			break;
 		case EL_FERMER: g_menuOuvert = false; g_capture = -1; break;
 		default:
-			if (estPiece(e) && sens > 0) acheterPiece(e - EL_PIECE_0);
+			if (estPiece(e)) {   // 3.1 : catalogue. Entrée / clic au centre = acheter ; flèches / bords = qualité
+				const int i = e - EL_PIECE_0;
+				if (sens == ACHETER) acheterPiece(i);
+				else if (BITS_PIECES[i] == P_LIQUIDE) afficherMessage(L("QUALITÉ UNIQUE", "ONE QUALITY ONLY"), SECONDAIRE, 1500);
+				else {
+					g_qualitePiece[i] = (qualitePour(BITS_PIECES[i]) + sens + NB_QUALITES) % NB_QUALITES;
+					char k[16]; snprintf(k, sizeof(k), "qualite_p%02d", i); ecrireIniInt("atelier", k, g_qualitePiece[i]);
+				}
+			}
 			// SetupPilot : si sa fiche ou sa page de valeurs s'ouvre, le menu se ferme pour la laisser voir
 			if (estSusp(e) && Lab_MenuAct(e - EL_SUSP_0, sens)) { g_menuOuvert = false; g_capture = -1; }
 			break;
@@ -3301,6 +3385,12 @@ namespace
 			couleur = b.gravite >= pilote::GRAVE ? NEGATIF : ATTENTION;
 			break;
 		}
+		case EL_PERF_QUALITE:   // 3.1
+			libelle = L("Puissance selon la qualité des pièces", "Power from part quality");
+			if (g_cfg.perfQualite) snprintf(valeur, taille, L("Oui (puissance %.0f %%)", "Yes (power %.0f %%)"), 100.0f * facteurPiecesQualite());
+			else snprintf(valeur, taille, "%s", ouiNon(0));
+			if (g_cfg.perfQualite) couleur = ACCENT;
+			break;
 		case EL_ECONOMIE:
 			libelle = L("Économie (pièces payantes)", "Economy (paid parts)");
 			snprintf(valeur, taille, "%s", ouiNon(g_cfg.economie));
@@ -3374,10 +3464,9 @@ namespace
 		case EL_SON_POT: libelle = L("Son du pot abîmé", "Damaged exhaust sound"); snprintf(valeur, taille, "%s", ouiNon(g_cfg.sonPot)); break;
 		case EL_BIP_DANGER: libelle = L("Bip casse imminente", "Imminent failure beep"); snprintf(valeur, taille, "%s", ouiNon(g_cfg.bipDanger)); break;
 		case EL_QUALITE:
-			libelle = L("Pièces achetées", "Parts bought");
-			snprintf(valeur, taille, "%s", g_cfg.qualite == QUALITE_RENFORCEE ? L("Renforcées", "Reinforced")
-			                             : g_cfg.qualite == QUALITE_OCCASION ? L("Occasion (moitié prix, -solides)", "Used (half price, weaker)") : L("Standard", "Standard"));
-			if (g_cfg.qualite == QUALITE_RENFORCEE) couleur = ACCENT;
+			libelle = L("Qualité par défaut (toutes les pièces)", "Default quality (all parts)");   // 3.1
+			snprintf(valeur, taille, "%s", nomQualite(g_cfg.qualite));
+			if (g_cfg.qualite == QUALITE_RENFORCEE || g_cfg.qualite == QUALITE_COMPETITION) couleur = ACCENT;
 			if (g_cfg.qualite == QUALITE_OCCASION) couleur = ATTENTION;
 			break;
 		case EL_ENTRETIEN_CHAINE:   // 3.1
@@ -3460,16 +3549,20 @@ namespace
 				char etat[32];
 				const bool utile = etatPiece(i, etat, sizeof(etat));
 				const bool aPrevoir = (planAtelier() & BITS_PIECES[i]) != 0;
-				snprintf(libelles[i], sizeof(libelles[i]), "%s%s (%s)", aPrevoir ? "* " : "", N(NOMS_PIECES, i), etat);
+				const int posee = qualitePosee(BITS_PIECES[i]);   // 3.1 : qualité posée sur la moto
+				if (posee != QUALITE_STANDARD && BITS_PIECES[i] != P_LIQUIDE)
+					snprintf(libelles[i], sizeof(libelles[i]), "%s%s [%s] (%s)", aPrevoir ? "* " : "", N(NOMS_PIECES, i), nomQualite(posee), etat);
+				else snprintf(libelles[i], sizeof(libelles[i]), "%s%s (%s)", aPrevoir ? "* " : "", N(NOMS_PIECES, i), etat);
 				libelle = libelles[i];
+				const int q = qualitePour(BITS_PIECES[i]);
 				if (g_commandes & BITS_PIECES[i]) { snprintf(valeur, taille, "%s", L("Commandée", "Ordered")); couleur = ACCENT; }
 				else if (g_piecesEnCours & BITS_PIECES[i]) { snprintf(valeur, taille, "%s", L("Pose...", "Fitting...")); couleur = ACCENT; }
 				else if (!g_cfg.economie) {   // réparation gratuite, pièce par pièce
-					snprintf(valeur, taille, "%s", utile ? L("Réparer", "Repair") : "OK");
+					snprintf(valeur, taille, "%s", nomQualite(q));   // 3.1 : qualité posée à la prochaine réparation
 					couleur = utile ? POSITIF : MUET;
 				} else {
-					const int prix = prixPiece(i, qualitePour(BITS_PIECES[i]));
-					snprintf(valeur, taille, "%d cr", prix);
+					const int prix = prixPiece(i, q);
+					snprintf(valeur, taille, "%s %d cr", nomQualite(q), prix);   // 3.1 : catalogue
 					couleur = !utile ? MUET : (g_credits >= prix ? POSITIF : NEGATIF);
 				}
 			}
@@ -3780,9 +3873,10 @@ namespace
 		AcquireSRWLockShared(&g_verrou);
 		const EtatCasse etat = g_etatPublie.base;
 		ReleaseSRWLockShared(&g_verrou);
-		if (etat.actif && etat.facteurGaz < 0.995f) snprintf(v, sizeof(v), L("KM/H  GAZ %.0f%%", "KM/H  GAS %.0f%%"), 100.0f * etat.facteurGaz);
+		if (etat.actif && etat.facteurGaz < 0.995f && diagnosticGaz().usure < 0.995f)   // 3.1 : pas pour la seule qualité des pièces
+			 snprintf(v, sizeof(v), L("KM/H  GAZ %.0f%%", "KM/H  GAS %.0f%%"), 100.0f * etat.facteurGaz);
 		else snprintf(v, sizeof(v), "KM/H");
-		texte(v, x0 + 0.27f * l, y + 2.35f * lh, fs * 0.62f, 1, etat.facteurGaz < 0.995f && etat.actif ? ATTENTION : TERTIAIRE);
+		texte(v, x0 + 0.27f * l, y + 2.35f * lh, fs * 0.62f, 1, etat.facteurGaz < 0.995f && etat.actif && diagnosticGaz().usure < 0.995f ? ATTENTION : TERTIAIRE);
 		const float bx = x0 + 0.555f * l, bw = 0.2f * l, by = y + 0.1f * lh, bh = bloc - 0.2f * lh;
 		rectangle(bx, by, bw, bh, avecAlpha(0xFF322925, 0.95f));
 		const float e = 0.0018f * s;
@@ -4467,7 +4561,7 @@ namespace
 			else snprintf(v, T, "%s%s", type, cc);
 		}
 		const auto gaz = diagnosticGaz();
-		if (g_cfg.actif && gaz.facteur < 0.995f) {   // 3.8 : cause en clair et intervention qui corrige
+		if (g_cfg.actif && gaz.usure < 0.995f) {   // 3.8 : cause en clair et intervention qui corrige
 			char cause[64];
 			texteCauseGaz(gaz.cause, cause, sizeof(cause));
 			snprintf(ligne(L("Cause principale du bridage", "Main throttle limit"), ATTENTION), T,
@@ -5021,8 +5115,9 @@ namespace
 				const float fl = std::min(fs, fs*(xc-xContenu()-0.010f)/(std::max<size_t>(1,strlen(libelle))*LARGEUR_CAR));
 				texte(libelle, xContenu(), y+(MENU_LIGNE-fl)/2.0f, fl, 0, choisi ? PRIMAIRE : SECONDAIRE);
 				// Contrôle « <  valeur  > » (les touches s'ouvrent en capture, sans flèches)
-				const bool capture = (e == EL_TOUCHE_REPARATION || e == EL_TOUCHE_MENU || e == EL_TOUCHE_LUNETTES || e == EL_TOUCHE_FICHE || e == EL_TOUCHE_SOIN || estPiece(e) || e == EL_NOUVELLE_SAISON || e == EL_RAPPORT_BUG ||
-				                       e == EL_CARB_ACHAT || e == EL_HUILE_ACHAT || e == EL_VIDANGE || e == EL_MEDECIN || e == EL_ENTRETIEN_CHAINE || e == EL_CONDITION || (estSusp(e) && suspBouton(e)));   // CONDITION : lecture seule
+				const bool capture = (e == EL_TOUCHE_REPARATION || e == EL_TOUCHE_MENU || e == EL_TOUCHE_LUNETTES || e == EL_TOUCHE_FICHE || e == EL_TOUCHE_SOIN || e == EL_NOUVELLE_SAISON || e == EL_RAPPORT_BUG ||
+				                       e == EL_CARB_ACHAT || e == EL_HUILE_ACHAT || e == EL_VIDANGE || e == EL_MEDECIN || e == EL_ENTRETIEN_CHAINE || e == EL_CONDITION || (estSusp(e) && suspBouton(e)) ||   // CONDITION : lecture seule
+				                       (estPiece(e) && (BITS_PIECES[e - EL_PIECE_0] == P_LIQUIDE || ((g_commandes | g_piecesEnCours) & BITS_PIECES[e - EL_PIECE_0]))));   // 3.1 : pas de choix de qualité
 				rectangle(xc, y + 0.004f, MENU_CONTROLE, MENU_LIGNE - 0.008f, avecAlpha(PRIMAIRE, choisi ? 0.10f : 0.05f));
 				if (!capture) {
 					const unsigned long cf = choisi ? ACCENT : TERTIAIRE;
@@ -5089,7 +5184,7 @@ namespace
 					        "Parts you buy are fitted in the pits"), xContenu(), yi, fs * 0.8f, 0, SECONDAIRE);
 				else {
 					char nom[48]; nomRaccourci(g_cfg.toucheReparation, nom, sizeof(nom));
-					snprintf(ligne2, sizeof(ligne2), L("Clic : acheter une pièce · %.20s : tout réparer", "Click: buy a part · %.20s: repair all"), nom);
+					snprintf(ligne2, sizeof(ligne2), L("Centre / Entrée : acheter · < > : qualité · %.20s : tout", "Centre / Enter: buy · < >: quality · %.20s: all"), nom);
 					texte(ligne2, xContenu(), yi, fs * 0.8f, 0, SECONDAIRE);
 				}
 				const int priorite = prioriteAtelier();
@@ -5290,7 +5385,8 @@ namespace
 			if (vientDetreAppuyee(VK_PRIOR)) changerOnglet(g_onglet - 1);
 			if (vientDetreAppuyee(VK_UP))   g_selection = elementVoisin(g_selection, -1);
 			if (vientDetreAppuyee(VK_DOWN)) g_selection = elementVoisin(g_selection, +1);
-			if (vientDetreAppuyee(VK_RIGHT) || vientDetreAppuyee(VK_RETURN)) modifierElement(g_selection, +1);
+			if (vientDetreAppuyee(VK_RETURN)) modifierElement(g_selection, estPiece(g_selection) ? ACHETER : +1);   // 3.1 : Entrée achète
+			else if (vientDetreAppuyee(VK_RIGHT)) modifierElement(g_selection, +1);
 			else if (vientDetreAppuyee(VK_LEFT)) modifierElement(g_selection, -1);
 		}
 
@@ -5345,7 +5441,14 @@ namespace
 				if (dans(mx, my, xFermer(), yFermer(), HAUTEUR_LIGNE * CARRE, HAUTEUR_LIGNE)) { g_menuOuvert = false; return; }
 				for (int i = 0; i < NB_ONGLETS; ++i)
 					if (dans(mx, my, xOnglet(i), yOnglet(i), lOnglet(), MENU_ONGLETS)) { changerOnglet(i); return; }
-				if (e >= 0) { g_selection = e; modifierElement(e, gauche ? -1 : +1); return; }
+				if (e >= 0) {
+					g_selection = e;
+					if (estPiece(e)) {   // 3.1 : bords du contrôle = qualité, centre = acheter
+						const float xc = MENU_X + MENU_L - MENU_PAD - MENU_CONTROLE;
+						modifierElement(e, mx < xc + 0.2f * MENU_CONTROLE ? -1 : mx > xc + 0.8f * MENU_CONTROLE ? +1 : ACHETER);
+					} else modifierElement(e, gauche ? -1 : +1);
+					return;
+				}
 				if (dans(mx, my, MENU_X, MENU_Y, MENU_L, MENU_TITRE)) { g_glisseMenu = true; return; }
 				if (dans(mx, my, MENU_X, MENU_Y, MENU_L, hauteurMenu())) return;   // clic dans la fenêtre
 			}
