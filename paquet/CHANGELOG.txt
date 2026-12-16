@@ -12,7 +12,8 @@ FR
   une centaine de valeurs une par une, et Windows reecrit tout le fichier a
   chaque fois (tres lent si Documents est synchronise par OneDrive ou
   analyse par l'antivirus). Elles sont maintenant groupees : une ecriture
-  par section. Un calcul ou une sauvegarde du mod de plus de 40 ms est
+  par section, ecrite en arriere-plan (le jeu ne touche plus le disque).
+  Un calcul ou une sauvegarde du mod de plus de 40 ms est
   note dans le journal (« Lent : ... ») pour retrouver un blocage.
 - Bras gauche et droit separes : droit = gaz et frein avant (effet sur
   gaz et frein), gauche = embrayage et guidon. Messages par bras.
@@ -57,7 +58,7 @@ EN
   saves (bike every 60 s, rider every 30 s) wrote about a hundred values one
   by one, and Windows rewrites the whole file each time (very slow when
   Documents is synced by OneDrive or scanned by the antivirus). They are now
-  grouped: one write per section. A mod calculation or save over 40 ms is
+  grouped (one write per section) and written in the background. A mod calculation or save over 40 ms is
   logged ("Lent : ...") to track a freeze down.
 - Separate left and right arms: right = throttle and front brake (effect
   on throttle and brake), left = clutch and bars. Per-arm messages.

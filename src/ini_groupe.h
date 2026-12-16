@@ -7,6 +7,10 @@
 // Dans un « lot », les écritures sont gardées en mémoire puis appliquées en
 // une seule lecture + une seule écriture par section (Get/WritePrivateProfileSectionA).
 // Une lecture du même fichier pendant le lot applique d'abord ce qui attend.
+// Sous Windows, le lot est écrit par un fil en arrière-plan : le jeu ne
+// touche plus le disque pendant qu'il dessine (journal du 16/12 : chaque
+// sauvegarde de la minute figeait une image 360 à 390 ms). Une lecture ou une
+// écriture directe attend d'abord que ce fil ait fini (ordre conservé).
 // ============================================================================
 #pragma once
 
@@ -54,14 +58,9 @@ namespace ini_groupe
 		return WritePrivateProfileSectionA(section.c_str(), bloc.c_str(), chemin.c_str()) != 0;
 	}
 
-	// Écrit tout ce qui attend (pour un fichier, ou tous si chemin == nullptr)
-	inline void vider(const char* chemin = nullptr)
+	// Écrit une liste d'écritures sur le disque (section par section)
+	inline void ecrireListe(std::vector<Ecriture>& aEcrire)
 	{
-		std::vector<Ecriture>& v = attente();
-		if (v.empty()) return;
-		std::vector<Ecriture> reste, aEcrire;
-		for (Ecriture& e : v) (chemin && !memeTexte(e.chemin, chemin) ? reste : aEcrire).push_back(std::move(e));
-		v.swap(reste);
 		std::vector<bool> fait(aEcrire.size(), false);
 		for (size_t i = 0; i < aEcrire.size(); ++i) {
 			if (fait[i]) continue;
@@ -72,6 +71,98 @@ namespace ini_groupe
 				for (const Ecriture* e : liste)   // repli : une écriture par clé, comme avant
 					WritePrivateProfileStringA(e->section.c_str(), e->cle.c_str(), e->efface ? nullptr : e->valeur.c_str(), e->chemin.c_str());
 		}
+	}
+
+#if defined(_WIN32) && !defined(MXB_SHIM_INI_TEST) && !defined(MXB_INI_SYNCHRONE)
+	// --- fil d'écriture en arrière-plan (Windows) ---
+	struct Fil
+	{
+		SRWLOCK verrou = SRWLOCK_INIT;          // protège file / actif / arret
+		CONDITION_VARIABLE signal = CONDITION_VARIABLE_INIT;
+		SRWLOCK disque = SRWLOCK_INIT;          // tenu pendant les accès au disque
+		std::vector<std::vector<Ecriture>> file;
+		HANDLE fil = nullptr;
+		bool arret = false;
+	};
+	inline Fil& fil() { static Fil f; return f; }
+	inline DWORD WINAPI boucleFil(LPVOID)
+	{
+		Fil& f = fil();
+		for (;;) {
+			AcquireSRWLockExclusive(&f.disque);   // pris avant la file : une lecture attend la fin de l'écriture
+			AcquireSRWLockExclusive(&f.verrou);
+			while (f.file.empty() && !f.arret) {
+				ReleaseSRWLockExclusive(&f.disque);
+				SleepConditionVariableSRW(&f.signal, &f.verrou, INFINITE, 0);
+				ReleaseSRWLockExclusive(&f.verrou);
+				AcquireSRWLockExclusive(&f.disque);
+				AcquireSRWLockExclusive(&f.verrou);
+			}
+			if (f.file.empty() && f.arret) { ReleaseSRWLockExclusive(&f.verrou); ReleaseSRWLockExclusive(&f.disque); return 0; }
+			std::vector<std::vector<Ecriture>> lot; lot.swap(f.file);
+			ReleaseSRWLockExclusive(&f.verrou);
+			for (auto& l : lot) ecrireListe(l);
+			ReleaseSRWLockExclusive(&f.disque);
+		}
+	}
+	// Confie une liste au fil (le démarre au premier usage)
+	inline void confier(std::vector<Ecriture>&& l)
+	{
+		Fil& f = fil();
+		AcquireSRWLockExclusive(&f.verrou);
+		if (!f.fil && !f.arret) f.fil = CreateThread(nullptr, 0, boucleFil, nullptr, 0, nullptr);
+		const bool sansFil = !f.fil;
+		if (!sansFil) { f.file.push_back(std::move(l)); WakeConditionVariable(&f.signal); }
+		ReleaseSRWLockExclusive(&f.verrou);
+		if (sansFil) ecrireListe(l);   // fil impossible : comme avant
+	}
+	// Attend que tout ce qui a été confié soit sur le disque (avant une lecture ou une écriture directe)
+	inline void attendre()
+	{
+		Fil& f = fil();
+		for (;;) {
+			AcquireSRWLockExclusive(&f.disque);
+			AcquireSRWLockShared(&f.verrou);
+			const bool vide = f.file.empty();
+			ReleaseSRWLockShared(&f.verrou);
+			if (vide) { ReleaseSRWLockExclusive(&f.disque); return; }
+			// le fil n'a pas encore pris la file : on l'écrit nous-mêmes
+			AcquireSRWLockExclusive(&f.verrou);
+			std::vector<std::vector<Ecriture>> lot; lot.swap(f.file);
+			ReleaseSRWLockExclusive(&f.verrou);
+			for (auto& l : lot) ecrireListe(l);
+			ReleaseSRWLockExclusive(&f.disque);
+		}
+	}
+	// Fin du plugin : tout écrire et arrêter le fil
+	inline void arreter()
+	{
+		Fil& f = fil();
+		AcquireSRWLockExclusive(&f.verrou);
+		f.arret = true; WakeConditionVariable(&f.signal);
+		HANDLE h = f.fil;
+		ReleaseSRWLockExclusive(&f.verrou);
+		if (h) { WaitForSingleObject(h, 5000); CloseHandle(h); f.fil = nullptr; }
+		attendre();
+	}
+#else
+	inline void confier(std::vector<Ecriture>&& l) { ecrireListe(l); }   // tests : synchrone
+	inline void attendre() {}
+	inline void arreter() {}
+#endif
+
+	// Envoie ce qui attend dans le lot (pour un fichier, ou tous si chemin == nullptr) ;
+	// enArrierePlan = false : écrit tout de suite (une lecture en a besoin)
+	inline void vider(const char* chemin = nullptr, bool enArrierePlan = false)
+	{
+		std::vector<Ecriture>& v = attente();
+		if (v.empty()) return;
+		std::vector<Ecriture> reste, aEcrire;
+		for (Ecriture& e : v) (chemin && !memeTexte(e.chemin, chemin) ? reste : aEcrire).push_back(std::move(e));
+		v.swap(reste);
+		if (enArrierePlan) { confier(std::move(aEcrire)); return; }
+		attendre();
+		ecrireListe(aEcrire);
 	}
 	inline bool enAttente(const char* chemin)
 	{
@@ -84,6 +175,7 @@ namespace ini_groupe
 	{
 		if (profondeur() <= 0 || !section || !cle || !chemin) {
 			if (chemin && enAttente(chemin)) vider(chemin);   // garder l'ordre des écritures
+			attendre();
 			return WritePrivateProfileStringA(section, cle, valeur, chemin);
 		}
 		attente().push_back({chemin, section, cle, valeur ? valeur : "", valeur == nullptr});
@@ -92,11 +184,13 @@ namespace ini_groupe
 	inline UINT lireInt(const char* section, const char* cle, int defaut, const char* chemin)
 	{
 		if (chemin && enAttente(chemin)) vider(chemin);
+		attendre();
 		return GetPrivateProfileIntA(section, cle, defaut, chemin);
 	}
 	inline DWORD lireTexte(const char* section, const char* cle, const char* defaut, char* tampon, DWORD taille, const char* chemin)
 	{
 		if (chemin && enAttente(chemin)) vider(chemin);
+		attendre();
 		return GetPrivateProfileStringA(section, cle, defaut, tampon, taille, chemin);
 	}
 
@@ -104,7 +198,7 @@ namespace ini_groupe
 	struct Lot
 	{
 		Lot() { ++profondeur(); }
-		~Lot() { if (--profondeur() <= 0) { profondeur() = 0; vider(); } }
+		~Lot() { if (--profondeur() <= 0) { profondeur() = 0; vider(nullptr, true); } }   // en arrière-plan
 		Lot(const Lot&) = delete; Lot& operator=(const Lot&) = delete;
 	};
 }

@@ -4730,6 +4730,7 @@ namespace
 			if (l.section) fprintf(f, "-- %s\n", l.libelle); else fprintf(f, "%s: %s\n", l.libelle, l.valeur);
 		}
 		char ini[MAX_PATH];
+		ini_groupe::attendre();   // 3.1 : réglages à jour sur le disque
 		cheminIni(ini, sizeof(ini)); rapport::copier(f, NOM_PLUGIN ".ini (settings / reglages)", ini, 400);
 		char log[MAX_PATH];
 		snprintf(log, sizeof(log), "%s\\" NOM_PLUGIN ".log", g_dossier); rapport::copier(f, NOM_PLUGIN ".log", log, 300);
@@ -5626,6 +5627,7 @@ void Shutdown()
 		sauverPilote();   // 3.0 RC7
 		Lab_Shutdown();
 		fermerPont();
+		ini_groupe::arreter();   // 3.1 : finir les écritures en arrière-plan avant de quitter
 		journal("Arrêt");
 		if (g_log) { fclose(g_log); g_log = nullptr; }
 	} catch (...) {}
