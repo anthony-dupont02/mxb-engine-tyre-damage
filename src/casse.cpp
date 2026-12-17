@@ -44,6 +44,7 @@
 #include "pont.h"    // 2.1 : état partagé avec les autres plugins
 #include "course_virtuelle.h"   // 3.1 : course contre des pilotes virtuels
 #include "sponsors.h"          // 3.1 : contrats de sponsors
+#include "pont_ragdoll.h"   // 3.1 : liaison avec MXRP Ragdoll (blessures selon la chute, fatigue à pied)
 #include "setuppilot/lab.h"   // SetupPilot MX (analyse des suspensions), intégré (2.0)
 #include "traductions.h"
 #include "etat_partage.h"
@@ -147,6 +148,7 @@ namespace
 		int actif = 1;
 		bool effetsCommandes = true, pontActif = false;
 		bool courseVirtuelle = false; int coursePilotes = 12, courseNiveau = 0, courseTours = 8;   // 3.1
+		bool liaisonRagdoll = true;   // 3.1 : liaison avec MXRP Ragdoll (sans effet s'il n'est pas installé)
 		bool effetsEnLigne = false;   // 3.0 : avec d'autres pilotes (en ligne), la casse est seulement affichée, sauf si le joueur dit Oui
 		int niveauEntretien = 1;     // Bêta 3.1 : filtre à air et joints de fourche
 		int niveauRoues = 1;         // Bêta 3.2 : jantes (voile, rayons) et roulements
@@ -391,6 +393,15 @@ namespace
 	// 2.1 : pont (état partagé en lecture seule avec les autres plugins)
 	HANDLE g_pontFichier = nullptr;
 	MXED_Bridge* g_pont = nullptr;
+	// 3.1 : liaison MXRP Ragdoll (pont_ragdoll.h). Le mod écrit l'état du pilote, lit celui du ragdoll.
+	HANDLE g_riderFichier = nullptr, g_ragFichier = nullptr;
+	MXED_RiderLink* g_rider = nullptr;
+	const MXRP_RagdollLink* g_rag = nullptr;
+	MXRP_RagdollLink g_ragDernier{};
+	bool g_ragVu = false;
+	ULONGLONG g_ragEssai = 0, g_ragVivant = 0, g_ragChuteT = 0, g_chuteAttenteT = 0;
+	float g_chuteAttente = -1.0f;   // vitesse de la chute qui attend les infos du ragdoll (m/s)
+	uint32_t g_crashUtilise = 0;
 	struct CompteursPont { uint32_t chutes, receptions, crevaisons, moteurs, chaines, radiateurs, guidons, reparations; } g_cpt{};
 	void appliquerUsurePneus()
 	{
@@ -798,6 +809,7 @@ namespace
 		g_cfg.coursePilotes    = std::clamp(static_cast<int>(GetPrivateProfileIntA("course", "pilotes", 12, chemin)), 4, course::MAX_PILOTES);
 		g_cfg.courseNiveau     = std::clamp(static_cast<int>(GetPrivateProfileIntA("course", "niveau", 0, chemin)), 0, course::NB_NIVEAUX - 1);
 		g_cfg.courseTours      = std::clamp(static_cast<int>(GetPrivateProfileIntA("course", "tours", 8, chemin)), 2, course::MAX_TOURS);
+		g_cfg.liaisonRagdoll   = GetPrivateProfileIntA("general", "liaison_ragdoll", 1, chemin) != 0;
 		{
 			// Avant 1.4.1 : « réparation au stand » oui/non (non = touche seulement)
 			const int ancien = GetPrivateProfileIntA("general", "reparation_au_stand", 1, chemin) ? 0 : REPARATION_TOUCHE;
@@ -1864,10 +1876,11 @@ namespace
 	}
 
 	// Chute : blessure possible selon la vitesse (m/s) juste avant
-	void chutePilote(float vitesse)
+	// 3.1 : zones = parties du corps touchées (MXRP Ragdoll), nullptr sans le ragdoll
+	void appliquerChutePilote(float vitesse, const float* zones)
 	{
 		if (!piloteActif()) return;
-		const int i = g_pilote.chute(vitesse, g_hasardPilote);
+		const int i = g_pilote.chute(vitesse, zones, g_hasardPilote);
 		if (i >= 0) {
 			const pilote::Blessure& b = g_pilote.blessures[static_cast<size_t>(i)];
 			pilote::Evenement ev; ev.date = static_cast<long long>(time(nullptr)); ev.type = b.type; ev.gravite = b.gravite;
@@ -1879,9 +1892,124 @@ namespace
 				*p = static_cast<char>(c >= 0xE0 && c <= 0xFE && c != 0xF7 ? c - 0x20 : toupper(c));
 			}
 			afficherMessage(m, b.gravite >= pilote::GRAVE ? NEGATIF : ATTENTION, 5000);
-			journal("Pilote : chute à %.0f km/h, %s (%s)", vitesse * 3.6f, nomBlessure(b.type), nomGravite(b.gravite));
+			journal("Pilote : chute à %.0f km/h%s, %s (%s)", vitesse * 3.6f, zones ? " (ragdoll)" : "", nomBlessure(b.type), nomGravite(b.gravite));
 		}
 		sauverPilote();
+	}
+
+	// --- 3.1 : liaison MXRP Ragdoll ---------------------------------------------------
+	// Le ragdoll est là et tourne : son battement a bougé depuis moins de 3 s
+	bool ragdollRelie()
+	{
+		return g_cfg.liaisonRagdoll && g_ragVu && (g_ragDernier.flags & MXRP_FLAG_ACTIVE) && GetTickCount64() - g_ragVivant < 3000;
+	}
+	void chutePilote(float vitesse)
+	{
+		if (!piloteActif()) return;
+		if (GetTickCount64() - g_ragChuteT < 8000) return;   // le ragdoll a déjà donné cette chute
+		if (ragdollRelie()) {   // on attend que le pilote s'arrête : le ragdoll dira ce qui a touché
+			g_chuteAttente = vitesse; g_chuteAttenteT = GetTickCount64();
+			return;
+		}
+		appliquerChutePilote(vitesse, nullptr);
+	}
+	// Une copie du bloc du ragdoll (testable sans Windows)
+	void traiterRagdoll(const MXRP_RagdollLink& c)
+	{
+		const ULONGLONG t = GetTickCount64();
+		if (!g_ragVu) {
+			g_ragDernier = c; g_ragVu = true; g_ragVivant = t; g_crashUtilise = c.crashCount;
+			journal("Liaison MXRP Ragdoll : relié (%u chutes déjà comptées)", c.crashCount);
+			afficherMessage(L("MXRP RAGDOLL RELIÉ", "MXRP RAGDOLL LINKED"), POSITIF, 3000);
+			return;
+		}
+		if (c.heartbeat != g_ragDernier.heartbeat) g_ragVivant = t;
+		if (piloteActif()) {   // à pied : la marche et la course fatiguent
+			const float m = c.walkDistance - g_ragDernier.walkDistance, co = c.runDistance - g_ragDernier.runDistance;
+			if (m >= 0.0f && co >= 0.0f && m + co < 500.0f) g_pilote.aPied(m, co);
+		}
+		if (c.crashCount != g_ragDernier.crashCount && c.crashCount != g_crashUtilise) {
+			g_crashUtilise = c.crashCount;
+			float v = std::isfinite(c.impactSpeed) ? std::clamp(c.impactSpeed, 0.0f, 60.0f) : 0.0f;
+			if (g_chuteAttente >= 0.0f) v = std::max(v, g_chuteAttente);   // la vitesse de la moto compte aussi
+			g_chuteAttente = -1.0f;
+			g_ragChuteT = t;
+			static const char* const ZONES[MXRP_NB_PARTS] = {"tête", "torse", "bras gauche", "bras droit", "jambe gauche", "jambe droite"};
+			int pire = 0;
+			for (int i = 1; i < MXRP_NB_PARTS; ++i) if (c.bodyHit[i] > c.bodyHit[pire]) pire = i;
+			journal("Ragdoll : chute à %.0f km/h, partie la plus touchée : %s (%.2f), moto %.0f km/h", v * 3.6f, ZONES[pire], c.bodyHit[pire], c.bikeImpactSpeed * 3.6f);
+			appliquerChutePilote(v, c.bodyHit);
+		}
+		g_ragDernier = c;
+	}
+	// Ce que le mod dit au ragdoll : état du pilote et effets suggérés à pied
+	void ecrireRider()
+	{
+		if (!g_rider) return;
+		MXED_RiderLink& r = *g_rider;
+		mxrp_link_begin(&r.sequence);
+		r.magic = MXED_RIDER_MAGIC;
+		r.flags = piloteActif() && g_cfg.liaisonRagdoll ? MXED_RIDER_ACTIVE : 0u;
+		r.heartbeat = r.heartbeat + 1u;
+		r.fatigue = g_pilote.fatigue(); r.armPump[0] = g_pilote.bras(pilote::BRAS_GAUCHE); r.armPump[1] = g_pilote.bras(pilote::BRAS_DROIT);
+		r.legs = g_pilote.jambes(); r.back = g_pilote.dos(); r.hydration = g_pilote.eau();
+		for (int i = 0; i < MXED_NB_INJURIES; ++i) r.injury[i] = 0;
+		for (const pilote::Blessure& b : g_pilote.blessures) if (b.type >= 0 && b.type < MXED_NB_INJURIES) r.injury[b.type] = std::max(r.injury[b.type], b.gravite);
+		r.walkSpeedFactor = g_pilote.vitesseMarche(); r.runAllowed = g_pilote.courseAutorisee() ? 1 : 0; r.getUpTimeFactor = g_pilote.tempsRelevage();
+		r.crashUsed = g_crashUtilise;
+		mxrp_link_end(&r.sequence);
+	}
+	void ouvrirLiaison()
+	{
+		if (g_rider) return;
+		PSECURITY_DESCRIPTOR descripteur = nullptr;
+		if (!ConvertStringSecurityDescriptorToSecurityDescriptorA("D:P(A;;0x00020005;;;WD)(A;;0x00020005;;;RC)(A;;0x00020005;;;AC)", SDDL_REVISION_1, &descripteur, nullptr)) return;
+		SECURITY_ATTRIBUTES droits{sizeof(droits), descripteur, FALSE};
+		g_riderFichier = CreateFileMappingA(INVALID_HANDLE_VALUE, &droits, PAGE_READWRITE, 0, sizeof(MXED_RiderLink), MXED_RIDER_NAME);
+		const DWORD erreur = GetLastError();
+		LocalFree(descripteur);
+		if (!g_riderFichier || erreur == ERROR_ALREADY_EXISTS) {
+			if (g_riderFichier) CloseHandle(g_riderFichier);
+			g_riderFichier = nullptr;
+			journal("Liaison ragdoll : bloc du pilote non créé (erreur %lu)", erreur);
+			return;
+		}
+		g_rider = static_cast<MXED_RiderLink*>(MapViewOfFile(g_riderFichier, FILE_MAP_WRITE, 0, 0, sizeof(MXED_RiderLink)));
+		if (!g_rider) { CloseHandle(g_riderFichier); g_riderFichier = nullptr; return; }
+		memset(static_cast<void*>(g_rider), 0, sizeof(MXED_RiderLink));
+		g_rider->magic = MXED_RIDER_MAGIC; g_rider->version = MXED_RIDER_VERSION; g_rider->size = sizeof(MXED_RiderLink);
+	}
+	void fermerLiaison()
+	{
+		if (g_rider) {
+			mxrp_link_begin(&g_rider->sequence); g_rider->flags = 0; g_rider->magic = 0; mxrp_link_end(&g_rider->sequence);
+			UnmapViewOfFile(g_rider); g_rider = nullptr;
+		}
+		if (g_riderFichier) { CloseHandle(g_riderFichier); g_riderFichier = nullptr; }
+		if (g_rag) { UnmapViewOfFile(const_cast<MXRP_RagdollLink*>(g_rag)); g_rag = nullptr; }
+		if (g_ragFichier) { CloseHandle(g_ragFichier); g_ragFichier = nullptr; }
+	}
+	// Chaque image : cherche le ragdoll (toutes les 5 s tant qu'il n'est pas là), lit son bloc, écrit le nôtre
+	void suivreRagdoll()
+	{
+		if (!g_cfg.liaisonRagdoll) { g_chuteAttente = -1.0f; return; }
+		const ULONGLONG t = GetTickCount64();
+		if (!g_rag && t - g_ragEssai > 5000) {
+			g_ragEssai = t;
+			g_ragFichier = OpenFileMappingA(FILE_MAP_READ, FALSE, MXRP_LINK_NAME);
+			if (g_ragFichier) {
+				g_rag = static_cast<const MXRP_RagdollLink*>(MapViewOfFile(g_ragFichier, FILE_MAP_READ, 0, 0, sizeof(MXRP_RagdollLink)));
+				if (!g_rag) { CloseHandle(g_ragFichier); g_ragFichier = nullptr; }
+			}
+		}
+		MXRP_RagdollLink copie;
+		if (g_rag && mxrp_link_read(g_rag, &copie)) traiterRagdoll(copie);
+		// Le ragdoll n'a rien donné : la chute est comptée comme sans lui
+		if (g_chuteAttente >= 0.0f && (t - g_chuteAttenteT > 8000 || !ragdollRelie())) {
+			const float v = g_chuteAttente; g_chuteAttente = -1.0f;
+			appliquerChutePilote(v, nullptr);
+		}
+		ecrireRider();
 	}
 
 	// En roulant : fatigue, grosses réceptions, bras tétanisés (chacun), hydratation
@@ -2906,7 +3034,7 @@ namespace
 		// Onglet COMMANDES
 		EL_TOUCHE_REPARATION, EL_TOUCHE_MENU, EL_TOUCHE_LUNETTES, EL_TOUCHE_FICHE, EL_TOUCHE_SOIN, EL_BOUTON_LUNETTES, EL_AXE, EL_AXE_FREIN, EL_TEST, EL_RAPPORT_BUG,
 		// Onglet EFFETS
-		EL_VIBRATIONS, EL_SONS, EL_SON_POT, EL_BIP_DANGER, EL_FUMEE, EL_LUNETTES, EL_ALERTES, EL_EFFETS_COMMANDES, EL_EFFETS_EN_LIGNE, EL_PONT,
+		EL_VIBRATIONS, EL_SONS, EL_SON_POT, EL_BIP_DANGER, EL_FUMEE, EL_LUNETTES, EL_ALERTES, EL_EFFETS_COMMANDES, EL_EFFETS_EN_LIGNE, EL_PONT, EL_LIAISON_RAGDOLL,
 		EL_REPARER, EL_FERMER, NB_ELEMENTS
 	};
 	constexpr int NB_LIGNES = EL_REPARER;   // les deux derniers sont des boutons
@@ -3310,6 +3438,11 @@ namespace
 			ecrireIniInt("general", "effets_en_ligne", g_cfg.effetsEnLigne);
 			journal("Casse sur les commandes en ligne : %s", g_cfg.effetsEnLigne ? "oui" : "non");
 			break;
+		case EL_LIAISON_RAGDOLL:   // 3.1
+			g_cfg.liaisonRagdoll = !g_cfg.liaisonRagdoll;
+			ecrireIniInt("general", "liaison_ragdoll", g_cfg.liaisonRagdoll);
+			journal("Liaison MXRP Ragdoll : %s", g_cfg.liaisonRagdoll ? "oui" : "non");
+			break;
 		case EL_PONT:
 			g_cfg.pontActif = !g_cfg.pontActif;
 			ecrireIniInt("general", "pont", g_cfg.pontActif);
@@ -3681,6 +3814,12 @@ namespace
 			if (!g_cfg.effetsCommandes) couleur = MUET;
 			break;
 		case EL_PONT: libelle = L("Partage avec d'autres plugins", "Share with other plugins"); snprintf(valeur, taille, "%s", ouiNon(g_cfg.pontActif)); break;
+		case EL_LIAISON_RAGDOLL:   // 3.1
+			libelle = L("Liaison MXRP Ragdoll", "MXRP Ragdoll link");
+			if (!g_cfg.liaisonRagdoll) snprintf(valeur, taille, "%s", ouiNon(false));
+			else if (ragdollRelie()) { snprintf(valeur, taille, "%s", L("Oui (relié)", "Yes (linked)")); couleur = POSITIF; }
+			else snprintf(valeur, taille, "%s", L("Oui (absent)", "Yes (not found)"));
+			break;
 		case EL_VIBRATIONS: libelle = L("Vibrations", "Rumble"); snprintf(valeur, taille, "%s", N(NOMS_VIBRATIONS, g_cfg.vibrations)); break;
 		case EL_SONS: libelle = L("Sons", "Sounds"); snprintf(valeur, taille, "%s", N(NOMS_SONS, g_cfg.sons)); break;
 		case EL_FUMEE: libelle = L("Fumée moteur", "Engine smoke"); snprintf(valeur, taille, "%s", ouiNon(g_cfg.fumee)); break;
@@ -6107,6 +6246,7 @@ int Startup(char* _szSavePath)
 		chargerPilote();   // 3.0 RC7
 		chargerSons();
 		ouvrirPont();
+		ouvrirLiaison();   // 3.1 : MXRP Ragdoll
 		cheminIni(chemin, sizeof(chemin));
 		MENU_X = std::clamp(lireFloat("menu", "x", MENU_X, chemin), 0.0f, 1.0f - MENU_L);
 		MENU_Y = std::clamp(lireFloat("menu", "y", MENU_Y, chemin), 0.0f, std::max(0.0f, 1.0f - hauteurMenu()));
@@ -6130,6 +6270,7 @@ void Shutdown()
 		sauverPilote();   // 3.0 RC7
 		Lab_Shutdown();
 		fermerPont();
+		fermerLiaison();   // 3.1
 		ini_groupe::arreter();   // 3.1 : finir les écritures en arrière-plan avant de quitter
 		journal("Arrêt");
 		if (g_log) { fclose(g_log); g_log = nullptr; }
@@ -6937,6 +7078,7 @@ void Draw(int _iState, int* _piNumQuads, void** _ppQuad, int* _piNumString, void
 	try {
 		if (!_piNumQuads || !_ppQuad || !_piNumString || !_ppString) return;
 		avancerPilote(g_enPiste && g_enMarche && g_vitesse > 1.0f);   // 3.0 RC7 : guérison, repos
+		suivreRagdoll();   // 3.1 : liaison MXRP Ragdoll
 		// SetupPilot MX d'abord (dessous) : son panneau et sa fiche ; il gère aussi les flèches de sa fiche
 		Lab_SetLangue(g_langue);
 		Lab_SetTheme(FOND_UI, ACCENT, POSITIF, ATTENTION, NEGATIF, SECONDAIRE);   // 3.1 : fiche aux couleurs du style

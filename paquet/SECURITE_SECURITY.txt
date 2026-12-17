@@ -133,6 +133,14 @@ lit jamais rien dedans : rien n'en sort du PC, rien n'y entre dans le mod.
 Ce bloc disparait quand MX Bikes se ferme. Description complete :
 pont_bridge\mxb_engine_damage_bridge.h.
 
+LIAISON MXRP RAGDOLL (3.1)
+Activee par defaut (EFFETS > "Liaison MXRP Ragdoll"). Le plugin cree un
+second bloc "Local\MXB_Engine_Damage_Rider_v1" (etat du pilote : fatigue,
+blessures) et LIT, s'il existe, le bloc "Local\MXRP_Ragdoll_Link_v1" du
+plugin MXRP Ragdoll (parties du corps touchees dans une chute, metres
+parcourus a pied). Ces deux blocs restent dans la memoire du PC, ne sont
+pas sur le disque et disparaissent quand MX Bikes se ferme.
+
 FICHIERS LUS
 SetupPilot MX lit tes propres fichiers de reglage du Garage pour la moto en
 cours (Documents\PiBoSo\MX Bikes\profiles\<profil>\setups\...\*.stp),
@@ -236,6 +244,14 @@ read it to react to it. The plugin only writes to it and never reads it
 back: nothing leaves the PC, nothing comes into the mod. The block is gone
 when MX Bikes closes. Full description:
 pont_bridge\mxb_engine_damage_bridge.h.
+
+MXRP RAGDOLL LINK (3.1)
+On by default (EFFECTS > "MXRP Ragdoll link"). The plugin creates a second
+block "Local\MXB_Engine_Damage_Rider_v1" (rider state: fatigue, injuries)
+and READS, if it exists, the "Local\MXRP_Ragdoll_Link_v1" block of the
+MXRP Ragdoll plugin (body parts hit in a crash, metres walked on foot).
+Both blocks stay in the PC's memory, are not on disk and are gone when
+MX Bikes closes.
 
 FILES WRITTEN
 In the game folder, by INSTALL.bat. It first shows the list of what it
