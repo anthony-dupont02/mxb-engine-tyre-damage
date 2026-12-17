@@ -16,11 +16,8 @@ FR
 - Mecanicien d'equipe (onglet SAISON, 4 niveaux, 0/100/250/500 cr par
   saison) : reparations jusqu'a 2 fois plus rapides, pieces d'occasion
   mieux controlees, et il te previent quand une piece arrive a 70 %.
-- MXB Garage Info 0.5 (test) : 18 pieces avec les disques de frein ; la
-  qualite posee s'affiche apres le nom « (C) », celle achetee apres le prix
-  « 350cr(C) » (R renforcee, C competition, O occasion). Il n'ecrit plus dans
-  la memoire du jeu pendant un chargement (plantage au demarrage sans
-  FrostMod) et n'ecrit plus de « % » (« 45/100 »).
+- MXB Garage Info n'est plus fourni : l'atelier se fait dans le menu du mod
+  (onglet ATELIER). INSTALL.bat retire une ancienne copie.
 - SetupPilot : la fiche de reglage ne s'ouvre plus en plein ecran quand tu
   repars du stand (elle cachait la piste 15 s). Un message de 4 s rappelle
   sa touche. Elle s'affiche toujours a la fin du test, au stand.
@@ -83,11 +80,8 @@ EN
 - Team mechanic (SEASON tab, 4 levels, 0/100/250/500 cr per season): repairs
   up to twice as fast, used parts better checked, and a warning when a part
   reaches 70 %.
-- MXB Garage Info 0.5 (test): 18 parts including brake discs; the fitted
-  quality shows after the name "(C)", the one bought after the price
-  "350cr(C)" (R reinforced, C racing, O used). It no longer writes into the
-  game's memory while it loads (crash at start-up without FrostMod) and no
-  longer writes "%" ("45/100").
+- MXB Garage Info is no longer included: use the mod's menu (WORKSHOP tab).
+  INSTALL.bat removes an old copy.
 - SetupPilot: the setup sheet no longer opens full screen when you leave
   the pits (it hid the track for 15 s). A 4 s message reminds you of its
   key. It still shows at the end of the test, in the pits.

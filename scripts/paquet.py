@@ -27,7 +27,7 @@ def main():
     os.makedirs(tmp)
 
     # Plugins compilés + données
-    for f in ("mxb_engine_damage.dlo", "mxb_engine_damage.dli", "mxb_garage_info.dlo"):   # 3.0 RC7 : atelier du Garage (option)
+    for f in ("mxb_engine_damage.dlo", "mxb_engine_damage.dli"):   # 3.1 beta 2 : MXB Garage Info retiré du paquet
         copier(os.path.join(build, f), os.path.join(tmp, "plugins", f))
     donnees = os.path.join(RACINE, "data", "mxb_engine_damage_data")
     for d, _, fichiers in os.walk(donnees):

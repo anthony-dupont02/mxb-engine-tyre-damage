@@ -46,19 +46,13 @@ REGISTRE ET WINDOWS
   pas demandes (seulement conseilles si Windows refuse la copie).
 
 LE JEU
-- mxb_engine_damage.dlo : aucune injection de code, aucune lecture ou
+- Aucune injection de code, aucune lecture ou
   ecriture dans la memoire du jeu. Il utilise uniquement l'interface
   officielle des plugins de PiBoSo : il recoit la telemetrie de TA moto et
   dessine a l'ecran.
-- EXCEPTION : plugins\mxb_garage_info.dlo (MXB Garage Info, test) va
-  au-dela de l'interface officielle pour ajouter des lignes dans le Garage
-  du jeu. Il redirige l'ouverture des menus du Garage (garage.mnu, .str,
-  ui.pkz) vers des copies faites dans Documents\PiBoSo\MX Bikes\
-  mxb_garage_info_menus (le dossier du jeu n'est jamais modifie), puis
-  ecrit le texte de ses lignes dans la memoire du jeu (WriteProcessMemory,
-  hors piste seulement, seulement a la place de ses propres reperes).
-  Si tu n'en veux pas, supprime plugins\mxb_garage_info.dlo : le reste du
-  mod marche sans lui.
+- MXB Garage Info (mxb_garage_info.dlo), qui allait au-dela de cette
+  interface, n'est plus fourni depuis la 3.1 beta 2 ; INSTALL.bat retire une
+  ancienne copie.
 - Le plugin de manette (optionnel, absent si tu as repondu Non) modifie
   seulement TES commandes avant qu'elles
   arrivent au jeu (gaz reduit ou coupe selon les pannes, frein plus
@@ -166,9 +160,7 @@ La liste des imports des plugins contient SuspendThread, Get/SetThreadContext,
 VirtualProtect, OpenProcess... Elles ne viennent pas du code du mod : ce sont
 les bibliotheques standard du compilateur MinGW (gestion des threads et des
 exceptions, chargement du programme), liees dans le plugin pour qu'il n'ait
-besoin d'aucune DLL a installer. Le code du mod ne les appelle pas, sauf
-MXB Garage Info : VirtualProtect et WriteProcessMemory sur son propre
-processus, pour la redirection des menus et le texte du Garage (voir LE JEU).
+besoin d'aucune DLL a installer. Le code du mod ne les appelle pas.
 
 SIGNATURE
 Version de test 3.1 beta 2 : compilee hors GitHub Actions, sans
@@ -210,17 +202,11 @@ REGISTRY AND WINDOWS
   suggested if Windows refuses the copy).
 
 THE GAME
-- mxb_engine_damage.dlo: no code injection, no reading or writing of the
+- No code injection, no reading or writing of the
   game's memory. It only uses PiBoSo's official plugin interface: it
   receives the telemetry of YOUR bike and draws on screen.
-- EXCEPTION: plugins\mxb_garage_info.dlo (MXB Garage Info, test) goes
-  beyond the official interface to add lines to the game Garage. It
-  redirects the opening of the Garage menus (garage.mnu, .str, ui.pkz) to
-  copies made in Documents\PiBoSo\MX Bikes\mxb_garage_info_menus (the
-  game folder is never changed), then writes the text of its lines into
-  the game's memory (WriteProcessMemory, off track only, only in place of
-  its own markers). If you do not want it, delete
-  plugins\mxb_garage_info.dlo: the rest of the mod works without it.
+- MXB Garage Info (mxb_garage_info.dlo), which went beyond that interface,
+  is no longer included since 3.1 beta 2; INSTALL.bat removes an old copy.
 - The controller plugin (optional, absent if you answered No) only changes
   YOUR inputs before they reach the
   game (throttle reduced or cut by failures, weaker brake when the brakes
@@ -325,9 +311,7 @@ The plugins' import list contains SuspendThread, Get/SetThreadContext,
 VirtualProtect, OpenProcess... They do not come from the mod's code: they
 are the MinGW compiler's standard libraries (threads, exceptions, program
 loading), linked into the plugin so that no DLL needs installing. The
-mod's code does not call them, except MXB Garage Info: VirtualProtect and
-WriteProcessMemory on its own process, for the menu redirection and the
-Garage text (see THE GAME).
+mod's code does not call them.
 
 SIGNING
 Test build 3.1 beta 2: built outside GitHub Actions, no attestation;

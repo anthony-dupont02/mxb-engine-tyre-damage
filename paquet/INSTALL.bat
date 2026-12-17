@@ -53,18 +53,8 @@ if errorlevel 2 set "AVEC_DLI=1"
 
 rem ---- Optional: workshop in the game's Garage (3.0 RC7, experimental) ----
 echo.
-echo OPTIONAL (experimental): workshop in the game's Garage, "Others" tab
-echo   Tick worn parts there; they are fitted when you go on track. Goes beyond the
-echo   plugin API (gives the game copies of its menus kept in Documents; the game
-echo   files are not modified). A game update can stop it working.
-echo OPTION (experimental) : atelier dans le Garage du jeu, onglet "Autres"
-echo   On y coche les pieces usees ; elles sont posees a la sortie en piste. Sort de
-echo   l'API des plugins (donne au jeu des copies de ses menus, rangees dans
-echo   Documents ; les fichiers du jeu ne sont pas modifies). Une mise a jour du jeu
-echo   peut l'empecher de marcher.
+rem 3.1 beta 2 : MXB Garage Info n'est plus fourni (atelier dans le menu du mod) ; une ancienne copie est retiree.
 set "AVEC_GARAGE="
-choice /C NY /D N /T 60 /M "Install it? L'installer ? (N = no/non [default/defaut], Y = yes/oui)"
-if errorlevel 2 set "AVEC_GARAGE=1"
 set "RETIRER_GARAGE="
 if not defined AVEC_GARAGE if exist "%PL%\mxb_garage_info.dlo" set "RETIRER_GARAGE=1"
 
