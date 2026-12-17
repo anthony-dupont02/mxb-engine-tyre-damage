@@ -4,6 +4,8 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Vibrations de la manette avec une jante voilee ou un roulement avec du
+  jeu : moitie moins fortes.
 - Notice (LISEZMOI) : nouvelle partie « Garder l'usure d'un terrain a
   l'autre » (mode course, reparation au stand et economie).
 - Rodage des pieces neuves : apres un piston/moteur neuf, 5 minutes sous
@@ -68,6 +70,7 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Controller vibration with a bent rim or a worn wheel bearing: half as strong.
 - README: new part "Keeping wear from one track to the next" (race mode,
   repair in the pits and economy).
 - Break-in of new parts: after a new piston/engine, 5 minutes under 75 % of

@@ -6568,7 +6568,7 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 			vibD = std::max(vibD, (g_modele.pneuAvantCreve() ? 0.22f : 0.15f) + 0.25f * t);
 		}
 		// Bêta 3.2 : jante voilée ou roulement avec du jeu : la roue tremble
-		vibD = std::max(vibD, 0.45f * std::max(g_roues.vibration(0, g_vitesse), g_roues.vibration(1, g_vitesse)));
+		vibD = std::max(vibD, 0.225f * std::max(g_roues.vibration(0, g_vitesse), g_roues.vibration(1, g_vitesse)));   // 3.1 : moitié moins fort (demande du joueur)
 		const float force = FORCE_VIBRATIONS[g_cfg.vibrations];
 
 		// Pneu arrière usé : moins de motricité ; pneu avant usé : moins de freinage
