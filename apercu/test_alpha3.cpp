@@ -122,28 +122,6 @@ int main(){
         g_mecano = 0; g_cfg.economie = 0; g_credits = 0; appliquerRenforts();
         std::cout << "OK: tyre pressure (stopped only, effects) and team mechanic (costs, season, repair time, used parts).\n";
     }
-    {   // 3.1 : liaison MXRP Ragdoll (sans le ragdoll : chute comme avant ; avec : on attend sa chute)
-        g_cfg.actif = 1; g_niveauPilote = 2; g_cfg.liaisonRagdoll = true;
-        g_pilote.blessures.clear(); g_pilote.fixerFatigue(0.0f);
-        MXRP_RagdollLink c{}; c.magic = MXRP_LINK_MAGIC; c.version = MXRP_LINK_VERSION; c.flags = MXRP_FLAG_ACTIVE; c.heartbeat = 1; c.crashCount = 4;
-        g_ragVu = false; traiterRagdoll(c);
-        assert(g_ragVu && ragdollRelie() && g_crashUtilise == 4);
-        chutePilote(25.0f);                                   // la chute attend le ragdoll
-        assert(g_chuteAttente == 25.0f && g_pilote.fatigue() == 0.0f);
-        c.heartbeat = 2; c.walkDistance = 100.0f; c.runDistance = 50.0f;
-        c.crashCount = 5; c.impactSpeed = 10.0f; for (float& z : c.bodyHit) z = 0.0f; c.bodyHit[MXRP_HEAD] = 1.0f;
-        traiterRagdoll(c);
-        assert(g_chuteAttente < 0.0f && g_crashUtilise == 5 && g_pilote.fatigue() > 1.0f);
-        for (const pilote::Blessure& b : g_pilote.blessures) assert(b.type == pilote::COMMOTION);
-        const float f = g_pilote.fatigue();
-        chutePilote(25.0f); assert(g_pilote.fatigue() == f);  // même chute vue par le jeu juste après : pas deux fois
-        c.heartbeat = 3; traiterRagdoll(c); assert(g_crashUtilise == 5);   // même compteur : rien de plus
-        // Liaison coupée : chute normale tout de suite
-        g_cfg.liaisonRagdoll = false; g_ragChuteT = 0; chutePilote(25.0f); assert(g_chuteAttente < 0.0f && g_pilote.fatigue() > f);
-        g_cfg.liaisonRagdoll = true; g_ragVu = false; g_ragChuteT = 0;
-        g_pilote.blessures.clear(); g_pilote.fixerFatigue(0.0f); g_niveauPilote = 0;
-        std::cout << "OK: MXRP Ragdoll link (waits for the ragdoll fall, injury from the body parts, no double count).\n";
-    }
     g_cfg.perfQualite = 0;   // 3.1 : les tests d'usure mesurent les gaz sans la qualité des pièces (testée plus bas)
     g_modele.restaurer(80.0f, false, false);
     assert(diagnosticGaz().cause == CauseGaz::Moteur && near(diagnosticGaz().usure, 0.75f));

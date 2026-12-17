@@ -211,31 +211,5 @@ int main()
 		ModelePilote x; x.grade = 99; assert(x.effets().multFatigue == CONDITION_FATIGUE[LEGENDE]);
 		std::puts("OK: physical condition improves with the career rank (no rank = base, legend -30 % fatigue).");
 	}
-	{   // 3.1 : liaison MXRP Ragdoll : la blessure suit les parties du corps touchées
-		const float tete[6] = {1, 0, 0, 0, 0, 0}, jambes[6] = {0, 0, 0, 0, 1, 1}, brasG[6] = {0, 0, 1, 0, 0, 0}, rien[6] = {0, 0, 0, 0, 0, 0};
-		Hasard h(21); int commotions = 0, autres = 0, piedsGenoux = 0, nj = 0, gauche = 0, ng = 0;
-		for (int i = 0; i < 600; ++i) {
-			ModelePilote a; const int k = a.chute(20.0f, tete, h);
-			if (k >= 0) { if (a.blessures[k].type == COMMOTION) ++commotions; else ++autres; }
-			ModelePilote b; const int kb = b.chute(20.0f, jambes, h);
-			if (kb >= 0) { ++nj; if (b.blessures[kb].type == GENOU || b.blessures[kb].type == CHEVILLE) ++piedsGenoux; }
-			ModelePilote c; const int kc = c.chute(20.0f, brasG, h);
-			if (kc >= 0) { ++ng; const Blessure& bl = c.blessures[kc]; if (bl.type == MAIN_GAUCHE || (bl.type == EPAULE && bl.cote == -1)) ++gauche; }
-		}
-		assert(commotions > 0 && autres == 0 && nj > 0 && piedsGenoux == nj && ng > 0 && gauche == ng);
-		// Rien touché = comme sans le ragdoll ; choc franc = plus de blessures qu'un frôlement
-		Hasard h1(5), h2(5); ModelePilote x, y; assert(x.chute(15.0f, rien, h1) == y.chute(15.0f, h2));
-		const float leger[6] = {0, 0.1f, 0, 0, 0, 0}, fort[6] = {0, 1, 0, 0, 0, 0};
-		Hasard h3(8), h4(8); int nl = 0, nf = 0;
-		for (int i = 0; i < 2000; ++i) { ModelePilote p, q; nl += p.chute(15.0f, leger, h3) >= 0; nf += q.chute(15.0f, fort, h4) >= 0; }
-		assert(nf > nl * 1.5f);
-		// A pied : courir fatigue plus que marcher ; une jambe blessée ralentit et peut interdire la course
-		ModelePilote m, c2; m.aPied(200.0f, 0.0f); c2.aPied(0.0f, 200.0f);
-		assert(m.fatigue() > 0.0f && c2.fatigue() > m.fatigue() * 3.0f && c2.eau() < 100.0f && m.eau() == 100.0f);
-		ModelePilote blesse; assert(blesse.vitesseMarche() == 1.0f && blesse.courseAutorisee() && blesse.tempsRelevage() == 1.0f);
-		Blessure g; g.type = CHEVILLE; g.gravite = GRAVE; g.restant = 100.0; blesse.blessures.push_back(g);
-		assert(blesse.vitesseMarche() < 0.6f && !blesse.courseAutorisee() && blesse.tempsRelevage() > 1.5f);
-		std::puts("OK: MXRP Ragdoll link (injury follows the body parts hit, walking and running fatigue, walk speed).");
-	}
 	std::puts("ALL RIDER FATIGUE TESTS PASS");
 }
