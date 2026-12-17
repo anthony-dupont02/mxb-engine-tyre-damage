@@ -127,7 +127,9 @@ inline void* LocalFree(void*) { return nullptr; }
 #define PAGE_READWRITE 4
 #define FILE_MAP_WRITE 2
 inline HANDLE CreateFileMappingA(HANDLE, void*, DWORD, DWORD, DWORD, const char*) { return (HANDLE)1; }
-inline void* MapViewOfFile(HANDLE, DWORD, DWORD, DWORD, size_t) { static unsigned char mem[4096]{}; return mem; }
+inline void* MapViewOfFile(HANDLE, DWORD, DWORD, DWORD, size_t n) { return calloc(1, n ? n : 4096); }   // un bloc par vue
+inline HANDLE OpenFileMappingA(DWORD, int, const char*) { return nullptr; }   // pas d'autre plugin dans les tests
+#define FILE_MAP_READ 4
 inline int UnmapViewOfFile(void*) { return 1; }
 inline int CloseHandle(HANDLE) { return 1; }
 inline DWORD GetLastError() { return 0; }

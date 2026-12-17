@@ -195,17 +195,31 @@ public:
 
 	// Chute à la vitesse v (m/s). Retourne l'indice de la blessure créée ou aggravée, -1 sinon.
 	// derniereAggravee() dit ensuite si c'était une blessure déjà là.
-	int chute(float v, Hasard& h)
+	int chute(float v, Hasard& h) { return chute(v, nullptr, h); }
+	// 3.1 (liaison MXRP Ragdoll) : zones[6] = choc de 0 à 1 sur la tête, le torse, le bras gauche,
+	// le bras droit, la jambe gauche, la jambe droite. La blessure suit les parties touchées.
+	// Sans zones (nullptr) : tirage selon les statistiques du MX, comme avant.
+	int chute(float v, const float* zones, Hasard& h)
 	{
 		m_aggravee = false;
+		float z[6] = {0, 0, 0, 0, 0, 0}, zmax = 0.0f;
+		if (zones) for (int i = 0; i < 6; ++i) { z[i] = clamp01(zones[i]); zmax = std::max(zmax, z[i]); }
+		if (zmax <= 0.0f) zones = nullptr;   // rien de touché : comme sans le ragdoll
 		const int gr = std::clamp(grade, 0, NB_GRADES - 1);
 		if (!std::isfinite(v) || v < 6.0f) { ajouter(FATIGUE_CHUTE[0] * intensite * CONDITION_FATIGUE[gr]); return -1; }   // < 22 km/h : on se relève
 		const int crash = v < 12.0f ? 1 : v < 20.0f ? 2 : 3;               // légère, grosse, très grosse
 		const float choc = FATIGUE_CHUTE[crash] * intensite * CONDITION_FATIGUE[gr];
 		ajouter(choc);
-		ajouterBras(BRAS_GAUCHE, 0.5f * choc); ajouterBras(BRAS_DROIT, 0.5f * choc);
-		ajouterJambes(0.5f * choc); ajouterDos(0.7f * choc);
-		const float chance = std::min(0.95f, (crash == 1 ? 0.15f : crash == 2 ? 0.45f : 0.80f) * intensite * CONDITION_BLESSURE[gr]);
+		if (zones) {   // la fatigue des membres suit les parties touchées
+			ajouterBras(BRAS_GAUCHE, (0.2f + 0.8f * z[2]) * choc); ajouterBras(BRAS_DROIT, (0.2f + 0.8f * z[3]) * choc);
+			ajouterJambes((0.2f + 0.6f * std::max(z[4], z[5])) * choc); ajouterDos((0.3f + 0.7f * z[1]) * choc);
+		} else {
+			ajouterBras(BRAS_GAUCHE, 0.5f * choc); ajouterBras(BRAS_DROIT, 0.5f * choc);
+			ajouterJambes(0.5f * choc); ajouterDos(0.7f * choc);
+		}
+		// Avec le ragdoll : un choc franc blesse plus souvent, une chute qui ne touche presque rien moins souvent
+		const float facteurZones = zones ? 0.6f + 0.8f * zmax : 1.0f;
+		const float chance = std::min(0.95f, (crash == 1 ? 0.15f : crash == 2 ? 0.45f : 0.80f) * intensite * CONDITION_BLESSURE[gr] * facteurZones);
 		if (h() >= chance) return -1;
 		// Gravité selon la chute
 		const float r = h();
@@ -213,8 +227,18 @@ public:
 		                                                  : (r < 0.6f ? MOYENNE : GRAVE);
 		// Type : poignet et épaule les plus fréquents en MX
 		static const float POIDS[NB_TYPES] = {0.22f, 0.12f, 0.20f, 0.12f, 0.12f, 0.12f, 0.10f};
-		float t = h(), cumul = 0.0f; int type = NB_TYPES - 1;
-		for (int i = 0; i < NB_TYPES; ++i) { cumul += POIDS[i]; if (t < cumul) { type = i; break; } }
+		float poids[NB_TYPES];
+		for (int i = 0; i < NB_TYPES; ++i) poids[i] = POIDS[i];
+		if (zones) {   // poignet <- bras droit, main <- bras gauche, épaule <- bras, côtes <- torse, genou/cheville <- jambes, commotion <- tête
+			const float jambe = std::max(z[4], z[5]);
+			poids[POIGNET_DROIT] = 0.6f * z[3]; poids[MAIN_GAUCHE] = 0.6f * z[2];
+			poids[EPAULE] = 0.4f * std::max(z[2], z[3]) + 0.2f * z[1];
+			poids[COTES] = z[1]; poids[GENOU] = 0.5f * jambe; poids[CHEVILLE] = 0.5f * jambe; poids[COMMOTION] = z[0];
+		}
+		float somme = 0.0f;
+		for (float p : poids) somme += p;
+		float t = h() * somme, cumul = 0.0f; int type = NB_TYPES - 1;
+		for (int i = 0; i < NB_TYPES; ++i) { cumul += poids[i]; if (t < cumul) { type = i; break; } }
 		for (size_t i = 0; i < blessures.size(); ++i)
 			if (blessures[i].type == type) {   // déjà blessé au même endroit : ça s'aggrave
 				Blessure& b = blessures[i];
@@ -225,6 +249,7 @@ public:
 			}
 		if (static_cast<int>(blessures.size()) >= MAX_BLESSURES) return -1;
 		Blessure b; b.type = type; b.gravite = g; b.restant = dureeGuerison(g); b.cote = h() < 0.5f ? -1 : 1;
+		if (zones && type == EPAULE && z[2] != z[3]) b.cote = z[2] > z[3] ? -1 : 1;   // l'épaule du côté le plus touché
 		blessures.push_back(b);
 		return static_cast<int>(blessures.size()) - 1;
 	}
@@ -267,6 +292,39 @@ public:
 		e.jambes = m_jambes > SEUIL_TETANIE;
 		e.direction = std::clamp(e.direction, -0.10f, 0.10f);
 		return e;
+	}
+
+	// 3.1 (liaison MXRP Ragdoll) : à pied, en mètres marchés et courus. Courir fatigue et déshydrate.
+	void aPied(float marche, float course)
+	{
+		const float m = std::isfinite(marche) ? std::clamp(marche, 0.0f, 500.0f) : 0.0f;
+		const float c = std::isfinite(course) ? std::clamp(course, 0.0f, 500.0f) : 0.0f;
+		if (m + c <= 0.0f) return;
+		const float mult = intensite * CONDITION_FATIGUE[std::clamp(grade, 0, NB_GRADES - 1)];
+		ajouter((0.002f * m + 0.010f * c) * mult);           // 100 m en courant : +1 %
+		ajouterJambes((0.004f * m + 0.020f * c) * mult);
+		m_eau = std::max(0.0f, m_eau - 0.002f * c * mult);   // 100 m en courant : -0,2 %
+	}
+	// Ce que le mod suggère au ragdoll pour la marche (il choisit ce qu'il en fait)
+	float vitesseMarche() const
+	{
+		float v = 1.0f;
+		for (const Blessure& b : blessures)
+			if (b.type == GENOU || b.type == CHEVILLE) v = std::min(v, 1.0f - 0.15f * std::clamp(b.gravite, 1, 3));
+		if (m_jambes > SEUIL_TETANIE) v *= 0.9f;
+		if (m_fatigue > 80.0f) v *= 0.9f;
+		return std::clamp(v, 0.5f, 1.0f);
+	}
+	bool courseAutorisee() const
+	{
+		for (const Blessure& b : blessures) if ((b.type == GENOU || b.type == CHEVILLE) && b.gravite >= GRAVE) return false;
+		return m_fatigue < 95.0f;
+	}
+	float tempsRelevage() const
+	{
+		int pire = 0; bool commotion = false;
+		for (const Blessure& b : blessures) { pire = std::max(pire, b.gravite); commotion = commotion || b.type == COMMOTION; }
+		return std::clamp(1.0f + 0.2f * pire + (commotion ? 0.3f : 0.0f), 1.0f, 2.0f);
 	}
 
 	int prixSoin(size_t i) const { return i < blessures.size() ? PRIX_SOIN[std::clamp(blessures[i].gravite, 1, 3)] : 0; }
