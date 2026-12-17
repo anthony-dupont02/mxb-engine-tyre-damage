@@ -1,15 +1,18 @@
-﻿MXB Engine & Tyre Damage 3.0 RC7 - SECURITE / SECURITY
+﻿MXB Engine & Tyre Damage 3.1 beta 2 - SECURITE / SECURITY
 ============================================================
 
 Ce fichier dit exactement ce que fait le mod sur ton PC. L'analyse de
 securite est libre : le mod est sous licence GNU GPL v3 et son code source
 complet est public (https://github.com/anthony-dupont02/mxb-engine-tyre-damage).
-Les fichiers sont compiles par GitHub Actions a partir de ce code.
-Empreintes des fichiers : SHA256SUMS.txt.
+Les versions publiees (RC) sont compilees par GitHub Actions a partir de ce
+code. Cette version de TEST (3.1 beta 2) est compilee depuis la branche
+dev-3.1 du meme depot, hors GitHub Actions. Empreintes : SHA256SUMS.txt.
 This file states exactly what the mod does on your PC. Security review is
 free: the mod is under the GNU GPL v3 and its full source code is public
-(https://github.com/anthony-dupont02/mxb-engine-tyre-damage). The files are built by GitHub
-Actions from that code. File hashes: SHA256SUMS.txt.
+(https://github.com/anthony-dupont02/mxb-engine-tyre-damage). Published releases (RC) are
+built by GitHub Actions from that code. This TEST build (3.1 beta 2) is
+built from the dev-3.1 branch of the same repository, outside GitHub
+Actions. File hashes: SHA256SUMS.txt.
 
 --- FRANCAIS ---------------------------------------------------------------
 
@@ -43,9 +46,19 @@ REGISTRE ET WINDOWS
   pas demandes (seulement conseilles si Windows refuse la copie).
 
 LE JEU
-- Aucune injection de code, aucune lecture ou ecriture dans la memoire du
-  jeu. Le mod utilise uniquement l'interface officielle des plugins de
-  PiBoSo : il recoit la telemetrie de TA moto et dessine a l'ecran.
+- mxb_engine_damage.dlo : aucune injection de code, aucune lecture ou
+  ecriture dans la memoire du jeu. Il utilise uniquement l'interface
+  officielle des plugins de PiBoSo : il recoit la telemetrie de TA moto et
+  dessine a l'ecran.
+- EXCEPTION : plugins\mxb_garage_info.dlo (MXB Garage Info, test) va
+  au-dela de l'interface officielle pour ajouter des lignes dans le Garage
+  du jeu. Il redirige l'ouverture des menus du Garage (garage.mnu, .str,
+  ui.pkz) vers des copies faites dans Documents\PiBoSo\MX Bikes\
+  mxb_garage_info_menus (le dossier du jeu n'est jamais modifie), puis
+  ecrit le texte de ses lignes dans la memoire du jeu (WriteProcessMemory,
+  hors piste seulement, seulement a la place de ses propres reperes).
+  Si tu n'en veux pas, supprime plugins\mxb_garage_info.dlo : le reste du
+  mod marche sans lui.
 - Le plugin de manette (optionnel, absent si tu as repondu Non) modifie
   seulement TES commandes avant qu'elles
   arrivent au jeu (gaz reduit ou coupe selon les pannes, frein plus
@@ -126,6 +139,14 @@ lit jamais rien dedans : rien n'en sort du PC, rien n'y entre dans le mod.
 Ce bloc disparait quand MX Bikes se ferme. Description complete :
 pont_bridge\mxb_engine_damage_bridge.h.
 
+LIAISON MXRP RAGDOLL (3.1)
+Activee par defaut (EFFETS > "Liaison MXRP Ragdoll"). Le plugin cree un
+second bloc "Local\MXB_Engine_Damage_Rider_v1" (etat du pilote : fatigue,
+blessures) et LIT, s'il existe, le bloc "Local\MXRP_Ragdoll_Link_v1" du
+plugin MXRP Ragdoll (parties du corps touchees dans une chute, metres
+parcourus a pied). Ces deux blocs restent dans la memoire du PC, ne sont
+pas sur le disque et disparaissent quand MX Bikes se ferme.
+
 FICHIERS LUS
 SetupPilot MX lit tes propres fichiers de reglage du Garage pour la moto en
 cours (Documents\PiBoSo\MX Bikes\profiles\<profil>\setups\...\*.stp),
@@ -153,10 +174,14 @@ La liste des imports des plugins contient SuspendThread, Get/SetThreadContext,
 VirtualProtect, OpenProcess... Elles ne viennent pas du code du mod : ce sont
 les bibliotheques standard du compilateur MinGW (gestion des threads et des
 exceptions, chargement du programme), liees dans le plugin pour qu'il n'ait
-besoin d'aucune DLL a installer. Le code du mod ne les appelle pas.
+besoin d'aucune DLL a installer. Le code du mod ne les appelle pas, sauf
+MXB Garage Info : VirtualProtect et WriteProcessMemory sur son propre
+processus, pour la redirection des menus et le texte du Garage (voir LE JEU).
 
 SIGNATURE
-Les plugins sont compiles par GitHub Actions depuis le code public, avec
+Version de test 3.1 beta 2 : compilee hors GitHub Actions, sans
+attestation ; verifie les empreintes de SHA256SUMS.txt. Les versions
+publiees (RC) sont compilees par GitHub Actions depuis le code public, avec
 une attestation de provenance GitHub (commande : gh attestation verify
 <fichier> --repo anthony-dupont02/mxb-engine-tyre-damage). La signature
 de code Windows est en cours de demande. Compare aussi les empreintes avec
@@ -193,9 +218,17 @@ REGISTRY AND WINDOWS
   suggested if Windows refuses the copy).
 
 THE GAME
-- No code injection, no reading or writing of the game's memory. The mod
-  only uses PiBoSo's official plugin interface: it receives the telemetry
-  of YOUR bike and draws on screen.
+- mxb_engine_damage.dlo: no code injection, no reading or writing of the
+  game's memory. It only uses PiBoSo's official plugin interface: it
+  receives the telemetry of YOUR bike and draws on screen.
+- EXCEPTION: plugins\mxb_garage_info.dlo (MXB Garage Info, test) goes
+  beyond the official interface to add lines to the game Garage. It
+  redirects the opening of the Garage menus (garage.mnu, .str, ui.pkz) to
+  copies made in Documents\PiBoSo\MX Bikes\mxb_garage_info_menus (the
+  game folder is never changed), then writes the text of its lines into
+  the game's memory (WriteProcessMemory, off track only, only in place of
+  its own markers). If you do not want it, delete
+  plugins\mxb_garage_info.dlo: the rest of the mod works without it.
 - The controller plugin (optional, absent if you answered No) only changes
   YOUR inputs before they reach the
   game (throttle reduced or cut by failures, weaker brake when the brakes
@@ -225,6 +258,14 @@ read it to react to it. The plugin only writes to it and never reads it
 back: nothing leaves the PC, nothing comes into the mod. The block is gone
 when MX Bikes closes. Full description:
 pont_bridge\mxb_engine_damage_bridge.h.
+
+MXRP RAGDOLL LINK (3.1)
+On by default (EFFECTS > "MXRP Ragdoll link"). The plugin creates a second
+block "Local\MXB_Engine_Damage_Rider_v1" (rider state: fatigue, injuries)
+and READS, if it exists, the "Local\MXRP_Ragdoll_Link_v1" block of the
+MXRP Ragdoll plugin (body parts hit in a crash, metres walked on foot).
+Both blocks stay in the PC's memory, are not on disk and are gone when
+MX Bikes closes.
 
 FILES WRITTEN
 In the game folder, by INSTALL.bat. It first shows the list of what it
@@ -300,10 +341,14 @@ The plugins' import list contains SuspendThread, Get/SetThreadContext,
 VirtualProtect, OpenProcess... They do not come from the mod's code: they
 are the MinGW compiler's standard libraries (threads, exceptions, program
 loading), linked into the plugin so that no DLL needs installing. The
-mod's code does not call them.
+mod's code does not call them, except MXB Garage Info: VirtualProtect and
+WriteProcessMemory on its own process, for the menu redirection and the
+Garage text (see THE GAME).
 
 SIGNING
-The plugins are built by GitHub Actions from the public code, with a
+Test build 3.1 beta 2: built outside GitHub Actions, no attestation;
+check the hashes in SHA256SUMS.txt. Published releases (RC) are built by
+GitHub Actions from the public code, with a
 GitHub build provenance attestation (command: gh attestation verify
 <file> --repo anthony-dupont02/mxb-engine-tyre-damage). Windows code
 signing has been applied for. Also compare the hashes with SHA256SUMS.txt
