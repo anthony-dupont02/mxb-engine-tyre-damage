@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <functional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -32,10 +33,12 @@
 namespace
 {
 	#define NOM "mxb_garage_info"
-	#define VERSION_TEST "0.5 test"
+	#define VERSION_TEST "0.6 test"
 
 	char g_dossier[MAX_PATH] = "";       // Documents\PiBoSo\MX Bikes
 	char g_copies[MAX_PATH] = "";        // ...\mxb_garage_info_menus
+	char g_jeuMin[MAX_PATH] = "";        // 0.6 : dossier du jeu et de nos copies, en minuscules avec « \ »
+	char g_copiesMin[MAX_PATH] = "";
 	FILE* g_log = nullptr;
 	CRITICAL_SECTION g_csLog;
 	bool g_csPret = false;
@@ -84,6 +87,28 @@ namespace
 	std::vector<Redirection> g_redirUi;   // fichiers du dossier ui du jeu
 	std::string g_copiePkz;               // copie de ui.pkz (vide = pas de copie)
 
+	// ui.pkz complété (garage.mnu et fichiers de langue) ; vide = rien à compléter ou archive illisible
+	std::string patcherPkz(const std::string& z, int* nb)
+	{
+		std::vector<gm::EntreeZip> entrees;
+		if (!gm::lireZip(z, entrees)) return std::string();
+		std::map<std::string, std::string> rempl;
+		for (const gm::EntreeZip& e : entrees) {
+			const std::string n = minuscules(e.nom);
+			if (n.rfind("ui/", 0) != 0) continue;
+			const bool garage = n == "ui/garage.mnu", str = n.size() > 4 && n.compare(n.size() - 4, 4, ".str") == 0;
+			if (!garage && !str) continue;
+			std::string contenu;
+			if (!gm::extraire(z, e, contenu)) { journal("ui.pkz : %s illisible", e.nom.c_str()); continue; }
+			const std::string p = garage ? gm::patchGarage(contenu) : gm::patchStr(contenu, gm::langueFichier(e.nom.substr(3)));
+			if (!p.empty()) rempl[e.nom] = p;
+		}
+		if (nb) *nb = static_cast<int>(rempl.size());
+		std::string nz = rempl.empty() ? std::string() : gm::reconstruireZip(z, rempl);
+		for (auto& x : rempl) effacer(x.second);
+		return nz;
+	}
+
 	void preparerCopies(const std::string& jeu)
 	{
 		CreateDirectoryA(g_copies, nullptr);
@@ -115,28 +140,56 @@ namespace
 		}
 		// Archive ui.pkz
 		const std::string z = lireFichier((jeu + "\\ui.pkz").c_str());
-		std::vector<gm::EntreeZip> entrees;
-		if (!z.empty() && gm::lireZip(z, entrees)) {
-			std::map<std::string, std::string> rempl;
-			for (const gm::EntreeZip& e : entrees) {
-				const std::string n = minuscules(e.nom);
-				if (n.rfind("ui/", 0) != 0) continue;
-				const bool garage = n == "ui/garage.mnu", str = n.size() > 4 && n.compare(n.size() - 4, 4, ".str") == 0;
-				if (!garage && !str) continue;
-				std::string contenu;
-				if (!gm::extraire(z, e, contenu)) { journal("ui.pkz : %s illisible", e.nom.c_str()); continue; }
-				const std::string p = garage ? gm::patchGarage(contenu) : gm::patchStr(contenu, gm::langueFichier(e.nom.substr(3)));
-				if (!p.empty()) rempl[e.nom] = p;
-			}
-			if (!rempl.empty()) {
-				std::string nz = gm::reconstruireZip(z, rempl);
-				const std::string dest = std::string(g_copies) + "\\ui.pkz";
-				if (!nz.empty() && ecrireFichier(dest, nz)) { g_copiePkz = dest; journal("ui.pkz : copie avec %d fichier(s) complété(s)", static_cast<int>(rempl.size())); }
-				effacer(nz);
-				for (auto& x : rempl) effacer(x.second);
-			}
-		} else journal("ui.pkz introuvable ou illisible (%s)", (jeu + "\\ui.pkz").c_str());
+		int nbPkz = 0;
+		std::string nz = z.empty() ? std::string() : patcherPkz(z, &nbPkz);
+		const std::string dest = std::string(g_copies) + "\\ui.pkz";
+		if (z.empty()) journal("ui.pkz introuvable ou illisible (%s)", (jeu + "\\ui.pkz").c_str());
+		else if (!nz.empty() && ecrireFichier(dest, nz)) { g_copiePkz = dest; journal("ui.pkz : copie avec %d fichier(s) complété(s)", nbPkz); }
+		effacer(nz);
 		journal("dossier ui : %d redirection(s) (%d fichier(s) de langue)", static_cast<int>(g_redirUi.size()), nbStr);
+	}
+
+	// 0.6 : un autre plugin (ex. MXRP Ragdoll) donne au jeu SA copie des menus (ui.pkz, garage.mnu,
+	// fichier de langue) ailleurs que dans le dossier du jeu. On complète alors SA copie (une fois,
+	// gardée en cache) au lieu de la remplacer par la nôtre : ses menus et nos lignes cohabitent.
+	CRITICAL_SECTION g_csAutres;
+	bool g_csAutresPret = false;
+	std::map<std::string, std::string> g_autres;   // chemin source (minuscules) -> notre copie ("" = rien à faire)
+	const char* copieAutre(const char* chemin, const std::string& cle, const char* nomFichier)
+	{
+		if (!g_csAutresPret || !g_copies[0]) return nullptr;
+		EnterCriticalSection(&g_csAutres);
+		auto it = g_autres.find(cle);
+		if (it == g_autres.end()) {
+			std::string copie;
+			const std::string src = lireFichier(chemin);
+			std::string p;
+			int nb = 0;
+			if (!src.empty()) {
+				if (!strcmp(nomFichier, "ui.pkz")) p = patcherPkz(src, &nb);
+				else if (!strcmp(nomFichier, "garage.mnu")) p = gm::patchGarage(src, &nb);
+				else p = gm::patchStr(src, gm::langueFichier(nomFichier));
+			}
+			if (!p.empty()) {
+				const std::string dossier = std::string(g_copies) + "\\autres";
+				CreateDirectoryA(dossier.c_str(), nullptr);
+				char nom[MAX_PATH];
+				snprintf(nom, sizeof nom, "%s\\%08x_%s", dossier.c_str(), static_cast<unsigned>(std::hash<std::string>{}(cle)), nomFichier);
+				if (ecrireFichier(nom, p)) copie = nom;
+			}
+			effacer(p);
+			journal("copie d'un autre plugin %s : %s", chemin, copie.empty() ? "rien à compléter, laissée telle quelle" : "complétée");
+			it = g_autres.emplace(cle, copie).first;
+		}
+		const char* r = it->second.empty() ? nullptr : it->second.c_str();
+		LeaveCriticalSection(&g_csAutres);
+		return r;
+	}
+	// Ce fichier de langue fait-il partie de ceux du jeu (français.str, english.str...) ?
+	bool langueDuJeu(const char* nomFichier)
+	{
+		for (const Redirection& x : g_redirUi) if (x.nom == nomFichier) return true;
+		return false;
 	}
 
 	// Chemin à donner au jeu à la place de « chemin » (nullptr = le sien)
@@ -164,7 +217,14 @@ namespace
 		if (!interessant) return nullptr;
 		const int k = ++g_ouvertures;
 		const char* r = nullptr;
-		if (!strcmp(nomFichier, "ui.pkz")) r = g_copiePkz.empty() ? nullptr : g_copiePkz.c_str();
+		// Chemin complet (C:\...) hors du dossier du jeu et hors de nos copies : copie d'un autre plugin
+		const bool absolu = n > 2 && b[1] == ':';
+		const bool dansJeu = absolu && g_jeuMin[0] && !strncmp(b, g_jeuMin, strlen(g_jeuMin));
+		const bool dansNosCopies = absolu && g_copiesMin[0] && !strncmp(b, g_copiesMin, strlen(g_copiesMin));
+		const bool autrePlugin = absolu && !dansJeu && !dansNosCopies;
+		const bool menuOuLangue = !strcmp(nomFichier, "ui.pkz") || !strcmp(nomFichier, "garage.mnu") || (ln > 4 && !strcmp(nomFichier + ln - 4, ".str") && langueDuJeu(nomFichier));
+		if (autrePlugin && menuOuLangue) r = copieAutre(chemin, b, nomFichier);
+		else if (!strcmp(nomFichier, "ui.pkz")) r = (dansNosCopies || g_copiePkz.empty()) ? nullptr : g_copiePkz.c_str();
 		else if (base) {
 			// dossier parent = « ui » ?
 			const char* p = base;
@@ -654,6 +714,15 @@ int Startup(char* _szSavePath)
 	const size_t p = jeu.find_last_of("\\/");
 	jeu = p == std::string::npos ? std::string(".") : jeu.substr(0, p);
 	journal("jeu : %s", jeu.c_str());
+	{   // 0.6 : pour reconnaître les copies des menus faites par d'autres plugins
+		auto min = [](const std::string& x, char* d) {
+			size_t i = 0;
+			for (; i < x.size() && i + 2 < MAX_PATH; ++i) { char c = x[i] == '/' ? '\\' : x[i]; d[i] = (c >= 'A' && c <= 'Z') ? static_cast<char>(c + 32) : c; }
+			d[i++] = '\\'; d[i] = 0;
+		};
+		min(jeu, g_jeuMin); min(g_copies, g_copiesMin);
+		InitializeCriticalSection(&g_csAutres); g_csAutresPret = true;
+	}
 	preparerCopies(jeu);
 	if (!g_redirUi.empty() || !g_copiePkz.empty()) {
 		g_caseCfa = caseImport("KERNEL32.dll", "CreateFileA");
