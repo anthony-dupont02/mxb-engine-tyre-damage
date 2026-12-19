@@ -43,6 +43,7 @@
 #include "terrain.h"   // 3.0 RC6 : sable, boue, sol dur, supercross
 #include "pont.h"    // 2.1 : état partagé avec les autres plugins
 #include "course_virtuelle.h"   // 3.1 : course contre des pilotes virtuels
+#include "sponsors.h"          // 3.1 : contrats de sponsors
 #include "setuppilot/lab.h"   // SetupPilot MX (analyse des suspensions), intégré (2.0)
 #include "traductions.h"
 #include "etat_partage.h"
@@ -250,6 +251,7 @@ namespace
 	bool g_rodageAnnonce[rodage::NB] = {true, true};
 	bool exporterCarnet(char* cheminSortie = nullptr, size_t tailleSortie = 0);   // 3.1
 	course::Course g_course;           // 3.1 : pilotes virtuels
+	sponsors::Suivi g_sponsor;         // 3.1 : contrat de sponsor en cours
 	FacteursTerrain g_fTerrain;      // 3.0 RC6 (ici depuis 3.1 : sert à facteurUsure)
 	bool g_terrainAnnonce = false;   // 3.1
 	float facteurUsure(int bit)
@@ -1656,6 +1658,8 @@ namespace
 		WritePrivateProfileStringA("portefeuille", "commandes_competition", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_mecano); WritePrivateProfileStringA("portefeuille", "mecano", v, chemin);   // 3.1
 		snprintf(v, sizeof(v), "%d", g_mecanoSaison); WritePrivateProfileStringA("portefeuille", "mecano_saison", v, chemin);
+		snprintf(v, sizeof(v), "%d", g_sponsor.c.type); WritePrivateProfileStringA("sponsor", "type", v, chemin);   // 3.1
+		snprintf(v, sizeof(v), "%.3f", g_sponsor.c.progres); WritePrivateProfileStringA("sponsor", "progres", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_saison.numero);  WritePrivateProfileStringA("saison", "numero", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_saison.depenses); WritePrivateProfileStringA("saison", "depenses", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_saison.gains);   WritePrivateProfileStringA("saison", "gains", v, chemin);
@@ -1937,6 +1941,13 @@ namespace
 		g_competitionsCommandes = static_cast<int>(GetPrivateProfileIntA("portefeuille", "commandes_competition", 0, chemin)) & g_commandes & ~g_renfortsCommandes & ~g_occasionsCommandes;   // 3.1
 		g_mecano = std::clamp(static_cast<int>(GetPrivateProfileIntA("portefeuille", "mecano", 0, chemin)), 0, NB_NIVEAUX_MECANO - 1);   // 3.1
 		g_mecanoSaison = static_cast<int>(GetPrivateProfileIntA("portefeuille", "mecano_saison", 0, chemin));
+		{   // 3.1 : contrat de sponsor
+			const int t = static_cast<int>(GetPrivateProfileIntA("sponsor", "type", -1, chemin));
+			g_sponsor.c.type = (t >= 0 && t < sponsors::NB_TYPES) ? t : -1;
+			char b[32]; GetPrivateProfileStringA("sponsor", "progres", "0", b, sizeof(b), chemin);
+			const float pr = static_cast<float>(atof(b));
+			g_sponsor.c.progres = g_sponsor.c.actif() && std::isfinite(pr) ? std::max(0.0f, pr) : 0.0f;
+		}
 		g_saison.numero = std::max(1, static_cast<int>(GetPrivateProfileIntA("saison", "numero", 1, chemin)));
 		g_saison.depenses = std::max(0, static_cast<int>(GetPrivateProfileIntA("saison", "depenses", 0, chemin)));
 		g_saison.gains = std::max(0, static_cast<int>(GetPrivateProfileIntA("saison", "gains", 0, chemin)));
@@ -2883,7 +2894,7 @@ namespace
 		EL_A4_OBJECTIF, EL_A4_CIBLE, EL_A4_GAIN, EL_A4_BARRE, EL_A4_DETAILS, EL_A4_NOTIF,
 		EL_COURSE_ACTIVE, EL_COURSE_PILOTES, EL_COURSE_NIVEAU, EL_COURSE_TOURS,   /* 3.1 : pilotes virtuels */
 		// Onglet SAISON (ex-HISTORIQUE, 3.2)
-		EL_BUDGET, EL_CHAMPIONNAT, EL_MECANO, EL_CARNET, EL_NOUVELLE_SAISON,   /* 3.1 : mécanicien d'équipe */
+		EL_BUDGET, EL_CHAMPIONNAT, EL_MECANO, EL_CARNET, EL_SPONSOR_0, EL_SPONSOR_DERNIER = EL_SPONSOR_0 + sponsors::NB_OFFRES - 1, EL_NOUVELLE_SAISON,   /* 3.1 : mécanicien d'équipe */
 		// Onglet DIFFICULTÉ (ex-CASSE)
 		EL_PRESET, EL_ACTIF, EL_STAND, EL_MOTEUR, EL_TYPE, EL_THERMIQUE, EL_PNEUS, EL_FREINS, EL_EMBRAYAGE, EL_CHAINE, EL_ENTRETIEN, EL_ROUES, EL_CHUTES, EL_TERRAIN,
 		EL_COURSE, EL_DUREE, EL_CONSERVER, EL_ECONOMIE, EL_PERF_QUALITE,
@@ -2948,7 +2959,7 @@ namespace
 
 	struct SectionNom { int premier; const char* fr; const char* en; };
 	// Sections de SetupPilot : ses lignes 0 (fiche), 3 (ressenti avant) et 7 (réglages _auto)
-	const SectionNom SECTIONS[20] = {{EL_COURSE_ACTIVE, "PILOTES VIRTUELS (HORS LIGNE)", "VIRTUAL RIDERS (OFFLINE)"}, {EL_PILOTE, "PILOTE", "RIDER"}, {EL_RAPPORT_BUG, "AIDE", "HELP"}, {EL_CARB_ACTIF, "RAVITAILLEMENT", "REFUELLING"}, {EL_BUDGET, "SAISON", "SEASON"},{EL_PRESET, "CASSE", "DAMAGE"}, {EL_COURSE, "MODE RÉALISTE", "REALISM"},
+	const SectionNom SECTIONS[21] = {{EL_SPONSOR_0, "SPONSORS (CONTRATS)", "SPONSORS (CONTRACTS)"}, {EL_COURSE_ACTIVE, "PILOTES VIRTUELS (HORS LIGNE)", "VIRTUAL RIDERS (OFFLINE)"}, {EL_PILOTE, "PILOTE", "RIDER"}, {EL_RAPPORT_BUG, "AIDE", "HELP"}, {EL_CARB_ACTIF, "RAVITAILLEMENT", "REFUELLING"}, {EL_BUDGET, "SAISON", "SEASON"},{EL_PRESET, "CASSE", "DAMAGE"}, {EL_COURSE, "MODE RÉALISTE", "REALISM"},
 	                                {EL_TOUCHE_REPARATION, "COMMANDES", "CONTROLS"}, {EL_VIBRATIONS, "EFFETS", "EFFECTS"},
 	                                {EL_WIDGET, "DISPOSITION", "LAYOUT"}, {EL_RIDE_VISIBLE, "PILOTAGE", "RIDE DATA"}, {EL_ALERT_VISIBLE, "ALERTES", "ALERTS"},
 	                                {EL_LANGUE, "APPARENCE", "APPEARANCE"}, {EL_PIECE_0, "PIÈCES", "PARTS"},
@@ -3386,6 +3397,17 @@ namespace
 		case EL_PRESSION_AR: reglerPression(1, sens); break;
 		case EL_MECANO: changerMecano(sens); break;
 		case EL_CARNET: if (sens >= 0) exporterCarnet(); break;   // 3.1
+		case EL_SPONSOR_0: case EL_SPONSOR_0 + 1: case EL_SPONSOR_0 + 2: {   // 3.1 : accepter / abandonner un contrat
+			int o[sponsors::NB_OFFRES]; sponsors::offres(g_saison.numero, o);
+			const int t = o[e - EL_SPONSOR_0];
+			if (g_sponsor.c.type == t) {
+				if (sens < 0) { g_sponsor.abandonner(); afficherMessage(L("CONTRAT ABANDONNÉ", "CONTRACT DROPPED"), ATTENTION, 3000); journal("Sponsor : contrat abandonné"); }
+				else afficherMessage(L("CONTRAT EN COURS (FLÈCHE GAUCHE = ABANDONNER)", "CONTRACT RUNNING (LEFT ARROW = DROP)"), SECONDAIRE, 3000);
+			} else if (g_sponsor.c.actif()) afficherMessage(L("UN SEUL CONTRAT À LA FOIS", "ONE CONTRACT AT A TIME"), ATTENTION, 3000);
+			else if (sens >= 0 && g_sponsor.accepter(t)) { afficherMessage(L("CONTRAT SIGNÉ", "CONTRACT SIGNED"), POSITIF, 3000); journal("Sponsor : contrat %s signé", sponsors::MODELES[t].marque); }
+			sauverPortefeuille();
+			break;
+		}
 		case EL_QUALITE:   // 3.0 RC6 : + occasion ; 3.1 : + compétition, et toutes les pièces du catalogue reprennent ce choix
 			g_cfg.qualite = (g_cfg.qualite + sens + NB_QUALITES) % NB_QUALITES; ecrireIniInt("atelier", "pieces_renforcees", g_cfg.qualite);
 			for (int i = 0; i < NB_PIECES; ++i) {
@@ -3738,13 +3760,32 @@ namespace
 		case EL_PRESSION_AV:   // 3.1
 		case EL_PRESSION_AR: {
 			const int r = e == EL_PRESSION_AR ? 1 : 0;
-			libelle = r ? L("Pression pneu AR", "Rear tyre pressure") : L("Pression pneu AV", "Front tyre pressure");
+			libelle = r ? L("Pression pneu AR (bar)", "Rear tyre pressure (bar)") : L("Pression pneu AV (bar)", "Front tyre pressure (bar)");
 			const float c = pression::conseil(g_terrain, r);
 			char a[16], b[16];
 			decimal(a, sizeof(a), "%.2f", g_pression[r]); decimal(b, sizeof(b), "%.2f", c);
-			snprintf(valeur, taille, L("%s bar (conseil %s)", "%s bar (advice %s)"), a, b);
+			snprintf(valeur, taille, L("%s (conseil %s)", "%s (advice %s)"), a, b);
 			const float ecart = std::fabs(g_pression[r] - c);
 			couleur = ecart < 0.026f ? POSITIF : ecart >= 0.2f ? ATTENTION : PRIMAIRE;
+			break;
+		}
+		case EL_SPONSOR_0: case EL_SPONSOR_0 + 1: case EL_SPONSOR_0 + 2: {   // 3.1
+			int o[sponsors::NB_OFFRES]; sponsors::offres(g_saison.numero, o);
+			const int t = o[e - EL_SPONSOR_0];
+			static char lib[sponsors::NB_OFFRES][80];
+			static const char* const QUOI[2][sponsors::NB_TYPES] = {
+				{"5 sorties sans casse moteur", "30 km sans crevaison", "3 courses virtuelles top 5", "3 sorties sans chute", "15 km sable ou boue"},
+				{"5 rides without engine failure", "30 km without a flat", "3 virtual races in the top 5", "3 rides without a crash", "15 km in sand or mud"}};
+			snprintf(lib[e - EL_SPONSOR_0], sizeof(lib[0]), "%s : %s", sponsors::MODELES[t].marque, N(QUOI, t));
+			libelle = lib[e - EL_SPONSOR_0];
+			if (g_sponsor.c.type == t) {
+				if (t == sponsors::SANS_CREVAISON || t == sponsors::TERRAIN_DIFFICILE) snprintf(valeur, taille, "%.1f / %.0f km", g_sponsor.c.progres, g_sponsor.c.objectif());
+				else snprintf(valeur, taille, "%.0f / %.0f", g_sponsor.c.progres, g_sponsor.c.objectif());
+				couleur = ACCENT;
+			} else {
+				snprintf(valeur, taille, "%d cr", sponsors::MODELES[t].prime);
+				couleur = g_sponsor.c.actif() ? SECONDAIRE : POSITIF;
+			}
 			break;
 		}
 		case EL_CARNET:   // 3.1
@@ -5843,6 +5884,17 @@ namespace
 		dessinerLignesBilan(n, x + MENU_PAD, x + l - MENU_PAD, y + 2.0f * HAUTEUR_LIGNE, hl, fs);
 	}
 
+	// 3.1 : contrat rempli -> prime (avec l'économie), message, sauvegarde
+	void primeSponsor(int prime)
+	{
+		if (prime <= 0) { sauverPortefeuille(); return; }
+		if (g_cfg.economie) gagnerCredits(prime);
+		char msg[96];
+		snprintf(msg, sizeof(msg), L("CONTRAT RÉUSSI : +%d CR", "CONTRACT DONE: +%d CR"), g_cfg.economie ? prime : 0);
+		afficherMessage(msg, POSITIF, 6000);
+		journal("Sponsor : contrat réussi, prime %d cr", g_cfg.economie ? prime : 0);
+		sauverPortefeuille();
+	}
 	// --- 3.1 : course contre des pilotes virtuels ----------------------------------------
 	float g_meilleurTour = 0.0f;          // meilleur tour du joueur sur cette piste (s), 0 = aucun
 	int g_toursDepuisDepart = 0;          // tours bouclés depuis la sortie du stand (le 1er est le tour de sortie)
@@ -5888,6 +5940,7 @@ namespace
 		g_primeCourse = g_cfg.economie && !enLigne() ? g_course.prime(g_placeCourse) : 0;
 		if (g_primeCourse > 0) { gagnerCredits(g_primeCourse); sauverPortefeuille(); }
 		g_finClassementCourse = GetTickCount64() + 25000;
+		primeSponsor(g_sponsor.finCourse(g_placeCourse));   // 3.1
 		char msg[96];
 		snprintf(msg, sizeof(msg), L("ARRIVÉE : %de SUR %d", "FINISH: P%d OF %d"), g_placeCourse, g_course.nbPilotes() + 1);
 		afficherMessage(msg, g_placeCourse <= 3 ? POSITIF : ACCENT, 6000);
@@ -6208,6 +6261,9 @@ void RunDeinit()
 	try {
 		if (g_bilan.temps > 5.0f) journalBilan("Bilan de la sortie");
 		abandonCourseVirtuelle();   // 3.1
+		if (g_cfg.actif && g_bilan.temps >= 120.0f && !enLigne())   // 3.1 : contrat de sponsor
+			primeSponsor(g_sponsor.finSortie(g_bilan.distance / 1000.0f, g_modele.moteurCasse(), g_bilan.crevaisons, g_bilan.chutes,
+			                                  g_terrain == TERRAIN_SABLE || g_terrain == TERRAIN_BOUE));
 		sauverMoto();
 		ecrireEtatGarage();   // 3.0 RC7
 		sauverPilote();

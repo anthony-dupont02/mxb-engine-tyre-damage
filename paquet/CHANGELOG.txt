@@ -4,6 +4,12 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Contrats de sponsors (onglet SAISON) : 3 offres par saison (marques
+  inventees), un contrat a la fois : sorties sans casse moteur, km sans
+  crevaison, top 5 en course virtuelle, sorties sans chute, km dans le sable
+  ou la boue. Reussi : prime en credits (avec l'economie).
+- Pression des pneus : la valeur tient dans le menu dans toutes les langues
+  (l'unite bar passe dans le libelle).
 - Pilotes virtuels hors ligne (onglet OBJECTIFS) : 4 a 20 pilotes, niveau
   Amateur / Pro / Elite, 2 a 15 tours. Depart lance a la ligne ; leurs temps
   partent de ton meilleur tour sur la piste (sinon un tour chrono d'abord).
@@ -83,6 +89,12 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Sponsor contracts (SEASON tab): 3 offers per season (made-up brands), one
+  contract at a time: rides without engine failure, km without a flat, top 5
+  in virtual races, rides without a crash, km in sand or mud. Done: prize
+  money (with the economy).
+- Tyre pressure: the value fits the menu in every language (the bar unit
+  moved to the label).
 - Offline virtual riders (GOALS tab): 4 to 20 riders, Amateur / Pro / Elite,
   2 to 15 laps. Rolling start at the line; their lap times come from your
   best lap on the track (or a timed lap first). Live panel (position, gaps),

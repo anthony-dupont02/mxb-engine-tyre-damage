@@ -13,6 +13,7 @@
 #include "rodage.h"
 #include "pression.h"
 #include "course_virtuelle.h"
+#include "sponsors.h"
 #include "pont.h"
 #include <cstring>
 #include "entretien.h"
@@ -384,6 +385,27 @@ int main()
 		Course a, b; a.preparer(10, NIVEAU_PRO, 5, 80.0f, 42); b.preparer(10, NIVEAU_PRO, 5, 80.0f, 42);
 		for (int i = 0; i < 10; ++i) VERIFIER(a.pilote(i).cumul[5] == b.pilote(i).cumul[5]);
 		printf("Course virtuelle : OK\n");
+	}
+	// 21f. 3.1 : contrats de sponsors
+	{
+		using namespace sponsors;
+		int o[NB_OFFRES]; offres(1, o);
+		VERIFIER(o[0] != o[1] && o[1] != o[2] && o[0] != o[2]);
+		int o2[NB_OFFRES]; offres(1, o2); VERIFIER(o2[0] == o[0] && o2[2] == o[2]);
+		Suivi s;
+		VERIFIER(s.accepter(SANS_CASSE) && !s.accepter(SANS_CHUTE));       // un seul contrat
+		VERIFIER(s.finSortie(5, false, 0, 0, false) == 0 && s.finSortie(5, false, 0, 0, false) == 0);
+		VERIFIER(s.finSortie(5, true, 0, 0, false) == 0 && s.c.progres == 0.0f);   // casse : on recommence
+		for (int i = 0; i < 4; ++i) VERIFIER(s.finSortie(5, false, 0, 0, false) == 0);
+		VERIFIER(s.finSortie(5, false, 0, 0, false) == MODELES[SANS_CASSE].prime && !s.c.actif());
+		VERIFIER(s.accepter(SANS_CREVAISON));
+		VERIFIER(s.finSortie(20, false, 0, 0, false) == 0 && s.finSortie(20, false, 1, 0, false) == 0 && s.c.progres == 0.0f);
+		VERIFIER(s.finSortie(31, false, 0, 0, false) == MODELES[SANS_CREVAISON].prime);
+		VERIFIER(s.accepter(TOP5) && s.finCourse(6) == 0 && s.finCourse(5) == 0 && s.finCourse(1) == 0 && s.finCourse(3) == MODELES[TOP5].prime);
+		VERIFIER(s.accepter(TERRAIN_DIFFICILE) && s.finSortie(50, false, 0, 0, false) == 0 && s.c.progres == 0.0f);
+		VERIFIER(s.finSortie(16, false, 0, 0, true) == MODELES[TERRAIN_DIFFICILE].prime);
+		VERIFIER(s.accepter(SANS_CHUTE)); s.abandonner(); VERIFIER(!s.c.actif());
+		printf("Sponsors : OK\n");
 	}
 	// 22. Manette : le frein (LT) est réduit, l'accélérateur (RT) non
 	{
