@@ -122,6 +122,20 @@ int main(){
         g_mecano = 0; g_cfg.economie = 0; g_credits = 0; appliquerRenforts();
         std::cout << "OK: tyre pressure (stopped only, effects) and team mechanic (costs, season, repair time, used parts).\n";
     }
+    {   // 3.1 : usure selon la piste : le sable use plus le piston, la boue l'embrayage et les freins
+        const int avant = g_terrainChoix;
+        g_terrainChoix = 0; majTerrain();
+        const float mNormal = g_modele.reglages.multiplicateurMoteur, eNormal = g_embrayage.reglages.multiplicateur, fNormal = g_freins.reglages.multiplicateurUsure;
+        assert(conseilTerrain(g_terrain) == nullptr || g_terrain != TERRAIN_NORMAL);
+        g_terrainChoix = 1 + TERRAIN_SABLE; majTerrain();
+        assert(near(g_modele.reglages.multiplicateurMoteur, mNormal * 1.3f) && near(g_embrayage.reglages.multiplicateur, eNormal * 1.2f) && !g_terrainAnnonce && conseilTerrain(g_terrain));
+        g_terrainChoix = 1 + TERRAIN_BOUE; majTerrain();
+        assert(near(g_embrayage.reglages.multiplicateur, eNormal * 1.4f) && near(g_freins.reglages.multiplicateurUsure, fNormal * 1.3f));
+        g_terrainChoix = 1 + TERRAIN_NORMAL; majTerrain();
+        assert(near(g_modele.reglages.multiplicateurMoteur, mNormal) && conseilTerrain(g_terrain) == nullptr);
+        g_terrainChoix = avant; majTerrain();
+        std::cout << "OK: track terrain changes engine, clutch and brake wear, with a start message.\n";
+    }
     g_cfg.perfQualite = 0;   // 3.1 : les tests d'usure mesurent les gaz sans la qualité des pièces (testée plus bas)
     g_modele.restaurer(80.0f, false, false);
     assert(diagnosticGaz().cause == CauseGaz::Moteur && near(diagnosticGaz().usure, 0.75f));

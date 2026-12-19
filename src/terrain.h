@@ -15,16 +15,19 @@ struct FacteursTerrain
 	float pneus = 1.0f;    // usure des pneus
 	float jantes = 1.0f;   // chocs de réception sur les jantes (multiplie le choc reçu)
 	float joints = 1.0f;   // usure des joints de fourche
+	float moteur = 1.0f;   // 3.1 : usure du piston (sable abrasif, boue qui colle)
+	float embrayage = 1.0f; // 3.1 : on patine plus dans la boue et le sable
+	float freins = 1.0f;   // 3.1 : plaquettes rongées par la boue, le sable et le sol dur
 };
 
 inline FacteursTerrain facteursTerrain(int t)
 {
 	FacteursTerrain f;
 	switch (t) {
-	case TERRAIN_SABLE:      f.filtre = 1.6f; f.chaine = 1.4f; f.pneus = 1.25f; f.jantes = 0.9f;  f.joints = 1.0f;  break;
-	case TERRAIN_BOUE:       f.filtre = 1.4f; f.chaine = 1.6f; f.pneus = 0.9f;  f.jantes = 1.0f;  f.joints = 1.1f;  break;
-	case TERRAIN_DUR:        f.filtre = 0.9f; f.chaine = 1.0f; f.pneus = 1.3f;  f.jantes = 1.1f;  f.joints = 1.2f;  break;
-	case TERRAIN_SUPERCROSS: f.filtre = 0.7f; f.chaine = 1.0f; f.pneus = 1.1f;  f.jantes = 1.05f; f.joints = 1.25f; break;
+	case TERRAIN_SABLE:      f.filtre = 1.6f; f.chaine = 1.4f; f.pneus = 1.25f; f.jantes = 0.9f;  f.joints = 1.0f;  f.moteur = 1.3f;  f.embrayage = 1.2f;  f.freins = 1.1f;  break;
+	case TERRAIN_BOUE:       f.filtre = 1.4f; f.chaine = 1.6f; f.pneus = 0.9f;  f.jantes = 1.0f;  f.joints = 1.1f;  f.moteur = 1.1f;  f.embrayage = 1.4f;  f.freins = 1.3f;  break;
+	case TERRAIN_DUR:        f.filtre = 0.9f; f.chaine = 1.0f; f.pneus = 1.3f;  f.jantes = 1.1f;  f.joints = 1.2f;  f.moteur = 1.0f;  f.embrayage = 1.0f;  f.freins = 1.15f; break;
+	case TERRAIN_SUPERCROSS: f.filtre = 0.7f; f.chaine = 1.0f; f.pneus = 1.1f;  f.jantes = 1.05f; f.joints = 1.25f; f.moteur = 0.95f; f.embrayage = 1.15f; f.freins = 1.0f;  break;
 	default: break;
 	}
 	return f;

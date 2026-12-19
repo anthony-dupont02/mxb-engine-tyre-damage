@@ -246,11 +246,13 @@ namespace
 	// 3.1 : rodage du moteur / piston et de l'embrayage ; usure = qualité x rodage
 	rodage::Rodage g_rodage;
 	bool g_rodageAnnonce[rodage::NB] = {true, true};
+	FacteursTerrain g_fTerrain;      // 3.0 RC6 (ici depuis 3.1 : sert à facteurUsure)
+	bool g_terrainAnnonce = false;   // 3.1
 	float facteurUsure(int bit)
 	{
 		float f = facteurRenfort(bit);
-		if (bit == P_PISTON) f *= g_rodage.facteur(rodage::MOTEUR);
-		if (bit == P_EMBRAYAGE) f *= g_rodage.facteur(rodage::EMBRAYAGE);
+		if (bit == P_PISTON) f *= g_rodage.facteur(rodage::MOTEUR) * g_fTerrain.moteur;          // 3.1 : terrain
+		if (bit == P_EMBRAYAGE) f *= g_rodage.facteur(rodage::EMBRAYAGE) * g_fTerrain.embrayage;
 		return f;
 	}
 	int qualitePosee(int bit) { return (g_renforts & bit) ? QUALITE_RENFORCEE : (g_competitions & bit) ? QUALITE_COMPETITION : (g_occasions & bit) ? QUALITE_OCCASION : QUALITE_STANDARD; }
@@ -577,7 +579,7 @@ namespace
 	bool g_avertiEnLigne = false;
 	// 3.0 RC6 : terrain de la piste. Choix par piste dans [terrains] : 0 = auto (d'après le nom), 1 + Terrain sinon.
 	int g_terrainChoix = 0, g_terrain = TERRAIN_NORMAL;
-	FacteursTerrain g_fTerrain;
+	void appliquerRenforts();
 	pression::Effets effetsPression(int roue) { return pression::effets(g_pression[roue & 1], pression::conseil(g_terrain, roue & 1)); }   // 3.1
 	const char* const NOMS_TERRAINS[2][NB_TERRAINS] = {{"Normal", "Sable", "Boue", "Sol dur", "Supercross"},
 	                                                   {"Normal", "Sand", "Mud", "Hard pack", "Supercross"}};   // message « en ligne » déjà montré pour cette épreuve
@@ -631,6 +633,19 @@ namespace
 		const int devine = devinerTerrain(g_event.m_szTrackName, g_event.m_szTrackID);
 		g_terrain = g_terrainChoix > 0 ? std::clamp(g_terrainChoix - 1, 0, NB_TERRAINS - 1) : devine;
 		g_fTerrain = facteursTerrain(g_terrain);
+		g_terrainAnnonce = false;   // 3.1 : message au premier départ sur cette piste
+		appliquerRenforts();        // 3.1 : moteur, embrayage et freins dépendent aussi du terrain
+	}
+	// 3.1 : au départ, ce que ce terrain use plus vite (rien sur Normal)
+	const char* conseilTerrain(int t)
+	{
+		switch (t) {
+		case TERRAIN_SABLE: return L("SABLE : FILTRE, CHAÎNE ET PISTON S'USENT PLUS VITE", "SAND: FILTER, CHAIN AND PISTON WEAR FASTER");
+		case TERRAIN_BOUE: return L("BOUE : CHAÎNE, EMBRAYAGE ET FREINS S'USENT PLUS VITE", "MUD: CHAIN, CLUTCH AND BRAKES WEAR FASTER");
+		case TERRAIN_DUR: return L("SOL DUR : PNEUS, FREINS ET FOURCHE S'USENT PLUS VITE", "HARD PACK: TYRES, BRAKES AND FORK WEAR FASTER");
+		case TERRAIN_SUPERCROSS: return L("SUPERCROSS : FOURCHE, EMBRAYAGE ET PNEUS S'USENT PLUS VITE", "SUPERCROSS: FORK, CLUTCH AND TYRES WEAR FASTER");
+		default: return nullptr;
+		}
 	}
 
 	double lireDouble(const char* section, const char* cle, double defaut, const char* chemin)
@@ -695,7 +710,7 @@ namespace
 
 	void appliquerNiveauFreins()
 	{
-		g_freins.reglages.multiplicateurUsure = MULT_USURE_FREINS[g_cfg.niveauFreins] * facteurRenfort(P_FREINS) * facteursMoto(g_cylindree).freins;
+		g_freins.reglages.multiplicateurUsure = MULT_USURE_FREINS[g_cfg.niveauFreins] * facteurRenfort(P_FREINS) * facteursMoto(g_cylindree).freins * g_fTerrain.freins;   // 3.1 : terrain
 		g_freins.reglages.multiplicateurChauffe = MULT_CHAUFFE_FREINS[g_cfg.niveauFreins];
 		g_freins.reglages.multiplicateurDisque = facteurRenfort(P_DISQUES) / std::max(0.01f, facteurRenfort(P_FREINS));   // 3.1 : qualité propre au disque
 	}
@@ -5989,6 +6004,9 @@ void RunStart()
 			afficherMessage(msg, ATTENTION, 4000);
 			journal("Entretien à prévoir : %d pièce(s)", n);
 			g_prevoirSignale = true;
+		} else if (!g_terrainAnnonce && g_cfg.alertes) {   // 3.1 : usure selon la piste
+			g_terrainAnnonce = true;
+			if (const char* c = conseilTerrain(g_terrain)) { afficherMessage(c, SECONDAIRE, 5000); journal("Terrain : %s", c); }
 		}
 	} catch (...) {}
 	g_tempsPrecedent = -1.0f;
