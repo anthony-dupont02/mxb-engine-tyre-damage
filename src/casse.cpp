@@ -42,6 +42,7 @@
 #include "carburant.h"   // Bêta 3.4 : ravitaillement, huile 2T / vidange 4T
 #include "terrain.h"   // 3.0 RC6 : sable, boue, sol dur, supercross
 #include "pont.h"    // 2.1 : état partagé avec les autres plugins
+#include "course_virtuelle.h"   // 3.1 : course contre des pilotes virtuels
 #include "setuppilot/lab.h"   // SetupPilot MX (analyse des suspensions), intégré (2.0)
 #include "traductions.h"
 #include "etat_partage.h"
@@ -144,6 +145,7 @@ namespace
 	{
 		int actif = 1;
 		bool effetsCommandes = true, pontActif = false;
+		bool courseVirtuelle = false; int coursePilotes = 12, courseNiveau = 0, courseTours = 8;   // 3.1
 		bool effetsEnLigne = false;   // 3.0 : avec d'autres pilotes (en ligne), la casse est seulement affichée, sauf si le joueur dit Oui
 		int niveauEntretien = 1;     // Bêta 3.1 : filtre à air et joints de fourche
 		int niveauRoues = 1;         // Bêta 3.2 : jantes (voile, rayons) et roulements
@@ -247,6 +249,7 @@ namespace
 	rodage::Rodage g_rodage;
 	bool g_rodageAnnonce[rodage::NB] = {true, true};
 	bool exporterCarnet(char* cheminSortie = nullptr, size_t tailleSortie = 0);   // 3.1
+	course::Course g_course;           // 3.1 : pilotes virtuels
 	FacteursTerrain g_fTerrain;      // 3.0 RC6 (ici depuis 3.1 : sert à facteurUsure)
 	bool g_terrainAnnonce = false;   // 3.1
 	float facteurUsure(int bit)
@@ -789,6 +792,10 @@ namespace
 		g_cfg.effetsCommandes  = GetPrivateProfileIntA("general", "effets_commandes", 1, chemin) != 0;
 		g_cfg.effetsEnLigne    = GetPrivateProfileIntA("general", "effets_en_ligne", 0, chemin) != 0;
 		g_cfg.pontActif        = GetPrivateProfileIntA("general", "pont", 0, chemin) != 0;
+		g_cfg.courseVirtuelle  = GetPrivateProfileIntA("course", "active", 0, chemin) != 0;   // 3.1
+		g_cfg.coursePilotes    = std::clamp(static_cast<int>(GetPrivateProfileIntA("course", "pilotes", 12, chemin)), 4, course::MAX_PILOTES);
+		g_cfg.courseNiveau     = std::clamp(static_cast<int>(GetPrivateProfileIntA("course", "niveau", 0, chemin)), 0, course::NB_NIVEAUX - 1);
+		g_cfg.courseTours      = std::clamp(static_cast<int>(GetPrivateProfileIntA("course", "tours", 8, chemin)), 2, course::MAX_TOURS);
 		{
 			// Avant 1.4.1 : « réparation au stand » oui/non (non = touche seulement)
 			const int ancien = GetPrivateProfileIntA("general", "reparation_au_stand", 1, chemin) ? 0 : REPARATION_TOUCHE;
@@ -2874,6 +2881,7 @@ namespace
 		EL_SUSP_0, EL_SUSP_DERNIERE = EL_SUSP_0 + NB_SUSP - 1, EL_PRESSION_AV, EL_PRESSION_AR,   /* 3.1 : pression des pneus */
 		// Onglet OBJECTIFS
 		EL_A4_OBJECTIF, EL_A4_CIBLE, EL_A4_GAIN, EL_A4_BARRE, EL_A4_DETAILS, EL_A4_NOTIF,
+		EL_COURSE_ACTIVE, EL_COURSE_PILOTES, EL_COURSE_NIVEAU, EL_COURSE_TOURS,   /* 3.1 : pilotes virtuels */
 		// Onglet SAISON (ex-HISTORIQUE, 3.2)
 		EL_BUDGET, EL_CHAMPIONNAT, EL_MECANO, EL_CARNET, EL_NOUVELLE_SAISON,   /* 3.1 : mécanicien d'équipe */
 		// Onglet DIFFICULTÉ (ex-CASSE)
@@ -2940,7 +2948,7 @@ namespace
 
 	struct SectionNom { int premier; const char* fr; const char* en; };
 	// Sections de SetupPilot : ses lignes 0 (fiche), 3 (ressenti avant) et 7 (réglages _auto)
-	const SectionNom SECTIONS[19] = {{EL_PILOTE, "PILOTE", "RIDER"}, {EL_RAPPORT_BUG, "AIDE", "HELP"}, {EL_CARB_ACTIF, "RAVITAILLEMENT", "REFUELLING"}, {EL_BUDGET, "SAISON", "SEASON"},{EL_PRESET, "CASSE", "DAMAGE"}, {EL_COURSE, "MODE RÉALISTE", "REALISM"},
+	const SectionNom SECTIONS[20] = {{EL_COURSE_ACTIVE, "PILOTES VIRTUELS (HORS LIGNE)", "VIRTUAL RIDERS (OFFLINE)"}, {EL_PILOTE, "PILOTE", "RIDER"}, {EL_RAPPORT_BUG, "AIDE", "HELP"}, {EL_CARB_ACTIF, "RAVITAILLEMENT", "REFUELLING"}, {EL_BUDGET, "SAISON", "SEASON"},{EL_PRESET, "CASSE", "DAMAGE"}, {EL_COURSE, "MODE RÉALISTE", "REALISM"},
 	                                {EL_TOUCHE_REPARATION, "COMMANDES", "CONTROLS"}, {EL_VIBRATIONS, "EFFETS", "EFFECTS"},
 	                                {EL_WIDGET, "DISPOSITION", "LAYOUT"}, {EL_RIDE_VISIBLE, "PILOTAGE", "RIDE DATA"}, {EL_ALERT_VISIBLE, "ALERTES", "ALERTS"},
 	                                {EL_LANGUE, "APPARENCE", "APPEARANCE"}, {EL_PIECE_0, "PIÈCES", "PARTS"},
@@ -3156,6 +3164,20 @@ namespace
 			if (!g_notificationA4) g_finNotificationA4 = 0;
 			ecrireIniInt("carriere", "notification_s", g_notificationA4);
 			break;
+		case EL_COURSE_ACTIVE:   // 3.1 : pilotes virtuels
+			g_cfg.courseVirtuelle = !g_cfg.courseVirtuelle;
+			ecrireIniInt("course", "active", g_cfg.courseVirtuelle);
+			if (!g_cfg.courseVirtuelle) g_course.arreter();
+			break;
+		case EL_COURSE_PILOTES:
+			g_cfg.coursePilotes = std::clamp(g_cfg.coursePilotes + 2 * (sens >= 0 ? 1 : -1), 4, course::MAX_PILOTES);
+			ecrireIniInt("course", "pilotes", g_cfg.coursePilotes); break;
+		case EL_COURSE_NIVEAU:
+			g_cfg.courseNiveau = (g_cfg.courseNiveau + (sens >= 0 ? 1 : course::NB_NIVEAUX - 1)) % course::NB_NIVEAUX;
+			ecrireIniInt("course", "niveau", g_cfg.courseNiveau); break;
+		case EL_COURSE_TOURS:
+			g_cfg.courseTours = std::clamp(g_cfg.courseTours + (sens >= 0 ? 1 : -1), 2, course::MAX_TOURS);
+			ecrireIniInt("course", "tours", g_cfg.courseTours); break;
 		case EL_PRESET: {
 			const int actuel = prereglageActuel();
 			const int suivant = (actuel == NB_PREREGLAGES) ? (sens > 0 ? 0 : NB_PREREGLAGES - 1) : (actuel + sens + NB_PREREGLAGES) % NB_PREREGLAGES;
@@ -3532,6 +3554,17 @@ namespace
 			if (g_notificationA4) snprintf(valeur, taille, "%d s", g_notificationA4);
 			else snprintf(valeur, taille, "%s", L("Désactivé", "Off"));
 			break;
+		case EL_COURSE_ACTIVE:   // 3.1
+			libelle = L("Course contre des pilotes virtuels", "Race against virtual riders");
+			snprintf(valeur, taille, "%s", ouiNon(g_cfg.courseVirtuelle));
+			if (g_cfg.courseVirtuelle) couleur = POSITIF;
+			break;
+		case EL_COURSE_PILOTES: libelle = L("Nombre de pilotes", "Number of riders"); snprintf(valeur, taille, "%d", g_cfg.coursePilotes); break;
+		case EL_COURSE_NIVEAU: {
+			static const char* const NIV[2][course::NB_NIVEAUX] = {{"Amateur", "Pro", "Élite"}, {"Amateur", "Pro", "Elite"}};
+			libelle = L("Niveau", "Level"); snprintf(valeur, taille, "%s", N(NIV, g_cfg.courseNiveau)); break;
+		}
+		case EL_COURSE_TOURS: libelle = L("Tours de course", "Race laps"); snprintf(valeur, taille, "%d", g_cfg.courseTours); break;
 		case EL_PRESET: {
 			libelle = L("Préréglage", "Preset");
 			const int p = prereglageActuel();
@@ -5810,6 +5843,138 @@ namespace
 		dessinerLignesBilan(n, x + MENU_PAD, x + l - MENU_PAD, y + 2.0f * HAUTEUR_LIGNE, hl, fs);
 	}
 
+	// --- 3.1 : course contre des pilotes virtuels ----------------------------------------
+	float g_meilleurTour = 0.0f;          // meilleur tour du joueur sur cette piste (s), 0 = aucun
+	int g_toursDepuisDepart = 0;          // tours bouclés depuis la sortie du stand (le 1er est le tour de sortie)
+	ULONGLONG g_finClassementCourse = 0;
+	course::Ligne g_classementCourse[course::MAX_PILOTES + 1];
+	int g_nbClassementCourse = 0, g_primeCourse = 0, g_placeCourse = 0;
+
+	void chargerMeilleurTour()
+	{
+		char chemin[MAX_PATH], cle[128];
+		cheminIni(chemin, sizeof(chemin)); clePiste(cle, sizeof(cle));
+		g_meilleurTour = static_cast<float>(GetPrivateProfileIntA("meilleurs_tours", cle, 0, chemin)) / 1000.0f;
+		g_course.arreter(); g_finClassementCourse = 0;
+	}
+	void noterTour(int ms, bool valide)
+	{
+		if (!valide || ms < 5000) return;
+		const float t = ms / 1000.0f;
+		if (g_meilleurTour > 0.0f && t >= g_meilleurTour) return;
+		g_meilleurTour = t;
+		char cle[128]; clePiste(cle, sizeof(cle));
+		ecrireIniInt("meilleurs_tours", cle, ms);
+	}
+	// À la sortie du stand : nouvelle grille si la course est activée (hors ligne seulement)
+	void preparerCourseVirtuelle()
+	{
+		g_toursDepuisDepart = 0;
+		if (!g_cfg.courseVirtuelle || !g_cfg.actif || enLigne()) { g_course.arreter(); return; }
+		if (g_course.etat() == course::Course::EN_COURSE) return;
+		g_course.preparer(g_cfg.coursePilotes, g_cfg.courseNiveau, g_cfg.courseTours, g_meilleurTour, static_cast<uint32_t>(GetTickCount64()));
+		char msg[128];
+		if (g_course.etat() == course::Course::REFERENCE)
+			snprintf(msg, sizeof(msg), "%s", L("COURSE : FAIS UN TOUR CHRONO, LE DÉPART SERA LANCÉ À LA LIGNE", "RACE: DO ONE TIMED LAP, THE RACE STARTS AT THE LINE"));
+		else snprintf(msg, sizeof(msg), L("COURSE : %d PILOTES, %d TOURS - DÉPART LANCÉ À LA LIGNE", "RACE: %d RIDERS, %d LAPS - ROLLING START AT THE LINE"), g_course.nbPilotes() + 1, g_course.nbTours());
+		afficherMessage(msg, ACCENT, 6000);
+		journal("Course virtuelle préparée : %d pilotes, niveau %d, %d tours, référence %.2f s", g_course.nbPilotes(), g_cfg.courseNiveau, g_course.nbTours(), g_course.reference());
+	}
+	void finCourseVirtuelle()
+	{
+		g_nbClassementCourse = g_course.classement(g_classementCourse, course::MAX_PILOTES + 1);
+		g_placeCourse = g_course.place();
+		for (int i = 0; i < g_nbClassementCourse; ++i) if (g_classementCourse[i].joueur) g_placeCourse = g_classementCourse[i].place;
+		g_primeCourse = g_cfg.economie && !enLigne() ? g_course.prime(g_placeCourse) : 0;
+		if (g_primeCourse > 0) { gagnerCredits(g_primeCourse); sauverPortefeuille(); }
+		g_finClassementCourse = GetTickCount64() + 25000;
+		char msg[96];
+		snprintf(msg, sizeof(msg), L("ARRIVÉE : %de SUR %d", "FINISH: P%d OF %d"), g_placeCourse, g_course.nbPilotes() + 1);
+		afficherMessage(msg, g_placeCourse <= 3 ? POSITIF : ACCENT, 6000);
+		journal("Course virtuelle : %de sur %d en %.1f s, prime %d cr", g_placeCourse, g_course.nbPilotes() + 1, g_course.horloge(), g_primeCourse);
+	}
+	// Ligne passée (RunLap)
+	void tourCourseVirtuelle(int ms, bool valide)
+	{
+		++g_toursDepuisDepart;
+		const course::Course::Etat avant = g_course.etat();
+		if (avant == course::Course::ARRET || avant == course::Course::TERMINEE) return;
+		// Tour de référence : pas le tour de sortie du stand, et un tour valide
+		if (avant == course::Course::REFERENCE && (g_toursDepuisDepart < 2 || !valide)) return;
+		if (!g_course.ligne(ms / 1000.0f)) return;
+		if (g_course.etat() == course::Course::EN_COURSE) {
+			afficherMessage(L("COURSE LANCÉE !", "RACE STARTED!"), POSITIF, 3000);
+			journal("Course virtuelle lancée (référence %.2f s)", g_course.reference());
+		} else if (g_course.etat() == course::Course::TERMINEE) finCourseVirtuelle();
+	}
+	void abandonCourseVirtuelle()
+	{
+		if (g_course.etat() == course::Course::EN_COURSE) {
+			afficherMessage(L("COURSE ABANDONNÉE", "RACE ABANDONED"), ATTENTION, 4000);
+			journal("Course virtuelle abandonnée au tour %d", g_course.tourJoueur());
+		}
+		if (g_course.etat() != course::Course::TERMINEE) g_course.arreter();
+	}
+	void tempsCourse(float s, char* buf, size_t n)
+	{
+		const int m = static_cast<int>(s / 60.0f);
+		snprintf(buf, n, "%d:%04.1f", m, s - 60.0f * m);
+	}
+	// Panneau en course, en haut au centre
+	void dessinerCourseVirtuelle()
+	{
+		const float fs = TAILLE_POLICE, hl = 0.92f * MENU_LIGNE, l = 0.25f;
+		const float x = 0.5f - l / 2.0f, y = 0.012f, h = 4.0f * hl + 0.012f;
+		rectangle(x, y, l, h, avecAlpha(FOND_UI, 0.85f));
+		rectangle(x, y, l, 0.003f, ACCENT);
+		char a[64], b[32];
+		float yy = y + 0.006f;
+		snprintf(a, sizeof(a), L("Tour %d/%d", "Lap %d/%d"), g_course.tourJoueur(), g_course.nbTours());
+		texte(a, x + MENU_PAD, yy, fs, 0, SECONDAIRE);
+		snprintf(b, sizeof(b), "P%d / %d", g_course.place(), g_course.nbPilotes() + 1);
+		texte(b, x + l - MENU_PAD, yy, 1.15f * fs, 2, ACCENT, POLICE_GRASSE);
+		yy += hl;
+		float e = 0.0f;
+		const int d = g_course.devant(&e);
+		if (d >= 0) { texte(g_course.pilote(d).nom, x + MENU_PAD, yy, fs, 0, PRIMAIRE); snprintf(b, sizeof(b), "+%.1f s", e); texte(b, x + l - MENU_PAD, yy, fs, 2, ATTENTION); }
+		else texte(L("En tête", "Leading"), x + MENU_PAD, yy, fs, 0, POSITIF);
+		yy += hl;
+		tempsCourse(g_course.horloge(), b, sizeof(b));
+		texte(L("Toi", "You"), x + MENU_PAD, yy, fs, 0, ACCENT, POLICE_GRASSE); texte(b, x + l - MENU_PAD, yy, fs, 2, ACCENT);
+		yy += hl;
+		const int r = g_course.derriere(&e);
+		if (r >= 0) { texte(g_course.pilote(r).nom, x + MENU_PAD, yy, fs, 0, PRIMAIRE); snprintf(b, sizeof(b), "-%.1f s", e); texte(b, x + l - MENU_PAD, yy, fs, 2, POSITIF); }
+	}
+	// Classement à l'arrivée (25 s)
+	void dessinerClassementCourse()
+	{
+		const int montres = std::min(g_nbClassementCourse, 12);
+		const float fs = TAILLE_POLICE, hl = 0.92f * MENU_LIGNE, l = 0.30f;
+		const float x = 0.5f - l / 2.0f, y = 0.12f, h = 2.0f * HAUTEUR_LIGNE + (montres + 2) * hl + 0.012f;
+		rectangle(x, y, l, h, avecAlpha(FOND_UI, 0.92f));
+		rectangle(x, y, l, 0.003f, ACCENT);
+		texte(L("Classement de la course", "Race results"), 0.5f, y + (2.0f * HAUTEUR_LIGNE - 1.5f * fs) / 2.0f, 1.5f * fs, 1, PRIMAIRE, POLICE_TITRE);
+		float yy = y + 2.0f * HAUTEUR_LIGNE;
+		char a[48], b[24];
+		bool joueurMontre = false;
+		for (int i = 0; i < g_nbClassementCourse; ++i) {
+			const course::Ligne& c = g_classementCourse[i];
+			if (i >= montres - 1 && !c.joueur && !(i < montres && joueurMontre)) continue;
+			if (i >= montres && !c.joueur) continue;
+			joueurMontre = joueurMontre || c.joueur;
+			snprintf(a, sizeof(a), "%2d. %s", c.place, c.joueur ? L("Toi", "You") : c.nom);
+			tempsCourse(c.temps, b, sizeof(b));
+			const unsigned long col = c.joueur ? ACCENT : PRIMAIRE;
+			texte(a, x + MENU_PAD, yy, fs, 0, col, c.joueur ? POLICE_GRASSE : POLICE_NORMALE);
+			texte(b, x + l - MENU_PAD, yy, fs, 2, col);
+			yy += hl;
+		}
+		yy += 0.5f * hl;
+		if (g_primeCourse > 0) snprintf(a, sizeof(a), L("Prime : +%d cr", "Prize: +%d cr"), g_primeCourse);
+		else snprintf(a, sizeof(a), "%s", g_cfg.economie ? L("Pas de prime", "No prize") : L("Économie désactivée", "Economy off"));
+		texte(a, 0.5f, yy, fs, 1, g_primeCourse > 0 ? POSITIF : SECONDAIRE);
+	}
+
 	void journalBilan(const char* titre)
 	{
 		const Bilan& b = g_bilan;
@@ -5952,6 +6117,7 @@ void EventInit(void* _pData, int _iDataSize)
 			g_terrainChoix = std::clamp(int(GetPrivateProfileIntA("terrains", cle, 0, chemin)), 0, int(NB_TERRAINS));
 			majTerrain();
 			journal("Terrain : %s (%s)", NOMS_TERRAINS[0][g_terrain], g_terrainChoix ? "choisi" : "deviné d'après le nom");
+			chargerMeilleurTour();   // 3.1 : pilotes virtuels
 		}
 		chargerMoto();
 		ecrireEtatGarage();   // 3.0 RC7 : état des pièces pour le Garage du jeu
@@ -6041,6 +6207,7 @@ void RunDeinit()
 	Lab_RunDeinit();   // termine le test de suspensions : rapport écrit
 	try {
 		if (g_bilan.temps > 5.0f) journalBilan("Bilan de la sortie");
+		abandonCourseVirtuelle();   // 3.1
 		sauverMoto();
 		ecrireEtatGarage();   // 3.0 RC7
 		sauverPilote();
@@ -6068,6 +6235,7 @@ void RunStart()
 			if (const char* c = conseilTerrain(g_terrain)) { afficherMessage(c, SECONDAIRE, 5000); journal("Terrain : %s", c); }
 		}
 	} catch (...) {}
+	try { preparerCourseVirtuelle(); } catch (...) {}   // 3.1
 	g_tempsPrecedent = -1.0f;
 	g_tempsCarriere = -1.0f;
 }
@@ -6087,9 +6255,14 @@ void RunLap(void* _pData, int _iDataSize)
 {
 	Lab_RunLap(_pData, _iDataSize);
 	try {
-		if (!_pData || _iDataSize < static_cast<int>(sizeof(SPluginsBikeLap_t)) || !g_cfg.economie || !g_cfg.actif) return;
+		if (!_pData || _iDataSize < static_cast<int>(sizeof(SPluginsBikeLap_t))) return;
 		SPluginsBikeLap_t t;
 		memcpy(&t, _pData, sizeof(t));
+		if (g_cfg.actif) {   // 3.1 : meilleur tour de la piste et course virtuelle
+			if (!enLigne()) noterTour(t.m_iLapTime, !t.m_iInvalid);
+			tourCourseVirtuelle(t.m_iLapTime, !t.m_iInvalid);
+		}
+		if (!g_cfg.economie || !g_cfg.actif) return;
 		if (t.m_iInvalid) return;
 		gagnerCredits(GAIN_TOUR);
 		if (!(g_message[0] && GetTickCount64() < g_finMessage)) {
@@ -6265,6 +6438,7 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 
 		EntreeDegats e{};
 		e.dt = dt;
+		if (g_enMarche) g_course.avancer(dtCommandes);   // 3.1 : horloge de la course virtuelle (pas en pause)
 		e.rpm = d.m_iRPM;
 		e.limiteur = g_event.m_iLimiter;
 		e.tempMoteur = d.m_fEngineTemperature;
@@ -6760,6 +6934,8 @@ void Draw(int _iState, int* _piNumQuads, void** _ppQuad, int* _piNumString, void
 			if (!g_cfg.hudUnique && g_cfg.alertVisible && !sousMenu(ga.x, ga.y, ga.w, ga.h)) dessinerCarteAlertes();
 		}
 		const bool panneauBilan = GetTickCount64() < g_finPanneauBilan && !g_menuOuvert;
+		if (!g_menuOuvert && g_enPiste && g_course.etat() == course::Course::EN_COURSE) dessinerCourseVirtuelle();   // 3.1
+		if (!g_menuOuvert && !panneauBilan && GetTickCount64() < g_finClassementCourse) dessinerClassementCourse();
 		if (panneauBilan) dessinerPanneauBilan();
 		else if (g_cfg.actif && g_modele.moteurCasse() && !g_menuOuvert) dessinerAlerteCentre();
 		float mx = 0.0f, my = 0.0f;

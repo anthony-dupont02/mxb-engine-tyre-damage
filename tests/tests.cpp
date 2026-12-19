@@ -12,6 +12,7 @@
 #include "chocs.h"
 #include "rodage.h"
 #include "pression.h"
+#include "course_virtuelle.h"
 #include "pont.h"
 #include <cstring>
 #include "entretien.h"
@@ -352,6 +353,37 @@ int main()
 		VERIFIER(arrondir(0.93f) == 0.95f && arrondir(0.1f) == MINI && arrondir(9.0f) == MAXI);
 		VERIFIER(conseil(1, 0) == 0.70f && std::fabs(conseil(1, 1) - 0.65f) < 0.001f && conseil(3, 0) > conseil(0, 0) && conseil(99, 0) == conseil(0, 0));
 		printf("Pression : OK\n");
+	}
+	// 21e. 3.1 : course contre des pilotes virtuels (départ lancé, place, écarts, classement, prime)
+	{
+		using namespace course;
+		Course c;
+		c.preparer(12, NIVEAU_PRO, 3, 0.0f, 7);
+		VERIFIER(c.etat() == Course::REFERENCE);
+		VERIFIER(!c.ligne(2.0f) && c.etat() == Course::REFERENCE);        // tour trop court : ignoré
+		VERIFIER(c.ligne(100.0f) && c.etat() == Course::EN_COURSE && std::fabs(c.reference() - 100.0f) < 0.01f);
+		for (int i = 0; i < 12; ++i) VERIFIER(c.pilote(i).nom[0] && c.pilote(i).rythme > 90.0f && c.pilote(i).rythme < 115.0f);
+		for (int i = 0; i < 12; ++i) for (int j = i + 1; j < 12; ++j) VERIFIER(strcmp(c.pilote(i).nom, c.pilote(j).nom) != 0);
+		// Très lent : dernier ; très rapide : premier
+		for (int k = 0; k < 150 * 10; ++k) c.avancer(0.1f);
+		VERIFIER(c.place() >= 10);
+		float e = 0.0f; VERIFIER(c.devant(&e) >= 0 && e > 0.0f);
+		Course r; r.preparer(8, NIVEAU_AMATEUR, 2, 100.0f, 3);
+		VERIFIER(r.etat() == Course::ATTENTE && r.ligne(0.0f) && r.etat() == Course::EN_COURSE);
+		for (int k = 0; k < 900; ++k) r.avancer(0.1f);        // 90 s : bien plus vite que le rythme amateur
+		VERIFIER(r.place() == 1);
+		VERIFIER(!r.ligne(90.0f) && r.ligne(90.0f) && r.etat() == Course::TERMINEE);
+		for (int k = 0; k < 900; ++k) r.avancer(0.1f);        // l'horloge ne bouge plus après l'arrivée
+		Ligne l[MAX_PILOTES + 1]; const int n = r.classement(l, MAX_PILOTES + 1);
+		VERIFIER(n == 9 && l[0].joueur && l[0].place == 1 && std::fabs(l[0].temps - 90.0f) < 0.5f);
+		for (int i = 1; i < n; ++i) VERIFIER(l[i].temps >= l[i - 1].temps);
+		VERIFIER(r.prime(1) > r.prime(5) && r.prime(5) > r.prime(9) && r.prime(9) > 0);
+		Course el; el.preparer(12, NIVEAU_ELITE, 8, 100.0f, 3);
+		VERIFIER(el.prime(1) > r.prime(1));
+		// Même graine = même grille
+		Course a, b; a.preparer(10, NIVEAU_PRO, 5, 80.0f, 42); b.preparer(10, NIVEAU_PRO, 5, 80.0f, 42);
+		for (int i = 0; i < 10; ++i) VERIFIER(a.pilote(i).cumul[5] == b.pilote(i).cumul[5]);
+		printf("Course virtuelle : OK\n");
 	}
 	// 22. Manette : le frein (LT) est réduit, l'accélérateur (RT) non
 	{

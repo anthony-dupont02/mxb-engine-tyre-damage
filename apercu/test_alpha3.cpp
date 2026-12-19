@@ -154,6 +154,31 @@ int main(){
             std::cout << "OK: service book exported (" << n << " lines).\n";
         }
     }
+    {   // 3.1 : pilotes virtuels dans le mod : préparation à la sortie du stand, départ lancé, arrivée et prime
+        g_cfg.actif = 1; g_cfg.economie = 1; g_cfg.courseVirtuelle = true; g_cfg.coursePilotes = 8; g_cfg.courseNiveau = 0; g_cfg.courseTours = 2;
+        g_meilleurTour = 100.0f; g_course.arreter();
+        preparerCourseVirtuelle();
+        assert(g_course.etat() == course::Course::ATTENTE && g_course.nbPilotes() == 8);
+        tourCourseVirtuelle(130000, true);                     // 1re ligne : départ lancé
+        assert(g_course.etat() == course::Course::EN_COURSE);
+        for (int k = 0; k < 950; ++k) g_course.avancer(0.1f);
+        tourCourseVirtuelle(95000, true);
+        const int avant = g_credits;
+        for (int k = 0; k < 950; ++k) g_course.avancer(0.1f);
+        tourCourseVirtuelle(95000, true);                      // arrivée
+        assert(g_course.etat() == course::Course::TERMINEE && g_placeCourse == 1 && g_primeCourse > 0 && g_credits == avant + g_primeCourse && g_finClassementCourse > 0);
+        // Sans meilleur tour : tour de référence d'abord (pas le tour de sortie du stand)
+        g_meilleurTour = 0.0f; g_course.arreter(); preparerCourseVirtuelle();
+        assert(g_course.etat() == course::Course::REFERENCE);
+        tourCourseVirtuelle(150000, true); assert(g_course.etat() == course::Course::REFERENCE);   // tour de sortie
+        tourCourseVirtuelle(101000, true); assert(g_course.etat() == course::Course::EN_COURSE);
+        abandonCourseVirtuelle(); assert(g_course.etat() == course::Course::ARRET);
+        // Meilleur tour retenu
+        g_meilleurTour = 0.0f; noterTour(98000, true); noterTour(99000, true); noterTour(90000, false);
+        assert(std::fabs(g_meilleurTour - 98.0f) < 0.01f);
+        g_cfg.courseVirtuelle = false; g_course.arreter(); g_cfg.economie = 0; g_credits = 0; g_finClassementCourse = 0;
+        std::cout << "OK: virtual riders race (rolling start, reference lap, finish, prize, abandon, best lap).\n";
+    }
     g_cfg.perfQualite = 0;   // 3.1 : les tests d'usure mesurent les gaz sans la qualité des pièces (testée plus bas)
     g_modele.restaurer(80.0f, false, false);
     assert(diagnosticGaz().cause == CauseGaz::Moteur && near(diagnosticGaz().usure, 0.75f));

@@ -4,6 +4,12 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Pilotes virtuels hors ligne (onglet OBJECTIFS) : 4 a 20 pilotes, niveau
+  Amateur / Pro / Elite, 2 a 15 tours. Depart lance a la ligne ; leurs temps
+  partent de ton meilleur tour sur la piste (sinon un tour chrono d'abord).
+  Panneau en course (place, ecarts), classement a l'arrivee et prime en
+  credits. Les pilotes ne sont pas visibles sur la piste (le jeu ne le
+  permet pas).
 - Carnet d'entretien (onglet SAISON > Exporter) : fichier texte dans
   Documents\PiBoSo\MX Bikes avec heures, revision, etat et qualite de
   chaque piece, travaux et chutes de la moto.
@@ -77,6 +83,11 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Offline virtual riders (GOALS tab): 4 to 20 riders, Amateur / Pro / Elite,
+  2 to 15 laps. Rolling start at the line; their lap times come from your
+  best lap on the track (or a timed lap first). Live panel (position, gaps),
+  results at the finish and prize money. The riders are not visible on the
+  track (the game does not allow it).
 - Service book (SEASON tab > Export): text file in Documents\PiBoSo\MX Bikes
   with hours, service, state and quality of every part, work and crashes of
   the bike.
