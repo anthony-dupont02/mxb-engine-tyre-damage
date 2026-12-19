@@ -4,6 +4,9 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Carnet d'entretien (onglet SAISON > Exporter) : fichier texte dans
+  Documents\PiBoSo\MX Bikes avec heures, revision, etat et qualite de
+  chaque piece, travaux et chutes de la moto.
 - Usure selon la piste : le sable use aussi plus le piston (x1,3) et
   l'embrayage, la boue l'embrayage (x1,4) et les freins (x1,3), le sol dur
   les freins. Au premier depart sur la piste, un message dit ce qui s'use
@@ -74,6 +77,9 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Service book (SEASON tab > Export): text file in Documents\PiBoSo\MX Bikes
+  with hours, service, state and quality of every part, work and crashes of
+  the bike.
 - Wear depends on the track: sand also wears the piston (x1.3) and clutch,
   mud the clutch (x1.4) and brakes (x1.3), hard pack the brakes. On your first
   start on the track, a message says what wears faster (on top of the filter,

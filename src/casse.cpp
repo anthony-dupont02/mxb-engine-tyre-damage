@@ -246,6 +246,7 @@ namespace
 	// 3.1 : rodage du moteur / piston et de l'embrayage ; usure = qualité x rodage
 	rodage::Rodage g_rodage;
 	bool g_rodageAnnonce[rodage::NB] = {true, true};
+	bool exporterCarnet(char* cheminSortie = nullptr, size_t tailleSortie = 0);   // 3.1
 	FacteursTerrain g_fTerrain;      // 3.0 RC6 (ici depuis 3.1 : sert à facteurUsure)
 	bool g_terrainAnnonce = false;   // 3.1
 	float facteurUsure(int bit)
@@ -2874,7 +2875,7 @@ namespace
 		// Onglet OBJECTIFS
 		EL_A4_OBJECTIF, EL_A4_CIBLE, EL_A4_GAIN, EL_A4_BARRE, EL_A4_DETAILS, EL_A4_NOTIF,
 		// Onglet SAISON (ex-HISTORIQUE, 3.2)
-		EL_BUDGET, EL_CHAMPIONNAT, EL_MECANO, EL_NOUVELLE_SAISON,   /* 3.1 : mécanicien d'équipe */
+		EL_BUDGET, EL_CHAMPIONNAT, EL_MECANO, EL_CARNET, EL_NOUVELLE_SAISON,   /* 3.1 : mécanicien d'équipe */
 		// Onglet DIFFICULTÉ (ex-CASSE)
 		EL_PRESET, EL_ACTIF, EL_STAND, EL_MOTEUR, EL_TYPE, EL_THERMIQUE, EL_PNEUS, EL_FREINS, EL_EMBRAYAGE, EL_CHAINE, EL_ENTRETIEN, EL_ROUES, EL_CHUTES, EL_TERRAIN,
 		EL_COURSE, EL_DUREE, EL_CONSERVER, EL_ECONOMIE, EL_PERF_QUALITE,
@@ -3362,6 +3363,7 @@ namespace
 		case EL_PRESSION_AV: reglerPression(0, sens); break;   // 3.1
 		case EL_PRESSION_AR: reglerPression(1, sens); break;
 		case EL_MECANO: changerMecano(sens); break;
+		case EL_CARNET: if (sens >= 0) exporterCarnet(); break;   // 3.1
 		case EL_QUALITE:   // 3.0 RC6 : + occasion ; 3.1 : + compétition, et toutes les pièces du catalogue reprennent ce choix
 			g_cfg.qualite = (g_cfg.qualite + sens + NB_QUALITES) % NB_QUALITES; ecrireIniInt("atelier", "pieces_renforcees", g_cfg.qualite);
 			for (int i = 0; i < NB_PIECES; ++i) {
@@ -3712,6 +3714,10 @@ namespace
 			couleur = ecart < 0.026f ? POSITIF : ecart >= 0.2f ? ATTENTION : PRIMAIRE;
 			break;
 		}
+		case EL_CARNET:   // 3.1
+			libelle = L("Carnet d'entretien (fichier texte)", "Service book (text file)");
+			snprintf(valeur, taille, "%s", L("Exporter", "Export")); couleur = ACCENT;
+			break;
 		case EL_MECANO:   // 3.1
 			libelle = L("Mécanicien d'équipe", "Team mechanic");
 			if (g_mecano == 0) { snprintf(valeur, taille, "%s", L("Aucun", "None")); couleur = SECONDAIRE; break; }
@@ -5059,6 +5065,59 @@ namespace
 			else snprintf(l.valeur, sizeof(l.valeur), "%s", gain);
 		}
 		return n;
+	}
+
+	// 3.1 : carnet d'entretien de la moto, en fichier texte dans Documents (pour comparer, revendre, garder)
+	bool exporterCarnet(char* cheminSortie, size_t tailleSortie)
+	{
+		if (!g_dossier[0] || !g_motoConnue) { afficherMessage(L("AUCUNE MOTO CHARGÉE", "NO BIKE LOADED"), ATTENTION, 3000); return false; }
+		char nom[80];
+		snprintf(nom, sizeof(nom), "%s", g_event.m_szBikeName[0] ? g_event.m_szBikeName : "moto");
+		for (char* c = nom; *c; ++c) if (strchr("\\/:*?\"<>|", *c) || static_cast<unsigned char>(*c) < 32) *c = '_';
+		char chemin[MAX_PATH];
+		snprintf(chemin, sizeof(chemin), "%s\\%s%s.txt", g_dossier, L("carnet_", "service_book_"), nom);
+		FILE* f = fopen(chemin, "w");
+		if (!f) { afficherMessage(L("CARNET : ÉCRITURE IMPOSSIBLE", "SERVICE BOOK: CANNOT WRITE"), NEGATIF, 3000); return false; }
+		char date[32]; dateCourte(date, sizeof(date));
+		fprintf(f, "%s - %s\n", L("CARNET D'ENTRETIEN", "SERVICE BOOK"), g_event.m_szBikeName);
+		fprintf(f, "MXB Engine & Tyre Damage %s - %s %s\n\n", VERSION_MOD, L("exporté le", "exported on"), date);
+		fprintf(f, "%s : %s\n", L("Moteur", "Engine"), typeMoteurEffectif() == MOTEUR_4T ? L("4 temps", "4-stroke") : L("2 temps", "2-stroke"));
+		fprintf(f, "%s : %.1f h / %.0f km\n", L("Heures / km", "Hours / km"), g_heuresTotal, g_distanceVie);
+		const float intervalle = profilDe(typeMoteurEffectif()).heuresRevision;
+		fprintf(f, "%s : %.1f h (%s %.1f h)\n", L("Depuis la révision", "Since service"), g_heuresRevision, L("révision toutes les", "service every"), intervalle);
+		fprintf(f, "%s : %d / %d / %d\n", L("Chutes / crevaisons / casses moteur", "Crashes / flats / engine failures"), g_chutesVie, g_crevaisonsVie, g_cassesMoteurVie);
+		fprintf(f, "%s : %d / %d cr\n\n", L("Entretiens / dépenses", "Services / spending"), g_entretiensVie, g_depensesVie);
+		fprintf(f, "%s\n", L("ÉTAT DES PIÈCES", "PARTS"));
+		for (int i = 0; i < NB_PIECES; ++i) {
+			char etat[32] = "";
+			etatPiece(i, etat, sizeof(etat));
+			fprintf(f, "  %-28s %-14s %s\n", N(NOMS_PIECES, i), etat, nomQualite(qualitePosee(BITS_PIECES[i])));
+		}
+		fprintf(f, "\n%s\n", L("TRAVAUX (CETTE MOTO)", "WORK (THIS BIKE)"));
+		int nb = 0;
+		for (int i = 0; i < g_nbHistoAtelier; ++i) {
+			char d[24] = "", moto[48] = "", quoi[48] = ""; int cout = 0;
+			sscanf(g_histoAtelier[i].texte, "%23[^|]|%47[^|]|%47[^|]|%d", d, moto, quoi, &cout);
+			if (strncmp(moto, g_event.m_szBikeName, 40)) continue;
+			fprintf(f, "  %-12s %-40s %d cr\n", d, quoi, cout); ++nb;
+		}
+		if (!nb) fprintf(f, "  -\n");
+		fprintf(f, "\n%s\n", L("CHUTES (CETTE MOTO)", "CRASHES (THIS BIKE)"));
+		nb = 0;
+		for (int i = 0; i < g_nbHistoChutes; ++i) {
+			char d[24] = "", moto[48] = ""; float kmh = 0.0f; int grav = 0, masque = 0;
+			sscanf(g_histoChutes[i].texte, "%23[^|]|%47[^|]|%f|%d|%d", d, moto, &kmh, &grav, &masque);
+			if (strncmp(moto, g_event.m_szBikeName, 40)) continue;
+			fprintf(f, "  %-12s %3.0f km/h\n", d, kmh); ++nb;
+		}
+		if (!nb) fprintf(f, "  -\n");
+		const bool ok = fclose(f) == 0;
+		journal("Carnet exporté : %s", chemin);
+		char msg[160];
+		snprintf(msg, sizeof(msg), L("CARNET EXPORTÉ DANS DOCUMENTS : %.60s", "SERVICE BOOK EXPORTED TO DOCUMENTS: %.60s"), strrchr(chemin, '\\') + 1);
+		afficherMessage(msg, ok ? POSITIF : NEGATIF, 5000);
+		if (cheminSortie && tailleSortie) snprintf(cheminSortie, tailleSortie, "%s", chemin);
+		return ok;
 	}
 
 	// Dessine les lignes du bilan entre x0 et x1, à partir de y ; retourne le bas

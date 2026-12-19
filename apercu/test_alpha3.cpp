@@ -136,6 +136,24 @@ int main(){
         g_terrainChoix = avant; majTerrain();
         std::cout << "OK: track terrain changes engine, clutch and brake wear, with a start message.\n";
     }
+    {   // 3.1 : carnet d'entretien exporté en fichier texte
+        char chemin[MAX_PATH] = "", dossierAvant[MAX_PATH];
+        snprintf(dossierAvant, sizeof dossierAvant, "%s", g_dossier);
+        const bool motoAvant = g_motoConnue;
+        snprintf(g_dossier, sizeof g_dossier, "."); g_motoConnue = true;
+        snprintf(g_event.m_szBikeName, sizeof g_event.m_szBikeName, "Test 450/FC");
+        const bool ok = exporterCarnet(chemin, sizeof chemin);
+        snprintf(g_dossier, sizeof g_dossier, "%s", dossierAvant); g_motoConnue = motoAvant;
+        {
+            assert(ok && chemin[0]);
+            FILE* f = fopen(chemin, "r"); assert(f);
+            char ligne[256]; int n = 0; bool pieces = false;
+            while (fgets(ligne, sizeof ligne, f)) { ++n; if (strstr(ligne, "PARTS") || strstr(ligne, "PI")) pieces = true; }
+            fclose(f); remove(chemin);
+            assert(n > NB_PIECES && pieces);
+            std::cout << "OK: service book exported (" << n << " lines).\n";
+        }
+    }
     g_cfg.perfQualite = 0;   // 3.1 : les tests d'usure mesurent les gaz sans la qualité des pièces (testée plus bas)
     g_modele.restaurer(80.0f, false, false);
     assert(diagnosticGaz().cause == CauseGaz::Moteur && near(diagnosticGaz().usure, 0.75f));
