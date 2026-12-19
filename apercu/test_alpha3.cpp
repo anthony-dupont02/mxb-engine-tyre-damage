@@ -154,6 +154,7 @@ int main(){
             assert(n > NB_PIECES && pieces);
             std::cout << "OK: service book exported (" << n << " lines).\n";
         }
+    }
     {   // 3.1 : liaison MXRP Ragdoll (sans le ragdoll : chute comme avant ; avec : on attend sa chute)
         g_cfg.actif = 1; g_niveauPilote = 2; g_cfg.liaisonRagdoll = true;
         g_pilote.blessures.clear(); g_pilote.fixerFatigue(0.0f);
