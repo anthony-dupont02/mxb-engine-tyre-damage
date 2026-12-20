@@ -71,13 +71,13 @@ int main(){
     int seen[NB_LIGNES]{}; int menuChecks=0;
     for(int hu=0;hu<4;++hu){ const int h0=g_cfg.hudUnique; g_cfg.hudUnique=hu; assert(MENU_Y+hauteurMenu()<1.0f);   // 3.1 : lignes masquées selon la disposition
         for(int o=0;o<NB_ONGLETS;++o){ changerOnglet(o); for(int e=premiereLigne(o);e<finLignes(o);++e){ if(!ligneVisible(e)) continue;
-            bool g2=false; assert(yElement(e)+MENU_LIGNE<yBoutons()); assert(elementSous(xContenu()+0.02f,yElement(e)+MENU_LIGNE/2,g2)==e); } }
+            bool g2=false; assert(yElement(e)+MENU_LIGNE<yBoutons()); assert(elementSous((estTuile(e)?xTuile(e):xContenu())+0.02f,yElement(e)+MENU_LIGNE/2,g2)==e); } }
         g_cfg.hudUnique=h0; }
     for(int o=0;o<NB_ONGLETS;++o){
         changerOnglet(o); for(int e=premiereLigne(o);e<finLignes(o);++e){
             ++seen[e]; assert(ongletDe(e)==o); if(!ligneVisible(e)) continue; assert(yElement(e)+MENU_LIGNE<yBoutons());
-            bool gauche=false; assert(elementSous(xContenu()+0.02f,yElement(e)+MENU_LIGNE/2,gauche)==e);
-            assert(elementSous(xOnglet(o)+0.01f,yElement(e)+MENU_LIGNE/2,gauche)==-1);
+            bool gauche=false; assert(elementSous((estTuile(e)?xTuile(e):xContenu())+0.02f,yElement(e)+MENU_LIGNE/2,gauche)==e);
+            assert(elementSous(xFamille(0)+0.01f,yFamilles()+0.01f,gauche)==-1);   // 3.1 : les familles ne sont pas des lignes
         }
         bool gauche=false; assert(elementSous(xBouton(EL_REPARER)+0.01f,yBoutons()+MENU_BOUTON/2,gauche)==EL_REPARER);
         for(int lang=0;lang<NB_LANGUES;++lang)for(int eco=0;eco<2;++eco){

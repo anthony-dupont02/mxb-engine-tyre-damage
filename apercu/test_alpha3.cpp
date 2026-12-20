@@ -179,6 +179,64 @@ int main(){
         g_cfg.courseVirtuelle = false; g_course.arreter(); g_cfg.economie = 0; g_credits = 0; g_finClassementCourse = 0;
         std::cout << "OK: virtual riders race (rolling start, reference lap, finish, prize, abandon, best lap).\n";
     }
+    {   // 3.1 : championnat virtuel dans le mod : une course = une manche, prime de fin
+        g_cfg.actif = 1; g_cfg.economie = 1; g_cfg.courseVirtuelle = false; g_cfg.coursePilotes = 8; g_cfg.courseNiveau = 0; g_cfg.courseTours = 2;
+        g_champ.arreter();
+        modifierElement(EL_CHAMP_VIRTUEL, 1);
+        assert(g_champ.manches == 4 && g_champ.nb == 8 && g_cfg.courseVirtuelle);
+        modifierElement(EL_CHAMP_VIRTUEL, -1); modifierElement(EL_CHAMP_VIRTUEL, -1);
+        assert(g_champ.manches == champ::MANCHES[champ::NB_CHOIX - 1]);
+        g_champ.demarrer(1, 8, 0, 77);
+        g_meilleurTour = 100.0f; g_course.arreter(); preparerCourseVirtuelle();
+        for (int i = 0; i < 8; ++i) assert(!strcmp(g_course.pilote(i).nom, g_champ.nom(i)));
+        tourCourseVirtuelle(130000, true);
+        for (int k = 0; k < 950; ++k) g_course.avancer(0.1f);
+        tourCourseVirtuelle(95000, true);
+        const int credits = g_credits;
+        for (int k = 0; k < 950; ++k) g_course.avancer(0.1f);
+        tourCourseVirtuelle(95000, true);   // arrivée : 1re manche et fin du championnat
+        assert(g_champ.fini() && g_champ.courue == 1 && g_champ.points[8] == 25 && g_champ.rangJoueur() == 1);
+        assert(g_credits == credits + g_primeCourse + champ::PRIME_FIN[0]);
+        changerOnglet(ONGLET_CHAMP); g_nq = g_ns = 0; dessinerMenu(0, 0, false); geom(MENU_X, MENU_Y, MENU_L, hauteurMenu());
+        assert(remplirChampionnat() >= 10);
+        g_cfg.coursePilotes = 10; modifierElement(EL_COURSE_PILOTES, 1);   // la grille change : championnat recommencé
+        assert(g_champ.courue == 0 && g_champ.points[g_champ.nb] == 0);
+        g_champ.arreter(); g_cfg.courseVirtuelle = false; g_course.arreter(); g_cfg.economie = 0; g_credits = 0; g_finClassementCourse = 0; g_cfg.coursePilotes = 12;
+        std::cout << "OK: virtual championship (same rivals, points, end bonus, restart on new grid).\n";
+    }
+    {   // 3.1 : menu v2 : familles, favoris (F), profils, tuiles
+        for (int o = 0; o < NB_ONGLETS; ++o) assert(familleDe(o) == (o < ONGLET_CHAMP ? 0 : o < ONGLET_CARRIERE ? 1 : o < ONGLET_FAVORIS ? 2 : 3));
+        g_nbFavoris = 0;
+        basculerFavori(EL_ECONOMIE); basculerFavori(EL_VIBRATIONS);
+        assert(g_nbFavoris == 2 && estFavori(EL_ECONOMIE) && ligneVisible(EL_FAV_0 + 1) && !ligneVisible(EL_FAV_0 + 2));
+        const int eco = g_cfg.economie; modifierElement(EL_FAV_0, 1); assert(g_cfg.economie == !eco); modifierElement(EL_FAV_0, 1);
+        char cle[96]; cleFavori(EL_ECONOMIE, cle, sizeof(cle));
+        g_langue = 3; char cle2[96]; cleFavori(EL_ECONOMIE, cle2, sizeof(cle2)); g_langue = 0;
+        assert(!strcmp(cle, cle2));   // clé en français quelle que soit la langue
+        basculerFavori(EL_FAV_0);     // retire Économie depuis la page des favoris
+        assert(g_nbFavoris == 1 && g_favoris[0] == EL_VIBRATIONS);
+        basculerFavori(EL_PIECE_0); assert(g_nbFavoris == 1);   // une pièce ne se met pas en favori
+        for (int e = EL_PRESET; e < EL_PRESET + 8 && g_nbFavoris < NB_FAVORIS; ++e) if (!estFavori(e)) basculerFavori(e);
+        assert(g_nbFavoris == NB_FAVORIS);
+        sauverFavoris(); char chemin[MAX_PATH]; cheminIni(chemin, sizeof(chemin));
+        int avant[NB_FAVORIS]; std::copy(g_favoris, g_favoris + NB_FAVORIS, avant);
+        g_nbFavoris = 0; chargerFavoris(chemin);
+        assert(g_nbFavoris == NB_FAVORIS && std::equal(avant, avant + NB_FAVORIS, g_favoris));
+        changerOnglet(ONGLET_FAVORIS);
+        for (int lang = 0; lang < NB_LANGUES; ++lang) { g_langue = lang; g_nq = g_ns = 0; dessinerMenu(0, 0, false); geom(MENU_X, MENU_Y, MENU_L, hauteurMenu()); }
+        g_langue = 0; g_nbFavoris = 0;
+        appliquerProfil(0); assert(profilActuel() == 0);
+        appliquerProfil(2); assert(profilActuel() == 2 && g_cfg.economie);
+        modifierElement(EL_PROFIL, 1); assert(profilActuel() == 0);
+        appliquerPrereglage(1); assert(profilActuel() == -1);
+        bool gauche = false;
+        changerOnglet(ONGLET_DIFFICULTE);
+        assert(elementSous(xTuile(EL_FREINS) + 0.005f, yElement(EL_FREINS) + 0.01f, gauche) == EL_FREINS && gauche);
+        assert(elementSous(xTuile(EL_FREINS) + lTuile() - 0.005f, yElement(EL_FREINS) + 0.01f, gauche) == EL_FREINS && !gauche);
+        assert(yElement(EL_MOTEUR) == yElement(EL_FREINS) && yElement(EL_EMBRAYAGE) > yElement(EL_MOTEUR) && yElement(EL_TYPE) >= basElement(EL_CHUTES));
+        g_cfg.economie = 0;
+        std::cout << "OK: menu v2 (4 families, favourites with F, game profiles, part tiles).\n";
+    }
     g_cfg.perfQualite = 0;   // 3.1 : les tests d'usure mesurent les gaz sans la qualité des pièces (testée plus bas)
     g_modele.restaurer(80.0f, false, false);
     assert(diagnosticGaz().cause == CauseGaz::Moteur && near(diagnosticGaz().usure, 0.75f));
@@ -455,13 +513,13 @@ int main(){
     int seen[NB_LIGNES]{}; int menuChecks=0;
     for(int hu=0;hu<4;++hu){ const int h0=g_cfg.hudUnique; g_cfg.hudUnique=hu; assert(MENU_Y+hauteurMenu()<1.0f);   // 3.1 : lignes masquées selon la disposition
         for(int o=0;o<NB_ONGLETS;++o){ changerOnglet(o); for(int e=premiereLigne(o);e<finLignes(o);++e){ if(!ligneVisible(e)) continue;
-            bool g2=false; assert(yElement(e)+MENU_LIGNE<yBoutons()); assert(elementSous(xContenu()+0.02f,yElement(e)+MENU_LIGNE/2,g2)==e); } }
+            bool g2=false; assert(yElement(e)+MENU_LIGNE<yBoutons()); assert(elementSous((estTuile(e)?xTuile(e):xContenu())+0.02f,yElement(e)+MENU_LIGNE/2,g2)==e); } }
         g_cfg.hudUnique=h0; }
     for(int o=0;o<NB_ONGLETS;++o){
         changerOnglet(o); for(int e=premiereLigne(o);e<finLignes(o);++e){
             ++seen[e]; assert(ongletDe(e)==o); if(!ligneVisible(e)) continue; assert(yElement(e)+MENU_LIGNE<yBoutons());
-            bool gauche=false; assert(elementSous(xContenu()+0.02f,yElement(e)+MENU_LIGNE/2,gauche)==e);
-            assert(elementSous(xOnglet(o)+0.01f,yElement(e)+MENU_LIGNE/2,gauche)==-1);
+            bool gauche=false; assert(elementSous((estTuile(e)?xTuile(e):xContenu())+0.02f,yElement(e)+MENU_LIGNE/2,gauche)==e);
+            assert(elementSous(xFamille(0)+0.01f,yFamilles()+0.01f,gauche)==-1);   // 3.1 : les familles ne sont pas des lignes
         }
         bool gauche=false; assert(elementSous(xBouton(EL_REPARER)+0.01f,yBoutons()+MENU_BOUTON/2,gauche)==EL_REPARER);
         for(int lang=0;lang<NB_LANGUES;++lang)for(int eco=0;eco<2;++eco){

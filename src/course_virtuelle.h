@@ -59,7 +59,15 @@ namespace course
 		}
 	};
 
-	struct Ligne { int place; const char* nom; float temps; bool joueur; };
+	struct Ligne { int place; const char* nom; float temps; bool joueur; int indice = -1; };   // indice = pilote virtuel (-1 = joueur)
+
+	// Ordre des noms tiré d'une graine (championnat : mêmes rivaux à chaque manche)
+	inline void ordreNoms(uint32_t graine, int ordre[30])
+	{
+		Hasard h(graine * 2654435761u + 29u);
+		for (int i = 0; i < 30; ++i) ordre[i] = i;
+		for (int i = 29; i > 0; --i) { const int j = static_cast<int>(h() * (i + 1)) % (i + 1); std::swap(ordre[i], ordre[j]); }
+	}
 
 	class Course
 	{
@@ -67,8 +75,10 @@ namespace course
 		enum Etat { ARRET = 0, REFERENCE, ATTENTE, EN_COURSE, TERMINEE };
 
 		// Prépare la grille. refTour = meilleur tour du joueur sur la piste (s) ; 0 = à faire d'abord.
-		void preparer(int nbPilotes, int niveau, int nbTours, float refTour, uint32_t graine)
+		// graineGrille != 0 : noms et rythmes fixés par cette graine (championnat), seuls les tours changent.
+		void preparer(int nbPilotes, int niveau, int nbTours, float refTour, uint32_t graine, uint32_t graineGrille = 0)
 		{
+			m_graineGrille = graineGrille;
 			m_nb = std::clamp(nbPilotes, 1, MAX_PILOTES);
 			m_niveau = std::clamp(niveau, 0, NB_NIVEAUX - 1);
 			m_nbTours = std::clamp(nbTours, 1, MAX_TOURS);
@@ -133,7 +143,7 @@ namespace course
 		int classement(Ligne* l, int max) const
 		{
 			int n = 0;
-			for (int i = 0; i < m_nb && n < max; ++i) l[n++] = Ligne{0, m_pilotes[i].nom, m_pilotes[i].cumul[m_nbTours], false};
+			for (int i = 0; i < m_nb && n < max; ++i) l[n++] = Ligne{0, m_pilotes[i].nom, m_pilotes[i].cumul[m_nbTours], false, i};
 			if (n < max) l[n++] = Ligne{0, nullptr, m_tempsFinal, true};
 			std::sort(l, l + n, [](const Ligne& a, const Ligne& b) { return a.temps < b.temps; });
 			for (int i = 0; i < n; ++i) l[i].place = i + 1;
@@ -154,14 +164,18 @@ namespace course
 			Hasard h(m_graine * 2654435761u + 17u);
 			// Noms tirés sans doublon
 			int ordre[30];
-			for (int i = 0; i < 30; ++i) ordre[i] = i;
-			for (int i = 29; i > 0; --i) { const int j = static_cast<int>(h() * (i + 1)) % (i + 1); std::swap(ordre[i], ordre[j]); }
+			if (m_graineGrille) ordreNoms(m_graineGrille, ordre);
+			else {
+				for (int i = 0; i < 30; ++i) ordre[i] = i;
+				for (int i = 29; i > 0; --i) { const int j = static_cast<int>(h() * (i + 1)) % (i + 1); std::swap(ordre[i], ordre[j]); }
+			}
+			Hasard hg(m_graineGrille * 2246822519u + 3u);
 			const float lo = RYTHME_MIN[m_niveau], hi = RYTHME_MAX[m_niveau];
 			for (int i = 0; i < m_nb; ++i) {
 				Pilote& p = m_pilotes[i];
 				snprintf(p.nom, sizeof(p.nom), "%s", nomPilote(ordre[i]));
 				const float u = m_nb > 1 ? static_cast<float>(i) / (m_nb - 1) : 0.5f;
-				p.rythme = m_ref * (lo + (hi - lo) * u) * (1.0f + 0.005f * h.normal());
+				p.rythme = m_ref * (lo + (hi - lo) * u) * (1.0f + 0.005f * (m_graineGrille ? hg.normal() : h.normal()));
 				p.incidents = 0; p.cumul[0] = 0.0f;
 				for (int k = 0; k < m_nbTours; ++k) {
 					float t = p.rythme * (1.0f + 0.012f * h.normal());
@@ -189,7 +203,7 @@ namespace course
 		Etat m_etat = ARRET;
 		Pilote m_pilotes[MAX_PILOTES];
 		int m_nb = 12, m_niveau = 0, m_nbTours = 8, m_toursJoueur = 0;
-		uint32_t m_graine = 1;
+		uint32_t m_graine = 1, m_graineGrille = 0;
 		float m_ref = 0.0f, m_horloge = 0.0f, m_tempsLigne = 0.0f, m_tempsFinal = 0.0f;
 	};
 }

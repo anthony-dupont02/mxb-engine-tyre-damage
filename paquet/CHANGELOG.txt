@@ -4,13 +4,28 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
-- Contrats de sponsors (onglet SAISON) : 3 offres par saison (marques
+- Nouveau menu : 4 familles en haut (MOTO, COURSE, CARRIERE, REGLAGES) et
+  leurs sous-onglets, a la place de la colonne de 15 onglets. Page Up / Page
+  Down change de famille, Tab passe au sous-onglet suivant.
+- Favoris : touche F sur un reglage (dans n'importe quel onglet) pour
+  l'epingler dans REGLAGES > FAVORIS (8 au maximum, retenus d'une session a
+  l'autre). Profils de jeu en un clic : Loisir, Realiste, Pro (Pro active
+  l'economie).
+- Onglet CASSE (ex-DIFFICULTE) : les six pieces en tuiles (moteur, pneus,
+  freins, embrayage, chaine, chutes). Ligne d'aide en bas du menu pour les
+  reglages principaux. Style "race team" pour le menu et le tableau de bord.
+- Championnat virtuel (COURSE > CHAMPIONNAT) : 4 a 12 manches contre les
+  pilotes virtuels, les memes rivaux toute la saison, points 25-22-20...
+  pour tout le monde, classement general, prime a chaque manche et prime de
+  fin pour le podium (1500 / 1000 / 700 cr, avec l'economie). Changer le
+  nombre de pilotes ou le niveau recommence le championnat.
+- Contrats de sponsors (CARRIERE > SAISON) : 3 offres par saison (marques
   inventees), un contrat a la fois : sorties sans casse moteur, km sans
   crevaison, top 5 en course virtuelle, sorties sans chute, km dans le sable
   ou la boue. Reussi : prime en credits (avec l'economie).
 - Pression des pneus : la valeur tient dans le menu dans toutes les langues
   (l'unite bar passe dans le libelle).
-- Pilotes virtuels hors ligne (onglet OBJECTIFS) : 4 a 20 pilotes, niveau
+- Pilotes virtuels hors ligne (COURSE > CHAMPIONNAT) : 4 a 20 pilotes, niveau
   Amateur / Pro / Elite, 2 a 15 tours. Depart lance a la ligne ; leurs temps
   partent de ton meilleur tour sur la piste (sinon un tour chrono d'abord).
   Panneau en course (place, ecarts), classement a l'arrivee et prime en
@@ -89,13 +104,27 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
-- Sponsor contracts (SEASON tab): 3 offers per season (made-up brands), one
+- New menu: 4 families at the top (BIKE, RACING, CAREER, SETTINGS) and their
+  sub-tabs, instead of the column of 15 tabs. Page Up / Page Down changes
+  family, Tab goes to the next sub-tab.
+- Favourites: press F on a setting (in any tab) to pin it in SETTINGS >
+  FAVOURITES (8 at most, kept between sessions). One-click game profiles:
+  Casual, Realistic, Pro (Pro turns the economy on).
+- DAMAGE tab (formerly DIFFICULTY): the six parts as tiles (engine, tyres,
+  brakes, clutch, chain, crashes). Help line at the bottom of the menu for the
+  main settings. "Race team" style for the menu and the dashboard.
+- Virtual championship (RACING > CHAMPIONSHIP): 4 to 12 rounds against the
+  virtual riders, same rivals all season, 25-22-20... points for everyone,
+  standings, a prize each round and an end bonus for the podium (1500 / 1000
+  / 700 cr, with the economy). Changing the number of riders or the level
+  restarts the championship.
+- Sponsor contracts (CAREER > SEASON): 3 offers per season (made-up brands), one
   contract at a time: rides without engine failure, km without a flat, top 5
   in virtual races, rides without a crash, km in sand or mud. Done: prize
   money (with the economy).
 - Tyre pressure: the value fits the menu in every language (the bar unit
   moved to the label).
-- Offline virtual riders (GOALS tab): 4 to 20 riders, Amateur / Pro / Elite,
+- Offline virtual riders (RACING > CHAMPIONSHIP): 4 to 20 riders, Amateur / Pro / Elite,
   2 to 15 laps. Rolling start at the line; their lap times come from your
   best lap on the track (or a timed lap first). Live panel (position, gaps),
   results at the finish and prize money. The riders are not visible on the

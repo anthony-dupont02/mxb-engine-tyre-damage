@@ -14,6 +14,7 @@
 #include "pression.h"
 #include "course_virtuelle.h"
 #include "sponsors.h"
+#include "championnat.h"
 #include "pont.h"
 #include <cstring>
 #include "entretien.h"
@@ -385,6 +386,31 @@ int main()
 		Course a, b; a.preparer(10, NIVEAU_PRO, 5, 80.0f, 42); b.preparer(10, NIVEAU_PRO, 5, 80.0f, 42);
 		for (int i = 0; i < 10; ++i) VERIFIER(a.pilote(i).cumul[5] == b.pilote(i).cumul[5]);
 		printf("Course virtuelle : OK\n");
+	}
+	// 21g. 3.1 : championnat virtuel (mêmes rivaux, points, classement, prime de fin)
+	{
+		using namespace course;
+		champ::Championnat c;
+		c.demarrer(2, 6, NIVEAU_PRO, 1234);
+		VERIFIER(c.enCours() && !c.fini() && c.rangJoueur() == 1);
+		Course a, b;
+		a.preparer(6, NIVEAU_PRO, 3, 90.0f, 1, c.graine); b.preparer(6, NIVEAU_PRO, 3, 90.0f, 99, c.graine);
+		for (int i = 0; i < 6; ++i) VERIFIER(!strcmp(a.pilote(i).nom, b.pilote(i).nom) && !strcmp(a.pilote(i).nom, c.nom(i)));   // mêmes rivaux
+		bool different = false;
+		for (int i = 0; i < 6; ++i) different |= a.pilote(i).cumul[3] != b.pilote(i).cumul[3];
+		VERIFIER(different);   // mais d'autres tours à chaque manche
+		Ligne l[7];
+		for (int i = 0; i < 6; ++i) l[i] = Ligne{i + 2, a.pilote(i).nom, 0.0f, false, i};
+		l[6] = Ligne{1, nullptr, 0.0f, true};
+		VERIFIER(c.compter(l, 7) == 25 && c.points[6] == 25 && c.points[0] == 22 && c.victoires == 1 && c.podiums == 1);
+		for (int i = 0; i < 6; ++i) l[i].place = i + 1;
+		l[6].place = 7;   // 7e : 14 points
+		VERIFIER(c.compter(l, 7) == 14 && c.fini() && c.points[0] == 47 && c.points[6] == 39);
+		VERIFIER(c.rangJoueur() == 3 && c.primeFin() == champ::PRIME_FIN[2]);   // 47, 42, puis toi (39)
+		VERIFIER(c.compter(l, 7) == -1 && c.courue == 2);   // fini : plus rien ne compte
+		champ::Rang r[champ::MAX]; VERIFIER(c.classement(r) == 7 && r[0].indice == 0 && r[1].indice == 1 && r[2].indice == 6);
+		c.arreter(); VERIFIER(!c.actif() && c.primeFin() == 0);
+		printf("Championnat virtuel : OK\n");
 	}
 	// 21f. 3.1 : contrats de sponsors
 	{

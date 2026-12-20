@@ -26,11 +26,14 @@ Uninstall: UNINSTALL.bat (puts the game's controller plugin back, then
 offers to also remove your settings, reports and _auto setups).
 
 GETTING STARTED
-- Ctrl+F8 opens the menu. DIFFICULTY tab: pick a preset (Arcade, Simulation
+- Ctrl+F8 opens the menu: 4 families at the top (BIKE, RACING, CAREER,
+  SETTINGS). SETTINGS > FAVOURITES: pick a profile (Casual, Realistic, Pro);
+  press F on any setting to pin it there. SETTINGS > DAMAGE: pick a
+  preset (Arcade, Simulation
   or Hardcore), then change any setting you like.
 - Ctrl+F12 repairs (or in the pits, depending on the "Repair" setting).
 - Key 5: SetupPilot setup sheet on track (can be changed).
-- Every key can be changed in the CONTROLS tab.
+- Every key can be changed in SETTINGS > CONTROLS.
 
 KEEPING WEAR FROM ONE TRACK TO THE NEXT
 Wear is always saved, but the bike can be repaired automatically each
@@ -38,7 +41,7 @@ time you leave the pits (so also when you change track):
 - "Race mode: Yes" always repairs in the pits;
 - "Repair: Key + pits" also repairs in the pits;
 - with "Economy: No", that repair is free and complete.
-To keep wear, DIFFICULTY tab:
+To keep wear, SETTINGS > DAMAGE:
 - "Race mode" -> No;
 - "Repair" -> "Quick key" (you only repair with your key).
 Or "Economy" -> Yes: in the pits only the parts you bought are fitted

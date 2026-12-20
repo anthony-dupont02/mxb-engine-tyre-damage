@@ -43,6 +43,7 @@
 #include "terrain.h"   // 3.0 RC6 : sable, boue, sol dur, supercross
 #include "pont.h"    // 2.1 : état partagé avec les autres plugins
 #include "course_virtuelle.h"   // 3.1 : course contre des pilotes virtuels
+#include "championnat.h"       // 3.1 : championnat contre les pilotes virtuels
 #include "sponsors.h"          // 3.1 : contrats de sponsors
 #include "setuppilot/lab.h"   // SetupPilot MX (analyse des suspensions), intégré (2.0)
 #include "traductions.h"
@@ -251,6 +252,7 @@ namespace
 	bool g_rodageAnnonce[rodage::NB] = {true, true};
 	bool exporterCarnet(char* cheminSortie = nullptr, size_t tailleSortie = 0);   // 3.1
 	course::Course g_course;           // 3.1 : pilotes virtuels
+	champ::Championnat g_champ;        // 3.1 : championnat virtuel (mêmes rivaux toute la saison)
 	sponsors::Suivi g_sponsor;         // 3.1 : contrat de sponsor en cours
 	FacteursTerrain g_fTerrain;      // 3.0 RC6 (ici depuis 3.1 : sert à facteurUsure)
 	bool g_terrainAnnonce = false;   // 3.1
@@ -1670,6 +1672,14 @@ namespace
 			const char* const cles[5] = {"manches", "manches_courues", "points", "victoires", "podiums"};
 			for (int k = 0; k < 5; ++k) { snprintf(v, sizeof(v), "%d", champ[k]); WritePrivateProfileStringA("saison", cles[k], v, chemin); }
 		}
+		{	// 3.1 : championnat virtuel
+			const int val[7] = {g_champ.manches, g_champ.courue, g_champ.nb, g_champ.niveau, static_cast<int>(g_champ.graine & 0x7FFFFFFF), g_champ.victoires, g_champ.podiums};
+			const char* const cles[7] = {"manches", "courue", "pilotes", "niveau", "graine", "victoires", "podiums"};
+			for (int k = 0; k < 7; ++k) { snprintf(v, sizeof(v), "%d", val[k]); WritePrivateProfileStringA("championnat_virtuel", cles[k], v, chemin); }
+			char pts[256] = "";
+			for (int k = 0; k <= g_champ.nb; ++k) { char b[16]; snprintf(b, sizeof(b), k ? ",%d" : "%d", g_champ.points[k]); strncat(pts, b, sizeof(pts) - strlen(pts) - 1); }
+			WritePrivateProfileStringA("championnat_virtuel", "points", pts, chemin);
+		}
 		snprintf(v, sizeof(v), "%.2f", g_stockCarburant); WritePrivateProfileStringA("carburant", "stock_litres", v, chemin);
 		snprintf(v, sizeof(v), "%.3f", g_stockHuile2T);  WritePrivateProfileStringA("carburant", "stock_huile_2t", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_detteCarburant);  WritePrivateProfileStringA("carburant", "dette", v, chemin);
@@ -1958,6 +1968,23 @@ namespace
 		g_saison.victoires = std::clamp(static_cast<int>(GetPrivateProfileIntA("saison", "victoires", 0, chemin)), 0, 40);
 		g_saison.podiums = std::clamp(static_cast<int>(GetPrivateProfileIntA("saison", "podiums", 0, chemin)), 0, 40);
 		g_saison.carburant = std::max(0, static_cast<int>(GetPrivateProfileIntA("saison", "carburant", 0, chemin)));   // Bêta 3.4
+		{	// 3.1 : championnat virtuel
+			const int m = std::clamp(static_cast<int>(GetPrivateProfileIntA("championnat_virtuel", "manches", 0, chemin)), 0, 40);
+			g_champ.demarrer(m, static_cast<int>(GetPrivateProfileIntA("championnat_virtuel", "pilotes", 12, chemin)),
+			                 static_cast<int>(GetPrivateProfileIntA("championnat_virtuel", "niveau", 1, chemin)),
+			                 static_cast<uint32_t>(GetPrivateProfileIntA("championnat_virtuel", "graine", 1, chemin)));
+			g_champ.courue = std::clamp(static_cast<int>(GetPrivateProfileIntA("championnat_virtuel", "courue", 0, chemin)), 0, m);
+			g_champ.victoires = std::clamp(static_cast<int>(GetPrivateProfileIntA("championnat_virtuel", "victoires", 0, chemin)), 0, 40);
+			g_champ.podiums = std::clamp(static_cast<int>(GetPrivateProfileIntA("championnat_virtuel", "podiums", 0, chemin)), 0, 40);
+			char pts[256]; GetPrivateProfileStringA("championnat_virtuel", "points", "", pts, sizeof(pts), chemin);
+			const char* q = pts;
+			for (int k = 0; k <= g_champ.nb && *q; ++k) {
+				g_champ.points[k] = std::clamp(atoi(q), 0, 2000);
+				q = strchr(q, ',');
+				if (!q) break;
+				++q;
+			}
+		}
 		g_stockCarburant = std::clamp(static_cast<float>(lireDouble("carburant", "stock_litres", 0.0, chemin)), 0.0f, 10000.0f);
 		g_stockHuile2T = std::clamp(static_cast<float>(lireDouble("carburant", "stock_huile_2t", 0.0, chemin)), 0.0f, 1000.0f);
 		g_detteCarburant = std::clamp(static_cast<int>(GetPrivateProfileIntA("carburant", "dette", 0, chemin)), 0, 1000000);
@@ -2892,11 +2919,14 @@ namespace
 		EL_SUSP_0, EL_SUSP_DERNIERE = EL_SUSP_0 + NB_SUSP - 1, EL_PRESSION_AV, EL_PRESSION_AR,   /* 3.1 : pression des pneus */
 		// Onglet OBJECTIFS
 		EL_A4_OBJECTIF, EL_A4_CIBLE, EL_A4_GAIN, EL_A4_BARRE, EL_A4_DETAILS, EL_A4_NOTIF,
-		EL_COURSE_ACTIVE, EL_COURSE_PILOTES, EL_COURSE_NIVEAU, EL_COURSE_TOURS,   /* 3.1 : pilotes virtuels */
+		// Onglet CHAMPIONNAT (3.1) : championnat virtuel, pilotes virtuels, manches en ligne
+		EL_CHAMP_VIRTUEL, EL_COURSE_ACTIVE, EL_COURSE_PILOTES, EL_COURSE_NIVEAU, EL_COURSE_TOURS, EL_CHAMPIONNAT,
 		// Onglet SAISON (ex-HISTORIQUE, 3.2)
-		EL_BUDGET, EL_CHAMPIONNAT, EL_MECANO, EL_CARNET, EL_SPONSOR_0, EL_SPONSOR_DERNIER = EL_SPONSOR_0 + sponsors::NB_OFFRES - 1, EL_NOUVELLE_SAISON,   /* 3.1 : mécanicien d'équipe */
-		// Onglet DIFFICULTÉ (ex-CASSE)
-		EL_PRESET, EL_ACTIF, EL_STAND, EL_MOTEUR, EL_TYPE, EL_THERMIQUE, EL_PNEUS, EL_FREINS, EL_EMBRAYAGE, EL_CHAINE, EL_ENTRETIEN, EL_ROUES, EL_CHUTES, EL_TERRAIN,
+		EL_BUDGET, EL_MECANO, EL_CARNET, EL_SPONSOR_0, EL_SPONSOR_DERNIER = EL_SPONSOR_0 + sponsors::NB_OFFRES - 1, EL_NOUVELLE_SAISON,   /* 3.1 : mécanicien d'équipe */
+		// Onglet FAVORIS (3.1) : profil de jeu, puis les réglages épinglés avec la touche F
+		EL_PROFIL, EL_FAV_0, EL_FAV_DERNIER = EL_FAV_0 + 7,
+		// Onglet CASSE (ex-DIFFICULTÉ) ; 3.1 : les six pièces en tuiles, de EL_MOTEUR à EL_CHUTES
+		EL_PRESET, EL_ACTIF, EL_STAND, EL_MOTEUR, EL_PNEUS, EL_FREINS, EL_EMBRAYAGE, EL_CHAINE, EL_CHUTES, EL_TYPE, EL_THERMIQUE, EL_ENTRETIEN, EL_ROUES, EL_TERRAIN,
 		EL_COURSE, EL_DUREE, EL_CONSERVER, EL_ECONOMIE, EL_PERF_QUALITE,
 		// Onglet AFFICHAGE (ex-HUD + STYLE)
 		EL_WIDGET, EL_HUD_UNIQUE, EL_ENGINE_VISIBLE, EL_OMBRE, EL_TAILLE, EL_OPACITE, EL_DETAILS_MECA, EL_RIDE_VISIBLE, EL_RIDE_RAPPORT, EL_RIDE_SIZE, EL_RIDE_OPACITY, EL_ALERT_VISIBLE, EL_ALERT_SIZE, EL_ALERT_OPACITY,
@@ -2910,31 +2940,48 @@ namespace
 		EL_REPARER, EL_FERMER, NB_ELEMENTS
 	};
 	constexpr int NB_LIGNES = EL_REPARER;   // les deux derniers sont des boutons
-	constexpr int NB_ONGLETS = 15,
+	// 3.1 : menu v2. Quatre familles en haut (MOTO, COURSE, CARRIÈRE, RÉGLAGES) et leurs sous-onglets.
+	// Les onglets sont numérotés dans l'ordre d'affichage ; Tab passe au suivant.
+	constexpr int NB_ONGLETS = 17,
 		ONGLET_DASH = 0, ONGLET_ATELIER = 1, ONGLET_CARB = 2, ONGLET_PILOTE = 3, ONGLET_SUSP = 4,
-		ONGLET_BILAN = 5, ONGLET_OBJECTIFS = 6, ONGLET_CARRIERE = 7, ONGLET_TROPHEES = 8, ONGLET_HISTO = 9,
-		ONGLET_DIFFICULTE = 10, ONGLET_AFFICHAGE = 11, ONGLET_VOYANTS = 12, ONGLET_COMMANDES = 13, ONGLET_EFFETS = 14;
-	// 3.1 : familles d'onglets dans la colonne de gauche (premier onglet de chaque famille)
+		ONGLET_CHAMP = 5, ONGLET_OBJECTIFS = 6, ONGLET_BILAN = 7,
+		ONGLET_CARRIERE = 8, ONGLET_TROPHEES = 9, ONGLET_HISTO = 10,
+		ONGLET_FAVORIS = 11, ONGLET_DIFFICULTE = 12, ONGLET_AFFICHAGE = 13, ONGLET_VOYANTS = 14, ONGLET_COMMANDES = 15, ONGLET_EFFETS = 16;
+	constexpr int NB_FAMILLES = 4;
 	struct FamilleOnglets { int premier; const char* fr; const char* en; };
-	const FamilleOnglets FAMILLES[3] = {{ONGLET_DASH, "MOTO", "BIKE"}, {ONGLET_BILAN, "CARRIÈRE", "CAREER"}, {ONGLET_DIFFICULTE, "RÉGLAGES", "SETTINGS"}};
+	const FamilleOnglets FAMILLES[NB_FAMILLES] = {{ONGLET_DASH, "MOTO", "BIKE"}, {ONGLET_CHAMP, "COURSE", "RACING"},
+	                                             {ONGLET_CARRIERE, "CARRIÈRE", "CAREER"}, {ONGLET_FAVORIS, "RÉGLAGES", "SETTINGS"}};
+	struct PageMenu { int premier, fin; };   // lignes réglables [premier, fin) ; EL_REPARER = aucune
+	const PageMenu PAGES[NB_ONGLETS] = {
+		{EL_REPARER, EL_REPARER}, {EL_QUALITE, EL_CARB_ACTIF}, {EL_CARB_ACTIF, EL_PILOTE}, {EL_PILOTE, EL_SUSP_0}, {EL_SUSP_0, EL_A4_OBJECTIF},
+		{EL_CHAMP_VIRTUEL, EL_BUDGET}, {EL_A4_OBJECTIF, EL_CHAMP_VIRTUEL}, {EL_REPARER, EL_REPARER},
+		{EL_REPARER, EL_REPARER}, {EL_REPARER, EL_REPARER}, {EL_BUDGET, EL_PROFIL},
+		{EL_PROFIL, EL_PRESET}, {EL_PRESET, EL_WIDGET}, {EL_WIDGET, EL_VITESSE_VOYANTS}, {EL_VITESSE_VOYANTS, EL_TOUCHE_REPARATION},
+		{EL_TOUCHE_REPARATION, EL_VIBRATIONS}, {EL_VIBRATIONS, EL_REPARER}};
+	int familleDe(int onglet)
+	{
+		int f = 0;
+		for (int i = 0; i < NB_FAMILLES; ++i) if (onglet >= FAMILLES[i].premier) f = i;
+		return f;
+	}
+	int finFamille(int f) { return f + 1 < NB_FAMILLES ? FAMILLES[f + 1].premier : NB_ONGLETS; }
 	int ongletDe(int e)
 	{
-		return e < EL_CARB_ACTIF ? ONGLET_ATELIER : e < EL_PILOTE ? ONGLET_CARB : e < EL_SUSP_0 ? ONGLET_PILOTE : e < EL_A4_OBJECTIF ? ONGLET_SUSP
-		     : e < EL_BUDGET ? ONGLET_OBJECTIFS : e < EL_PRESET ? ONGLET_HISTO : e < EL_WIDGET ? ONGLET_DIFFICULTE : e < EL_VITESSE_VOYANTS ? ONGLET_AFFICHAGE
-		     : e < EL_TOUCHE_REPARATION ? ONGLET_VOYANTS : e < EL_VIBRATIONS ? ONGLET_COMMANDES : ONGLET_EFFETS;
+		for (int o = 0; o < NB_ONGLETS; ++o) if (e >= PAGES[o].premier && e < PAGES[o].fin) return o;
+		return ONGLET_DASH;
 	}
-	int premiereLigne(int onglet)
-	{
-		static const int premiere[NB_ONGLETS] = {EL_REPARER, EL_QUALITE, EL_CARB_ACTIF, EL_PILOTE, EL_SUSP_0, EL_REPARER, EL_A4_OBJECTIF, EL_REPARER, EL_REPARER, EL_BUDGET,
-		                                         EL_PRESET, EL_WIDGET, EL_VITESSE_VOYANTS, EL_TOUCHE_REPARATION, EL_VIBRATIONS};
-		return premiere[std::clamp(onglet, 0, NB_ONGLETS - 1)];
-	}
-	int finLignes(int onglet)
-	{
-		static const int fin[NB_ONGLETS] = {EL_REPARER, EL_CARB_ACTIF, EL_PILOTE, EL_SUSP_0, EL_A4_OBJECTIF, EL_REPARER, EL_BUDGET, EL_REPARER, EL_REPARER, EL_PRESET,
-		                                    EL_WIDGET, EL_VITESSE_VOYANTS, EL_TOUCHE_REPARATION, EL_VIBRATIONS, EL_REPARER};
-		return fin[std::clamp(onglet, 0, NB_ONGLETS - 1)];
-	}
+	int premiereLigne(int onglet) { return PAGES[std::clamp(onglet, 0, NB_ONGLETS - 1)].premier; }
+	int finLignes(int onglet) { return PAGES[std::clamp(onglet, 0, NB_ONGLETS - 1)].fin; }
+	// 3.1 : favoris (touche F sur un réglage) ; ils s'affichent dans RÉGLAGES > FAVORIS
+	constexpr int NB_FAVORIS = EL_FAV_DERNIER - EL_FAV_0 + 1;
+	int g_favoris[NB_FAVORIS] = {};
+	int g_nbFavoris = 0;
+	bool estFavoriLigne(int e) { return e >= EL_FAV_0 && e <= EL_FAV_DERNIER; }
+	int cibleFavori(int e) { return estFavoriLigne(e) && e - EL_FAV_0 < g_nbFavoris ? g_favoris[e - EL_FAV_0] : e; }
+	bool estFavori(int e) { for (int i = 0; i < g_nbFavoris; ++i) if (g_favoris[i] == e) return true; return false; }
+	// 3.1 : les six pièces de l'onglet CASSE en tuiles (3 colonnes)
+	bool estTuile(int e) { return e >= EL_MOTEUR && e <= EL_CHUTES; }
+	constexpr int COLONNES_TUILES = 3;
 	const char* const NOMS_VOYANTS[2][NB_VOYANTS] = {
 		{"Moteur", "Pneus", "Freins", "Chaîne", "Température", "Essence", "Liquide", "Pilote", "Embrayage", "Filtre à air", "Jantes", "Joints fourche"},
 		{"Engine", "Tyres", "Brakes", "Chain", "Temperature", "Fuel", "Coolant", "Rider", "Clutch", "Air filter", "Rims", "Fork seals"}};
@@ -2942,6 +2989,7 @@ namespace
 	// 3.1 : lignes sans objet selon la disposition du HUD (les réglages des panneaux séparés, par exemple)
 	bool ligneVisible(int e)
 	{
+		if (estFavoriLigne(e)) return e - EL_FAV_0 < g_nbFavoris;   // 3.1
 		if (e >= EL_RIDE_VISIBLE && e <= EL_ALERT_OPACITY) return g_cfg.hudUnique == 0;
 		if (e == EL_DETAILS_MECA) return g_cfg.hudUnique != 3;
 		return true;
@@ -2959,7 +3007,8 @@ namespace
 
 	struct SectionNom { int premier; const char* fr; const char* en; };
 	// Sections de SetupPilot : ses lignes 0 (fiche), 3 (ressenti avant) et 7 (réglages _auto)
-	const SectionNom SECTIONS[21] = {{EL_SPONSOR_0, "SPONSORS (CONTRATS)", "SPONSORS (CONTRACTS)"}, {EL_COURSE_ACTIVE, "PILOTES VIRTUELS (HORS LIGNE)", "VIRTUAL RIDERS (OFFLINE)"}, {EL_PILOTE, "PILOTE", "RIDER"}, {EL_RAPPORT_BUG, "AIDE", "HELP"}, {EL_CARB_ACTIF, "RAVITAILLEMENT", "REFUELLING"}, {EL_BUDGET, "SAISON", "SEASON"},{EL_PRESET, "CASSE", "DAMAGE"}, {EL_COURSE, "MODE RÉALISTE", "REALISM"},
+	const SectionNom SECTIONS[27] = {{EL_CHAMP_VIRTUEL, "CHAMPIONNAT VIRTUEL", "VIRTUAL CHAMPIONSHIP"}, {EL_CHAMPIONNAT, "COURSES EN LIGNE", "ONLINE RACES"}, {EL_PROFIL, "PROFIL DE JEU", "GAME PROFILE"}, {EL_FAV_0, "MES FAVORIS", "MY FAVOURITES"}, {EL_MOTEUR, "CASSE PAR PIÈCE", "DAMAGE BY PART"}, {EL_TYPE, "MOTEUR ET PISTE", "ENGINE AND TRACK"},
+	                                {EL_SPONSOR_0, "SPONSORS (CONTRATS)", "SPONSORS (CONTRACTS)"}, {EL_COURSE_ACTIVE, "PILOTES VIRTUELS (HORS LIGNE)", "VIRTUAL RIDERS (OFFLINE)"}, {EL_PILOTE, "PILOTE", "RIDER"}, {EL_RAPPORT_BUG, "AIDE", "HELP"}, {EL_CARB_ACTIF, "RAVITAILLEMENT", "REFUELLING"}, {EL_BUDGET, "SAISON", "SEASON"},{EL_PRESET, "CASSE", "DAMAGE"}, {EL_COURSE, "MODE RÉALISTE", "REALISM"},
 	                                {EL_TOUCHE_REPARATION, "COMMANDES", "CONTROLS"}, {EL_VIBRATIONS, "EFFETS", "EFFECTS"},
 	                                {EL_WIDGET, "DISPOSITION", "LAYOUT"}, {EL_RIDE_VISIBLE, "PILOTAGE", "RIDE DATA"}, {EL_ALERT_VISIBLE, "ALERTES", "ALERTS"},
 	                                {EL_LANGUE, "APPARENCE", "APPEARANCE"}, {EL_PIECE_0, "PIÈCES", "PARTS"},
@@ -2967,8 +3016,8 @@ namespace
 	                                {EL_SUSP_0 + 3, "RESSENTI DU TEST EN COURS", "RIDER FEEL (CURRENT TEST)"},
 	                                {EL_SUSP_0 + 7, "OPTIONS DE SETUPPILOT", "SETUPPILOT OPTIONS"}, {EL_PRESSION_AV, "PRESSION DES PNEUS", "TYRE PRESSURE"},
 	                                {EL_VITESSE_VOYANTS, "AFFICHAGE DES VOYANTS", "LIGHTS DISPLAY"}, {EL_VOY_0, "VOYANTS AFFICHÉS", "LIGHTS SHOWN"}};
-	const char* const NOMS_ONGLETS[2][NB_ONGLETS] = {{"TABLEAU DE BORD", "ATELIER", "CARBURANT", "PILOTE", "SUSPENSIONS", "BILAN", "OBJECTIFS", "CARRIÈRE", "TROPHÉES", "SAISON", "DIFFICULTÉ", "AFFICHAGE", "VOYANTS", "COMMANDES", "EFFETS"},
-	                                                {"DASHBOARD", "WORKSHOP", "FUEL", "RIDER", "SUSPENSION", "SUMMARY", "GOALS", "CAREER", "TROPHIES", "SEASON", "DIFFICULTY", "DISPLAY", "LIGHTS", "CONTROLS", "EFFECTS"}};
+	const char* const NOMS_ONGLETS[2][NB_ONGLETS] = {{"TABLEAU DE BORD", "ATELIER", "CARBURANT", "PILOTE", "SUSPENSIONS", "CHAMPIONNAT", "OBJECTIFS", "BILAN", "CARRIÈRE", "TROPHÉES", "SAISON", "FAVORIS", "CASSE", "AFFICHAGE", "VOYANTS", "TOUCHES", "EFFETS"},
+	                                                {"DASHBOARD", "WORKSHOP", "FUEL", "RIDER", "SUSPENSION", "CHAMPIONSHIP", "GOALS", "SUMMARY", "CAREER", "TROPHIES", "SEASON", "FAVOURITES", "DAMAGE", "DISPLAY", "LIGHTS", "CONTROLS", "EFFECTS"}};
 	const char* const NOMS_EMBRAYAGE[2][5] = {{"Fragile", "Normal", "Solide", "Très solide", "Désactivé"},
 	                                          {"Fragile", "Normal", "Strong", "Very strong", "Off"}};
 
@@ -3006,52 +3055,76 @@ namespace
 	float g_glisseDx = 0.0f, g_glisseDy = 0.0f;
 
 	// Géométrie du menu
-	constexpr float MENU_L = 0.68f;
-	constexpr float MENU_NAV = 0.146f;
+	constexpr float MENU_L = 0.60f;   // 3.1 : plus de colonne d'onglets
+	constexpr float MENU_NAV = 0.0f;
 	float MENU_X = 0.5f - MENU_L / 2.0f;   // la fenêtre se déplace en glissant son bandeau
 	float MENU_Y = 0.06f;
 	bool  g_glisseMenu = false;
 	ULONGLONG g_dernierMouvement = 0;      // dernier mouvement de la souris (affichage du pointeur)
 	constexpr float MENU_PAD = 2.0f * LARGEUR_CAR;
-	constexpr float MENU_TITRE = 2.6f * HAUTEUR_LIGNE;        // bandeau de titre
-	constexpr float MENU_ONGLETS = 1.55f * HAUTEUR_LIGNE;     // hauteur d'une entrée latérale (3.1 : 1,8 -> 1,55, familles en plus)
-	constexpr float MENU_FAMILLE = 1.15f * HAUTEUR_LIGNE;     // 3.1 : titre de famille (MOTO, CARRIÈRE, RÉGLAGES)
+	constexpr float MENU_TITRE = 2.2f * HAUTEUR_LIGNE;   // 3.1 : 2,6 -> 2,2 (familles en dessous)        // bandeau de titre
+	constexpr float MENU_FAMILLE = 1.45f * HAUTEUR_LIGNE;     // 3.1 : bouton de famille (MOTO, COURSE, CARRIÈRE, RÉGLAGES)
+	constexpr float MENU_SOUS_ONGLET = 1.2f * HAUTEUR_LIGNE;  // 3.1 : sous-onglet
+	constexpr float MENU_TUILE = 3.1f * HAUTEUR_LIGNE;        // 3.1 : tuile de pièce (onglet CASSE)
 	constexpr float MENU_LIGNE = 1.3f * HAUTEUR_LIGNE;       // une ligne de réglage
 	constexpr float MENU_SECTION = 1.25f * HAUTEUR_LIGNE;      // un titre de section
 	constexpr float MENU_CONTROLE = 0.16f;                    // largeur du « <  valeur  > »
-	constexpr float MENU_BOUTON = 1.7f * HAUTEUR_LIGNE;
+	constexpr float MENU_BOUTON = 1.55f * HAUTEUR_LIGNE;
 
-	float xContenu() { return MENU_X + MENU_NAV + MENU_PAD; }
-	float yPremiereLigne() { return MENU_Y + MENU_TITRE + 0.012f; }
+	float xContenu() { return MENU_X + MENU_PAD; }
+	float largeurContenu() { return MENU_L - 2.0f * MENU_PAD; }
+	// 3.1 : bandeau des familles puis rangée des sous-onglets, sous le titre
+	float yFamilles() { return MENU_Y + MENU_TITRE + 0.005f; }
+	float ySousOnglets() { return yFamilles() + MENU_FAMILLE + 0.004f; }
+	float yPremiereLigne() { return ySousOnglets() + MENU_SOUS_ONGLET + 0.009f; }
+	float xFamille(int f) { return xContenu() + f * (largeurContenu() + 0.006f) / NB_FAMILLES; }
+	float lFamille() { return (largeurContenu() + 0.006f) / NB_FAMILLES - 0.006f; }
+	// Sous-onglets de la famille ouverte : largeur selon le nom, réduite si la rangée déborde
+	float echelleSousOnglets(int f)
+	{
+		float total = 0.0f;
+		for (int o = FAMILLES[f].premier; o < finFamille(f); ++o) total += strlen(N(NOMS_ONGLETS, o)) * LARGEUR_CAR * 0.82f + 0.020f + 0.005f;
+		return std::min(1.0f, largeurContenu() / std::max(0.001f, total));
+	}
+	float xSousOnglet(int o)
+	{
+		const int f = familleDe(o);
+		const float k = echelleSousOnglets(f);
+		float x = xContenu();
+		for (int i = FAMILLES[f].premier; i < o; ++i) x += (strlen(N(NOMS_ONGLETS, i)) * LARGEUR_CAR * 0.82f + 0.020f) * k + 0.005f * k;
+		return x;
+	}
+	float lSousOnglet(int o) { return (strlen(N(NOMS_ONGLETS, o)) * LARGEUR_CAR * 0.82f + 0.020f) * echelleSousOnglets(familleDe(o)); }
+	float hauteurElement(int e) { return e == EL_PROFIL ? 2.0f * MENU_LIGNE : MENU_LIGNE; }
+	int colonneTuile(int e) { return (e - EL_MOTEUR) % COLONNES_TUILES; }
+	float lTuile() { return (largeurContenu() - (COLONNES_TUILES - 1) * 0.007f) / COLONNES_TUILES; }
+	float xTuile(int e) { return xContenu() + colonneTuile(e) * (lTuile() + 0.007f); }
 	float yElement(int e)
 	{
 		float y = yPremiereLigne();
+		int tuiles = 0;
 		for (int i = premiereLigne(ongletDe(e)); i < e; ++i) {
 			if (!ligneVisible(i)) continue;   // 3.1
 			for (const SectionNom& s : SECTIONS) if (s.premier == i) y += MENU_SECTION;
-			y += MENU_LIGNE;
+			if (estTuile(i)) { if (tuiles++ % COLONNES_TUILES == 0) y += MENU_TUILE; continue; }
+			y += hauteurElement(i);
 		}
 		for (const SectionNom& s : SECTIONS) if (s.premier == e) y += MENU_SECTION;
+		if (estTuile(e) && tuiles % COLONNES_TUILES != 0) y -= MENU_TUILE;   // même rangée que la tuile d'avant
 		return y;
 	}
-	// Onglets : une famille ajoute son titre avant son premier onglet
-	float yOnglet(int i)
-	{
-		int familles = 0;
-		for (const FamilleOnglets& f : FAMILLES) if (f.premier <= i) ++familles;
-		return yPremiereLigne() + i * MENU_ONGLETS + familles * MENU_FAMILLE;
-	}
+	float basElement(int e) { return yElement(e) + (estTuile(e) ? MENU_TUILE : hauteurElement(e)); }
 	float yBoutons()
 	{
 		// L'atelier a jusqu'à quatre lignes d'information sous les pièces
 		const float atelier = yElement(EL_PIECE_DERNIERE) + MENU_LIGNE + MENU_SECTION + 4.0f * HAUTEUR_LIGNE;
 		const float suspensions = yElement(EL_SUSP_DERNIERE) + MENU_LIGNE + 0.4f * MENU_SECTION + 1.2f * HAUTEUR_LIGNE;
-		float fin = std::max({atelier, suspensions, yOnglet(NB_ONGLETS), yPremiereLigne() + 0.35f});
+		float fin = std::max({atelier, suspensions, yPremiereLigne() + 0.585f});   // 3.1 : 0,585 = tableau de bord
 		for (int o = 0; o < NB_ONGLETS; ++o)
-			for (int e = premiereLigne(o); e < finLignes(o); ++e) if (ligneVisible(e)) fin = std::max(fin, yElement(e) + MENU_LIGNE);
+			for (int e = premiereLigne(o); e < finLignes(o); ++e) if (ligneVisible(e)) fin = std::max(fin, basElement(e));
 		return fin + 0.014f;
 	}
-	float hauteurMenu() { return yBoutons() + MENU_BOUTON + 0.012f + 1.6f * HAUTEUR_LIGNE - MENU_Y; }
+	float hauteurMenu() { return yBoutons() + MENU_BOUTON + 0.008f + 1.35f * HAUTEUR_LIGNE - MENU_Y; }
 	constexpr float BOUTON_REPARER_L = 0.17f;
 	constexpr float BOUTON_FERMER_L = 0.10f;
 	float xBouton(int e) { return e == EL_REPARER ? xContenu() : MENU_X + MENU_L - MENU_PAD - BOUTON_FERMER_L; }
@@ -3059,13 +3132,12 @@ namespace
 	// Croix de fermeture du bandeau
 	float xFermer() { return MENU_X + MENU_L - MENU_PAD - HAUTEUR_LIGNE * CARRE; }
 	float yFermer() { return MENU_Y + (MENU_TITRE - HAUTEUR_LIGNE) / 2.0f; }
-	// Onglets
-	float xOnglet(int) { return MENU_X + 0.005f; }
-	float lOnglet() { return MENU_NAV - 0.010f; }
 
+	int g_dernierOnglet[NB_FAMILLES] = {ONGLET_DASH, ONGLET_CHAMP, ONGLET_CARRIERE, ONGLET_FAVORIS};   // 3.1 : dernier sous-onglet ouvert
 	void changerOnglet(int onglet)
 	{
 		g_onglet = (onglet + NB_ONGLETS) % NB_ONGLETS;
+		g_dernierOnglet[familleDe(g_onglet)] = g_onglet;
 		g_selection = EL_FERMER;
 		for (int e = premiereLigne(g_onglet); e < finLignes(g_onglet); ++e) if (ligneVisible(e)) { g_selection = e; break; }
 		g_capture = -1;
@@ -3137,8 +3209,47 @@ namespace
 		journal("Préréglage %s", NOMS_PREREGLAGES[0][i]);
 	}
 
+	// 3.1 : profils de jeu (RÉGLAGES > FAVORIS). Loisir et Réaliste laissent l'économie comme elle est ; Pro l'active.
+	constexpr int NB_PROFILS = 3;
+	const char* const NOMS_PROFILS[2][NB_PROFILS] = {{"Loisir", "Réaliste", "Pro"}, {"Casual", "Realistic", "Pro"}};
+	const char* const DESC_PROFILS[2][NB_PROFILS] = {{"Usure lente, presque rien ne casse", "Usure et pannes normales, stand", "Tout casse, pièces payantes"},
+	                                                 {"Slow wear, almost nothing breaks", "Normal wear and failures, pits", "Everything breaks, paid parts"}};
+	const int PRESET_PROFIL[NB_PROFILS] = {0, 2, 3};
+	int profilActuel()
+	{
+		const int p = prereglageActuel();
+		if (p == PRESET_PROFIL[2]) return g_cfg.economie ? 2 : -1;
+		for (int i = 0; i < 2; ++i) if (p == PRESET_PROFIL[i]) return i;
+		return -1;
+	}
+	void appliquerProfil(int i)
+	{
+		i = std::clamp(i, 0, NB_PROFILS - 1);
+		appliquerPrereglage(PRESET_PROFIL[i]);
+		if (i == 2 && !g_cfg.economie) { g_cfg.economie = 1; ecrireIniInt("general", "economie", 1); }
+		char msg[64]; snprintf(msg, sizeof(msg), L("PROFIL : %s", "PROFILE: %s"), N(NOMS_PROFILS, i));
+		afficherMessage(msg, ACCENT, 2500);
+		journal("Profil %s", NOMS_PROFILS[0][i]);
+	}
+
+	// 3.1 : la grille du championnat suit le nombre de pilotes et le niveau ; les changer recommence le championnat
+	void recommencerChampionnat()
+	{
+		if (!g_champ.actif()) return;
+		const bool entame = g_champ.courue > 0;
+		g_champ.demarrer(g_champ.manches, g_cfg.coursePilotes, g_cfg.courseNiveau, static_cast<uint32_t>(GetTickCount64() & 0x7FFFFFFF));
+		sauverPortefeuille();
+		if (entame) afficherMessage(L("CHAMPIONNAT RECOMMENCÉ (NOUVELLE GRILLE)", "CHAMPIONSHIP RESTARTED (NEW GRID)"), ATTENTION, 3000);
+	}
+
 	void modifierElement(int e, int sens)
 	{
+		if (estFavoriLigne(e)) { if (e - EL_FAV_0 < g_nbFavoris) modifierElement(g_favoris[e - EL_FAV_0], sens); return; }   // 3.1
+		if (e == EL_PROFIL) {
+			const int a = profilActuel();
+			appliquerProfil(a < 0 ? (sens < 0 ? NB_PROFILS - 1 : 0) : (a + (sens < 0 ? NB_PROFILS - 1 : 1)) % NB_PROFILS);
+			return;
+		}
 		ReglagesDegats& r = g_modele.reglages;
 		if (e >= EL_VOY_0 && e <= EL_VOY_DERNIER) {   // 3.1 : voyant affiché ou non
 			g_cfg.voyantsMasque ^= 1 << (e - EL_VOY_0);
@@ -3175,6 +3286,18 @@ namespace
 			if (!g_notificationA4) g_finNotificationA4 = 0;
 			ecrireIniInt("carriere", "notification_s", g_notificationA4);
 			break;
+		case EL_CHAMP_VIRTUEL: {   // 3.1 : nombre de manches ; le changer recommence le championnat
+			int i = 0; while (i < champ::NB_CHOIX - 1 && champ::MANCHES[i] != g_champ.manches) ++i;
+			if (champ::MANCHES[i] != g_champ.manches) i = 0;
+			const int m = champ::MANCHES[(i + (sens < 0 ? champ::NB_CHOIX - 1 : 1)) % champ::NB_CHOIX];
+			if (m > 0) {
+				g_champ.demarrer(m, g_cfg.coursePilotes, g_cfg.courseNiveau, static_cast<uint32_t>(GetTickCount64() & 0x7FFFFFFF));
+				if (!g_cfg.courseVirtuelle) { g_cfg.courseVirtuelle = 1; ecrireIniInt("course", "active", 1); }
+				journal("Championnat virtuel : %d manches", m);
+			} else g_champ.arreter();
+			sauverPortefeuille();
+			break;
+		}
 		case EL_COURSE_ACTIVE:   // 3.1 : pilotes virtuels
 			g_cfg.courseVirtuelle = !g_cfg.courseVirtuelle;
 			ecrireIniInt("course", "active", g_cfg.courseVirtuelle);
@@ -3182,10 +3305,12 @@ namespace
 			break;
 		case EL_COURSE_PILOTES:
 			g_cfg.coursePilotes = std::clamp(g_cfg.coursePilotes + 2 * (sens >= 0 ? 1 : -1), 4, course::MAX_PILOTES);
-			ecrireIniInt("course", "pilotes", g_cfg.coursePilotes); break;
+			ecrireIniInt("course", "pilotes", g_cfg.coursePilotes);
+			recommencerChampionnat(); break;
 		case EL_COURSE_NIVEAU:
 			g_cfg.courseNiveau = (g_cfg.courseNiveau + (sens >= 0 ? 1 : course::NB_NIVEAUX - 1)) % course::NB_NIVEAUX;
-			ecrireIniInt("course", "niveau", g_cfg.courseNiveau); break;
+			ecrireIniInt("course", "niveau", g_cfg.courseNiveau);
+			recommencerChampionnat(); break;
 		case EL_COURSE_TOURS:
 			g_cfg.courseTours = std::clamp(g_cfg.courseTours + (sens >= 0 ? 1 : -1), 2, course::MAX_TOURS);
 			ecrireIniInt("course", "tours", g_cfg.courseTours); break;
@@ -3549,6 +3674,13 @@ namespace
 	{
 		couleur = PRIMAIRE;
 		valeur[0] = '\0';
+		if (estFavoriLigne(e) && e - EL_FAV_0 < g_nbFavoris) { texteElement(g_favoris[e - EL_FAV_0], libelle, valeur, taille, couleur); return; }   // 3.1
+		if (e == EL_PROFIL) {
+			const int p = profilActuel();
+			libelle = L("Profil de jeu", "Game profile");
+			snprintf(valeur, taille, "%s", p < 0 ? L("Personnalisé", "Custom") : N(NOMS_PROFILS, p));
+			return;
+		}
 		if (e >= EL_VOY_0 && e <= EL_VOY_DERNIER) {   // 3.1
 			libelle = N(NOMS_VOYANTS, e - EL_VOY_0);
 			snprintf(valeur, taille, "%s", ouiNon(voyantAffiche(e - EL_VOY_0)));
@@ -3575,6 +3707,12 @@ namespace
 			libelle = L("Durée des notifications", "Notification duration");
 			if (g_notificationA4) snprintf(valeur, taille, "%d s", g_notificationA4);
 			else snprintf(valeur, taille, "%s", L("Désactivé", "Off"));
+			break;
+		case EL_CHAMP_VIRTUEL:   // 3.1
+			libelle = L("Championnat (manches)", "Championship (rounds)");
+			if (!g_champ.actif()) { snprintf(valeur, taille, "%s", L("Non", "No")); couleur = MUET; }
+			else if (g_champ.fini()) { snprintf(valeur, taille, L("Fini : %de", "Done: P%d"), g_champ.rangJoueur()); couleur = POSITIF; }
+			else { snprintf(valeur, taille, L("Manche %d / %d", "Round %d / %d"), g_champ.courue + 1, g_champ.manches); couleur = ACCENT; }
 			break;
 		case EL_COURSE_ACTIVE:   // 3.1
 			libelle = L("Course contre des pilotes virtuels", "Race against virtual riders");
@@ -3805,7 +3943,7 @@ namespace
 			else snprintf(valeur, taille, "%d cr", g_saison.budget);
 			break;
 		case EL_CHAMPIONNAT:   // 3.0 RC6
-			libelle = L("Championnat (manches de course)", "Championship (race motos)");
+			libelle = L("Manches réelles (courses du jeu)", "Real rounds (game races)");
 			if (g_saison.manches <= 0) { snprintf(valeur, taille, "%s", L("Non", "No")); couleur = MUET; }
 			else if (g_saison.championnatFini()) { snprintf(valeur, taille, L("Fini : %d pts", "Done: %d pts"), g_saison.points); couleur = POSITIF; }
 			else snprintf(valeur, taille, L("%d / %d : %d pts", "%d / %d: %d pts"), g_saison.courues, g_saison.manches, g_saison.points);
@@ -5197,6 +5335,44 @@ namespace
 	// Dessine les lignes du bilan entre x0 et x1, à partir de y ; retourne le bas
 	// Bêta 3.2 : onglet HISTORIQUE (saison, chutes, atelier)
 	char g_libellesHisto[MAX_LIGNES_BILAN][72];
+	// 3.1 : classement général du championnat virtuel (onglet CHAMPIONNAT)
+	int remplirChampionnat()
+	{
+		int n = 0;
+		auto section = [&](const char* t) { LigneBilan& l = g_lignesBilan[n++]; l.libelle = t; l.valeur[0] = '\0'; l.couleur = MUET; l.section = true; };
+		auto ligne = [&](const char* t, unsigned long c) -> char* { LigneBilan& l = g_lignesBilan[n++]; l.libelle = t; l.valeur[0] = '\0'; l.couleur = c; l.section = false; return l.valeur; };
+		constexpr size_t T = sizeof(LigneBilan::valeur);
+		if (!g_champ.actif()) {
+			section(L("COMMENT ÇA MARCHE", "HOW IT WORKS"));
+			snprintf(ligne(L("Choisis un nombre de manches ci-dessus", "Pick a number of rounds above"), SECONDAIRE), T, "-");
+			snprintf(ligne(L("Chaque course virtuelle = une manche", "Each virtual race = one round"), SECONDAIRE), T, "25, 22, 20...");
+			snprintf(ligne(L("Prime de fin pour le podium", "End bonus for the podium"), g_cfg.economie ? POSITIF : SECONDAIRE), T, "%d / %d / %d cr", champ::PRIME_FIN[0], champ::PRIME_FIN[1], champ::PRIME_FIN[2]);
+			return n;
+		}
+		static char titre[64];
+		if (g_champ.fini()) snprintf(titre, sizeof(titre), "%s", L("CLASSEMENT FINAL", "FINAL STANDINGS"));
+		else snprintf(titre, sizeof(titre), L("CLASSEMENT GÉNÉRAL (%d / %d MANCHES)", "STANDINGS (%d / %d ROUNDS)"), g_champ.courue, g_champ.manches);
+		section(titre);
+		champ::Rang r[champ::MAX];
+		const int nr = g_champ.classement(r);
+		const int rangJ = g_champ.rangJoueur();
+		static char noms[10][40];
+		int k = 0;
+		for (int i = 0; i < nr && k < 10; ++i) {
+			const bool joueur = r[i].indice == g_champ.nb;
+			if (k >= 7 && !joueur && rangJ > 7) continue;   // la 8e ligne reste pour toi
+			if (k >= 8) break;
+			snprintf(noms[k], sizeof(noms[k]), "%d. %s", i + 1, joueur ? L("Toi", "You") : g_champ.nom(r[i].indice));
+			snprintf(ligne(noms[k], joueur ? ACCENT : i < 3 ? PRIMAIRE : SECONDAIRE), T, "%d pts", r[i].points);
+			++k;
+		}
+		snprintf(ligne(L("Victoires / podiums", "Wins / podiums"), PRIMAIRE), T, "%d / %d", g_champ.victoires, g_champ.podiums);
+		if (g_cfg.economie)
+			snprintf(ligne(L("Prime de fin pour le podium", "End bonus for the podium"), POSITIF), T, "%d / %d / %d cr", champ::PRIME_FIN[0], champ::PRIME_FIN[1], champ::PRIME_FIN[2]);
+		else snprintf(ligne(L("Primes : active l'économie", "Bonuses: turn on the economy"), SECONDAIRE), T, "-");
+		return n;
+	}
+
 	int remplirHistorique()
 	{
 		int n = 0;
@@ -5466,6 +5642,137 @@ namespace
 		}
 	}
 
+	// 3.1 : une phrase d'aide pour les réglages les plus utilisés (nullptr = aucune)
+	const char* aideElement(int e)
+	{
+		if (estTuile(e)) return L("Solidité de la pièce : de Fragile à Désactivé", "Part strength: from Fragile to Off");
+		switch (e) {
+		case EL_PROFIL: return L("Un clic règle la casse, la réparation et l'économie d'un coup", "One click sets damage, repairs and economy at once");
+		case EL_PRESET: return L("Niveau de casse rapide (Personnalisé dès qu'une pièce change)", "Quick damage level (Custom as soon as a part changes)");
+		case EL_ACTIF: return L("Coupe ou remet toute la casse du mod", "Turns all of the mod's damage off or on");
+		case EL_STAND: return L("Comment on répare : touche rapide, stand, ou les deux", "How you repair: quick key, pits, or both");
+		case EL_COURSE: return L("Mode course : réparation au stand seulement, avec un temps d'arrêt", "Race mode: repairs in the pits only, with a stop time");
+		case EL_DUREE: return L("Temps d'arrêt au stand pour poser les pièces", "Pit stop time to fit the parts");
+		case EL_CONSERVER: return L("Garde l'usure de chaque moto d'une piste à l'autre", "Keeps each bike's wear from one track to the next");
+		case EL_ECONOMIE: return L("Les pièces coûtent des crédits, gagnés en roulant et en course", "Parts cost credits, earned by riding and racing");
+		case EL_PERF_QUALITE: return L("Les pièces d'occasion ou de compétition changent la puissance", "Used or race parts change the power");
+		case EL_TERRAIN: return L("Le terrain change l'usure (sable, boue, dur) ; Auto le devine", "The ground changes wear (sand, mud, hard); Auto guesses it");
+		case EL_HUD_UNIQUE: return L("Un seul panneau ou des panneaux séparés à l'écran", "One panel or separate panels on screen");
+		case EL_VIBRATIONS: return L("Vibrations de la manette quand une pièce est abîmée", "Controller rumble when a part is damaged");
+		case EL_CHAMP_VIRTUEL: return L("Chaque course virtuelle compte, avec les mêmes rivaux toute la saison", "Each virtual race counts, same rivals all season");
+		case EL_COURSE_ACTIVE: return L("Hors ligne : fais un tour chrono, puis départ lancé à la ligne", "Offline: do one timed lap, then a rolling start at the line");
+		case EL_CHAMPIONNAT: return L("Compte tes vraies courses du jeu (hors ligne ou en ligne)", "Counts your real game races (offline or online)");
+		default: return nullptr;
+		}
+	}
+
+	// --- 3.1 : favoris -------------------------------------------------------------------
+	// Enregistrés par leur libellé français (stable d'une version à l'autre), séparés par « | ».
+	void cleFavori(int e, char* out, size_t n)
+	{
+		const int langue = g_langue; g_langue = 0;
+		const char* lib = ""; char v[96]; unsigned long c = 0;
+		texteElement(e, lib, v, sizeof(v), c);
+		g_langue = langue;
+		snprintf(out, n, "%s", lib ? lib : "");
+	}
+	bool epinglable(int e)
+	{
+		return e >= 0 && e < NB_LIGNES && e != EL_PROFIL && !estFavoriLigne(e) && !estPiece(e) && !estSusp(e) &&
+		       !(e >= EL_SPONSOR_0 && e <= EL_SPONSOR_DERNIER) && e != EL_NOUVELLE_SAISON && e != EL_RAPPORT_BUG && e != EL_TEST;
+	}
+	void sauverFavoris()
+	{
+		char tout[1024] = "", cle[96];
+		for (int i = 0; i < g_nbFavoris; ++i) {
+			cleFavori(g_favoris[i], cle, sizeof(cle));
+			if (i) strncat(tout, "|", sizeof(tout) - strlen(tout) - 1);
+			strncat(tout, cle, sizeof(tout) - strlen(tout) - 1);
+		}
+		ecrireIni("menu", "favoris", tout);
+	}
+	void chargerFavoris(const char* chemin)
+	{
+		char tout[1024];
+		GetPrivateProfileStringA("menu", "favoris", "\x01", tout, sizeof(tout), chemin);
+		g_nbFavoris = 0;
+		if (tout[0] == '\x01') {   // premier lancement : les réglages qu'on change le plus
+			static const int DEFAUT[] = {EL_STAND, EL_CONSERVER, EL_ECONOMIE, EL_HUD_UNIQUE, EL_VIBRATIONS, EL_LANGUE};
+			for (int e : DEFAUT) g_favoris[g_nbFavoris++] = e;
+			return;
+		}
+		char* reste = tout;
+		while (reste && *reste && g_nbFavoris < NB_FAVORIS) {
+			char* fin = strchr(reste, '|');
+			if (fin) *fin = '\0';
+			char cle[96];
+			for (int e = 0; e < NB_LIGNES; ++e) {
+				if (!epinglable(e) || estFavori(e)) continue;
+				cleFavori(e, cle, sizeof(cle));
+				if (cle[0] && strcmp(cle, reste) == 0) { g_favoris[g_nbFavoris++] = e; break; }
+			}
+			reste = fin ? fin + 1 : nullptr;
+		}
+	}
+	void basculerFavori(int e)
+	{
+		e = cibleFavori(e);
+		if (!epinglable(e)) { afficherMessage(L("CETTE LIGNE NE PEUT PAS ÊTRE EN FAVORI", "THIS LINE CANNOT BE A FAVOURITE"), SECONDAIRE, 2000); return; }
+		for (int i = 0; i < g_nbFavoris; ++i)
+			if (g_favoris[i] == e) {
+				for (int j = i; j + 1 < g_nbFavoris; ++j) g_favoris[j] = g_favoris[j + 1];
+				--g_nbFavoris;
+				sauverFavoris();
+				afficherMessage(L("RETIRÉ DES FAVORIS", "REMOVED FROM FAVOURITES"), SECONDAIRE, 2000);
+				if (g_onglet == ONGLET_FAVORIS && !ligneVisible(g_selection)) g_selection = g_nbFavoris ? EL_FAV_0 + std::min(i, g_nbFavoris - 1) : EL_PROFIL;
+				return;
+			}
+		if (g_nbFavoris >= NB_FAVORIS) { afficherMessage(L("FAVORIS PLEINS (8 AU MAXIMUM)", "FAVOURITES FULL (8 AT MOST)"), ATTENTION, 2500); return; }
+		g_favoris[g_nbFavoris++] = e;
+		sauverFavoris();
+		afficherMessage(L("AJOUTÉ AUX FAVORIS (RÉGLAGES > FAVORIS)", "ADDED TO FAVOURITES (SETTINGS > FAVOURITES)"), POSITIF, 2500);
+	}
+
+	// 3.1 : profils de jeu en trois cartes
+	void dessinerProfils(float y, bool choisi, float mx, float my, bool sourisOk)
+	{
+		const float fs = TAILLE_POLICE, esp = 0.007f;
+		const float w = (largeurContenu() - 2.0f * esp) / NB_PROFILS, h = hauteurElement(EL_PROFIL) - 0.006f;
+		const int actuel = profilActuel();
+		for (int i = 0; i < NB_PROFILS; ++i) {
+			const float x = xContenu() + i * (w + esp);
+			const bool on = i == actuel, survol = sourisOk && dans(mx, my, x, y, w, h);
+			rectangle(x, y, w, h, on ? avecAlpha(ACCENT, 0.32f) : avecAlpha(PRIMAIRE, survol ? 0.11f : 0.05f));
+			if (on) { rectangle(x, y, 0.004f, h, ACCENT); bandeCourse(x + w - 0.016f, y, 0.006f, h, 0.008f, ACCENT); }
+			else if (choisi) rectangle(x, y + h - 0.002f, w, 0.002f, avecAlpha(ACCENT, 0.6f));
+			texte(N(NOMS_PROFILS, i), x + 0.012f, y + 0.008f, fs * 1.15f, 0, on ? PRIMAIRE : SECONDAIRE, POLICE_TITRE);
+			const char* d = N(DESC_PROFILS, i);
+			const float fd = std::min(fs * 0.74f, fs * (w - 0.020f) / (std::max<size_t>(1, strlen(d)) * LARGEUR_CAR));
+			texte(d, x + 0.012f, y + h - 0.008f - fd, fd, 0, on ? PRIMAIRE : TERTIAIRE);
+		}
+	}
+	// 3.1 : tuile d'une pièce (onglet CASSE)
+	void dessinerTuile(int e, float y, bool choisi)
+	{
+		static const int SPR[6] = {SPR_V_MOTEUR, SPR_V_PNEUS, SPR_V_FREINS, SPR_V_EMBRAYAGE, SPR_V_CHAINE, SPR_V_PILOTE};
+		const float fs = TAILLE_POLICE, x = xTuile(e), w = lTuile(), h = MENU_TUILE - 0.007f;
+		const char* lib = ""; char val[64]; unsigned long cv = PRIMAIRE;
+		texteElement(e, lib, val, sizeof(val), cv);
+		rectangle(x, y, w, h, choisi ? avecAlpha(ACCENT, 0.16f) : avecAlpha(PRIMAIRE, 0.055f));
+		rectangle(x, y, w, 0.003f, choisi ? ACCENT : avecAlpha(PRIMAIRE, 0.14f));
+		const float ic = 0.024f;
+		icone(SPR[e - EL_MOTEUR], x + 0.008f, y + 0.010f, ic, choisi ? ACCENT : SECONDAIRE);
+		const float xl = x + 0.014f + ic * CARRE, fl = std::min(fs * 0.86f, fs * (x + w - 0.008f - xl) / (std::max<size_t>(1, strlen(lib)) * LARGEUR_CAR));
+		texte(lib, xl, y + 0.010f + (ic - fl) / 2.0f, fl, 0, choisi ? PRIMAIRE : SECONDAIRE, POLICE_GRASSE);
+		const float yv = y + h - 0.010f - fs * 1.05f;
+		const unsigned long cf = choisi ? ACCENT : TERTIAIRE;
+		texte("<", x + 0.010f, yv, fs * 1.05f, 0, cf, POLICE_GRASSE);
+		texte(">", x + w - 0.010f, yv, fs * 1.05f, 2, cf, POLICE_GRASSE);
+		const float fv = std::min(fs * 1.05f, fs * (w - 0.040f) / (std::max<size_t>(1, strlen(val)) * LARGEUR_CAR));
+		texte(val, x + w / 2.0f, yv + (fs * 1.05f - fv) / 2.0f, fv, 1, cv, POLICE_GRASSE);
+		if (estFavori(e)) rectangle(x + w - 0.007f, y + 0.008f, 0.003f, 0.012f, ACCENT);
+	}
+
 	void dessinerMenu(float mx, float my, bool sourisOk)
 	{
 		const float h = hauteurMenu();
@@ -5480,8 +5787,8 @@ namespace
 		bandeCourse(nx,ny,0.060f,MENU_TITRE-0.016f,0.012f,ACCENT);
 		rectangle(nx+0.012f,ny+0.003f,0.041f,MENU_TITRE-0.022f,0xFF1E1814);
 		texte("MXB",nx+0.032f,ny+0.005f,fs*1.37f,1,PRIMAIRE,POLICE_TITRE);
-		texte("ENGINE & TYRE DAMAGE",nx+0.080f,MENU_Y+0.009f,fs*1.43f,0,PRIMAIRE,POLICE_TITRE);
-		texte(VERSION_MOD "  /  cross6200",nx+0.081f,MENU_Y+0.037f,fs*0.71f,0,SECONDAIRE);
+		texte("ENGINE & TYRE DAMAGE",nx+0.080f,MENU_Y+0.006f,fs*1.3f,0,PRIMAIRE,POLICE_TITRE);
+		texte(VERSION_MOD "  /  cross6200",nx+0.081f,MENU_Y+0.032f,fs*0.66f,0,SECONDAIRE);
 		const char* ecran=N(NOMS_ONGLETS,g_onglet);
 		const float tag=xFermer()-0.023f;
 		for(int j=0;j<3;++j) bandeCourse(tag-0.181f+j*0.012f,ny,0.006f,MENU_TITRE-0.016f,0.010f,avecAlpha(ACCENT,0.44f));
@@ -5489,21 +5796,27 @@ namespace
 		texte(ecran,tag,MENU_Y+(MENU_TITRE-fe)*0.5f,fe,2,PRIMAIRE,POLICE_GRASSE);
 		const bool surFermer = sourisOk && dans(mx,my,xFermer(),yFermer(),lh*CARRE,lh);
 		icone(SPR_FERMER,xFermer(),yFermer(),lh,surFermer?NEGATIF:SECONDAIRE);
-		rectangle(MENU_X,MENU_Y+MENU_TITRE,MENU_NAV,h-MENU_TITRE,0xFF231B18);
-		rectangle(MENU_X+MENU_NAV,MENU_Y+MENU_TITRE,0.0015f,h-MENU_TITRE,avecAlpha(ACCENT,0.35f));
-		for (const FamilleOnglets& f : FAMILLES)   // 3.1 : titres de famille
-			texte(L(f.fr, f.en), xOnglet(f.premier) + 0.009f, yOnglet(f.premier) - MENU_FAMILLE + (MENU_FAMILLE - fs * 0.7f) / 2.0f + 0.002f, fs * 0.7f, 0, ACCENT, POLICE_GRASSE);
-		for(int i=0;i<NB_ONGLETS;++i) {
-			const bool actif=i==g_onglet, survol=sourisOk&&dans(mx,my,xOnglet(i),yOnglet(i),lOnglet(),MENU_ONGLETS);
-			const float yy=yOnglet(i), xx=xOnglet(i);
-			rectangle(xx,yy+0.002f,lOnglet(),MENU_ONGLETS-0.004f,avecAlpha(actif?ACCENT:PRIMAIRE,actif?0.46f:survol?0.15f:0.028f));
-			if(actif) {
-				rectangle(xx,yy+0.002f,0.004f,MENU_ONGLETS-0.004f,ACCENT);
-				bandeCourse(xx+lOnglet()-0.013f,yy+0.002f,0.006f,MENU_ONGLETS-0.004f,0.006f,ACCENT);
+		// 3.1 : familles (grandes plaques) puis sous-onglets de la famille ouverte
+		const int famille = familleDe(g_onglet);
+		for (int f = 0; f < NB_FAMILLES; ++f) {
+			const float xx = xFamille(f), yy = yFamilles(), ww = lFamille();
+			const bool actif = f == famille, survol = sourisOk && dans(mx, my, xx, yy, ww, MENU_FAMILLE);
+			rectangle(xx, yy, ww, MENU_FAMILLE, actif ? avecAlpha(ACCENT, 0.50f) : avecAlpha(PRIMAIRE, survol ? 0.13f : 0.05f));
+			if (actif) {
+				rectangle(xx, yy + MENU_FAMILLE - 0.003f, ww, 0.003f, ACCENT);
+				bandeCourse(xx + ww - 0.020f, yy, 0.007f, MENU_FAMILLE, 0.008f, avecAlpha(PRIMAIRE, 0.35f));
 			}
-			const char* nom=N(NOMS_ONGLETS,i);
-			const float ft=std::min(fs*0.87f, fs*(lOnglet()-0.018f)/(std::max<size_t>(1,strlen(nom))*LARGEUR_CAR));
-			texte(nom,xx+0.009f,yy+(MENU_ONGLETS-ft)/2.0f,ft,0,actif?PRIMAIRE:SECONDAIRE,POLICE_GRASSE);
+			const char* nom = L(FAMILLES[f].fr, FAMILLES[f].en);
+			const float ft = std::min(fs * 1.05f, fs * (ww - 0.030f) / (std::max<size_t>(1, strlen(nom)) * LARGEUR_CAR));
+			texte(nom, xx + ww / 2.0f, yy + (MENU_FAMILLE - ft) / 2.0f, ft, 1, actif ? PRIMAIRE : SECONDAIRE, POLICE_TITRE);
+		}
+		for (int o = FAMILLES[famille].premier; o < finFamille(famille); ++o) {
+			const float xx = xSousOnglet(o), yy = ySousOnglets(), ww = lSousOnglet(o);
+			const bool actif = o == g_onglet, survol = sourisOk && dans(mx, my, xx, yy, ww, MENU_SOUS_ONGLET);
+			rectangle(xx, yy, ww, MENU_SOUS_ONGLET, actif ? avecAlpha(PRIMAIRE, 0.88f) : avecAlpha(PRIMAIRE, survol ? 0.14f : 0.06f));
+			const char* nom = N(NOMS_ONGLETS, o);
+			const float ft = std::min(fs * 0.82f, fs * (ww - 0.012f) / (std::max<size_t>(1, strlen(nom)) * LARGEUR_CAR));
+			texte(nom, xx + ww / 2.0f, yy + (MENU_SOUS_ONGLET - ft) / 2.0f, ft, 1, actif ? (FOND_UI | 0xFF000000) : SECONDAIRE, POLICE_GRASSE);
 		}
 
 		char valeur[64];
@@ -5553,7 +5866,7 @@ namespace
 			for (const SectionNom& s : SECTIONS) {
 				if (ongletDe(s.premier) != g_onglet || !ligneVisible(s.premier)) continue;
 				const float ys = yElement(s.premier) - MENU_SECTION;
-				rectangle(xContenu()-0.004f, ys+0.002f, MENU_L-MENU_NAV-2*MENU_PAD+0.008f, MENU_SECTION-0.004f, avecAlpha(PRIMAIRE,0.055f));
+				rectangle(xContenu()-0.004f, ys+0.002f, largeurContenu()+0.008f, MENU_SECTION-0.004f, avecAlpha(PRIMAIRE,0.055f));
 				texte(L(s.fr, s.en), xContenu()+0.004f, ys + (MENU_SECTION - fs * 0.75f) / 2.0f + 0.003f, fs * 0.75f, 0, SECONDAIRE, POLICE_GRASSE);
 			}
 			const float xc = MENU_X + MENU_L - MENU_PAD - MENU_CONTROLE;
@@ -5561,8 +5874,11 @@ namespace
 				if (!ligneVisible(e)) continue;   // 3.1
 				const float y = yElement(e);
 				const bool choisi = (e == g_selection);
+				if (e == EL_PROFIL) { dessinerProfils(y, choisi, mx, my, sourisOk); continue; }   // 3.1
+				if (estTuile(e)) { dessinerTuile(e, y, choisi); continue; }
+				const int ec = cibleFavori(e);
 				if (choisi) {
-					rectangle(xContenu()-0.004f, y, MENU_L - MENU_NAV - 2*MENU_PAD + 0.008f, MENU_LIGNE, avecAlpha(ACCENT, 0.13f));
+					rectangle(xContenu()-0.004f, y, largeurContenu() + 0.008f, MENU_LIGNE, avecAlpha(ACCENT, 0.13f));
 					rectangle(xContenu()-0.004f, y+0.002f, 0.002f, MENU_LIGNE-0.004f, ACCENT);
 				}
 				unsigned long cv;
@@ -5571,9 +5887,9 @@ namespace
 				const float fl = std::min(fs, fs*(xc-xContenu()-0.010f)/(std::max<size_t>(1,strlen(libelle))*LARGEUR_CAR));
 				texte(libelle, xContenu(), y+(MENU_LIGNE-fl)/2.0f, fl, 0, choisi ? PRIMAIRE : SECONDAIRE);
 				// Contrôle « <  valeur  > » (les touches s'ouvrent en capture, sans flèches)
-				const bool capture = (e == EL_TOUCHE_REPARATION || e == EL_TOUCHE_MENU || e == EL_TOUCHE_LUNETTES || e == EL_TOUCHE_FICHE || e == EL_TOUCHE_SOIN || e == EL_NOUVELLE_SAISON || e == EL_RAPPORT_BUG ||
-				                       e == EL_CARB_ACHAT || e == EL_HUILE_ACHAT || e == EL_VIDANGE || e == EL_MEDECIN || e == EL_ENTRETIEN_CHAINE || e == EL_CONDITION || (estSusp(e) && suspBouton(e)) ||   // CONDITION : lecture seule
-				                       (estPiece(e) && (BITS_PIECES[e - EL_PIECE_0] == P_LIQUIDE || ((g_commandes | g_piecesEnCours) & BITS_PIECES[e - EL_PIECE_0]))));   // 3.1 : pas de choix de qualité
+				const bool capture = (ec == EL_TOUCHE_REPARATION || ec == EL_TOUCHE_MENU || ec == EL_TOUCHE_LUNETTES || ec == EL_TOUCHE_FICHE || ec == EL_TOUCHE_SOIN || ec == EL_NOUVELLE_SAISON || ec == EL_RAPPORT_BUG ||
+				                       e == EL_CARB_ACHAT || ec == EL_HUILE_ACHAT || ec == EL_VIDANGE || ec == EL_MEDECIN || ec == EL_ENTRETIEN_CHAINE || ec == EL_CONDITION || (estSusp(ec) && suspBouton(ec)) ||   // CONDITION : lecture seule
+				                       (estPiece(ec) && (BITS_PIECES[ec - EL_PIECE_0] == P_LIQUIDE || ((g_commandes | g_piecesEnCours) & BITS_PIECES[ec - EL_PIECE_0]))));   // 3.1 : pas de choix de qualité
 				rectangle(xc, y + 0.004f, MENU_CONTROLE, MENU_LIGNE - 0.008f, avecAlpha(PRIMAIRE, choisi ? 0.10f : 0.05f));
 				if (!capture) {
 					const unsigned long cf = choisi ? ACCENT : TERTIAIRE;
@@ -5582,7 +5898,11 @@ namespace
 				}
 				const float fv=std::min(fs, fs*(MENU_CONTROLE-(capture?0.010f:0.028f))/(std::max<size_t>(1,strlen(valeur))*LARGEUR_CAR));
 				texte(valeur, xc + MENU_CONTROLE / 2.0f, y+(MENU_LIGNE-fv)/2.0f, fv, 1, cv, estPiece(e) ? POLICE_GRASSE : POLICE_NORMALE);
+				if (estFavori(ec)) rectangle(MENU_X + MENU_L - MENU_PAD + 0.004f, y + 0.006f, 0.003f, MENU_LIGNE - 0.012f, ACCENT);   // 3.1 : favori
 			}
+			if (g_onglet == ONGLET_FAVORIS && !g_nbFavoris)
+				texte(L("Aucun favori : sélectionne un réglage dans un autre onglet et appuie sur F", "No favourites: select a setting in another tab and press F"),
+				      xContenu(), yElement(EL_PROFIL) + hauteurElement(EL_PROFIL) + 0.6f * MENU_SECTION, fs * 0.8f, 0, SECONDAIRE);
 			if (g_onglet == ONGLET_CARB) {   // Bêta 3.4
 				const int n = remplirCarburant();
 				int sections = 0;
@@ -5597,6 +5917,15 @@ namespace
 				int sections = 0;
 				for (int i = 0; i < n; ++i) if (g_lignesBilan[i].section) ++sections;
 				const float y0 = yElement(EL_CONDITION) + MENU_LIGNE + 0.006f;
+				const float place = yBoutons() - 0.012f - y0 - sections * MENU_SECTION;
+				const float hl = std::min(0.85f * MENU_LIGNE, place / std::max(1, n - sections));
+				dessinerLignesBilan(n, xContenu(), MENU_X + MENU_L - MENU_PAD, y0, hl, fs * 0.92f);
+			}
+			if (g_onglet == ONGLET_CHAMP) {   // 3.1
+				const int n = remplirChampionnat();
+				int sections = 0;
+				for (int i = 0; i < n; ++i) if (g_lignesBilan[i].section) ++sections;
+				const float y0 = basElement(EL_CHAMPIONNAT) + 0.006f;
 				const float place = yBoutons() - 0.012f - y0 - sections * MENU_SECTION;
 				const float hl = std::min(0.85f * MENU_LIGNE, place / std::max(1, n - sections));
 				dessinerLignesBilan(n, xContenu(), MENU_X + MENU_L - MENU_PAD, y0, hl, fs * 0.92f);
@@ -5633,8 +5962,8 @@ namespace
 				texte(ligne2, xContenu(), yi, fs * 0.8f, 0, g_cfg.economie ? SECONDAIRE : POSITIF);
 				yi += HAUTEUR_LIGNE;
 				if (!g_cfg.economie)
-					texte(L("Pièces payantes : active « Économie » dans l'onglet DIFFICULTÉ",
-					        "Paid parts: turn on \"Economy\" in the DIFFICULTY tab"), xContenu(), yi, fs * 0.8f, 0, SECONDAIRE);
+					texte(L("Pièces payantes : active « Économie » dans l'onglet CASSE",
+					        "Paid parts: turn on \"Economy\" in the DAMAGE tab"), xContenu(), yi, fs * 0.8f, 0, SECONDAIRE);
 				else if (!reparationManuelleAutorisee())
 					texte(L("Les pièces achetées sont posées au stand",
 					        "Parts you buy are fitted in the pits"), xContenu(), yi, fs * 0.8f, 0, SECONDAIRE);
@@ -5701,16 +6030,19 @@ namespace
 		}
 
 		// Aide
-		const float yp = yb + MENU_BOUTON + 0.012f;
+		const float yp = yb + MENU_BOUTON + 0.008f;
 		char nomMenu[48]; nomRaccourci(g_cfg.toucheMenu, nomMenu, sizeof(nomMenu));
 		char ligne[100];
 		if (g_capture >= 0) {
 			texte(L("Appuie sur la nouvelle touche (Ctrl/Maj/Alt possibles) - Échap : annuler",
 			        "Press the new key (Ctrl/Shift/Alt allowed) - Esc: cancel"),
 				(xContenu()+MENU_X+MENU_L-MENU_PAD)/2.0f, yp, fs * 0.75f, 1, ACCENT);
+		} else if (const char* aide = aideElement(cibleFavori(g_selection))) {   // 3.1 : ligne d'aide du réglage choisi
+			const float fa = std::min(fs * 0.74f, fs * largeurContenu() / (std::max<size_t>(1, strlen(aide)) * LARGEUR_CAR));
+			texte(aide, (xContenu()+MENU_X+MENU_L-MENU_PAD)/2.0f, yp, fa, 1, SECONDAIRE);
 		} else {
-			snprintf(ligne, sizeof(ligne), L("Clic ou flèches : changer · Tab : onglet · %.20s : fermer",
-			                                  "Click or arrows: change · Tab: next tab · %.20s: close"), nomMenu);
+			snprintf(ligne, sizeof(ligne), L("Clic ou flèches : changer · F : favori · Tab : onglet · %.20s : fermer",
+			                                  "Click or arrows: change · F: favourite · Tab: next tab · %.20s: close"), nomMenu);
 			texte(ligne, (xContenu()+MENU_X+MENU_L-MENU_PAD)/2.0f, yp, fs * 0.7f, 1, MUET);
 		}
 	}
@@ -5723,7 +6055,12 @@ namespace
 		for (int e = premiereLigne(g_onglet); e < finLignes(g_onglet); ++e) {
 			if (!ligneVisible(e)) continue;   // 3.1
 			const float y = yElement(e);
-			if (mx >= xContenu()-0.004f && mx <= MENU_X+MENU_L-MENU_PAD && my >= y && my < y + MENU_LIGNE) {
+			if (estTuile(e)) {   // 3.1 : tiers gauche de la tuile = valeur précédente
+				const float xt = xTuile(e), wt = lTuile();
+				if (dans(mx, my, xt, y, wt, MENU_TUILE - 0.007f)) { gauche = mx < xt + 0.3f * wt; return e; }
+				continue;
+			}
+			if (mx >= xContenu()-0.004f && mx <= MENU_X+MENU_L-MENU_PAD && my >= y && my < y + hauteurElement(e)) {
 				const float xc = MENU_X + MENU_L - MENU_PAD - MENU_CONTROLE;
 				gauche = (mx >= xc && mx < xc + MENU_CONTROLE * 0.3f);
 				return e;
@@ -5844,8 +6181,9 @@ namespace
 		if (g_menuOuvert) {
 			if (vientDetreAppuyee(VK_ESCAPE)) { g_menuOuvert = false; return; }
 			if (vientDetreAppuyee(VK_TAB)) changerOnglet(g_onglet + ((modsActuels() & MODIF_MAJ) ? -1 : 1));
-			if (vientDetreAppuyee(VK_NEXT)) changerOnglet(g_onglet + 1);
-			if (vientDetreAppuyee(VK_PRIOR)) changerOnglet(g_onglet - 1);
+			if (vientDetreAppuyee(VK_NEXT)) changerOnglet(g_dernierOnglet[(familleDe(g_onglet) + 1) % NB_FAMILLES]);   // 3.1 : famille suivante
+			if (vientDetreAppuyee(VK_PRIOR)) changerOnglet(g_dernierOnglet[(familleDe(g_onglet) + NB_FAMILLES - 1) % NB_FAMILLES]);
+			if (vientDetreAppuyee('F') && g_selection >= 0 && g_selection < NB_LIGNES) basculerFavori(g_selection);   // 3.1 : favori
 			if (vientDetreAppuyee(VK_UP))   g_selection = elementVoisin(g_selection, -1);
 			if (vientDetreAppuyee(VK_DOWN)) g_selection = elementVoisin(g_selection, +1);
 			if (vientDetreAppuyee(VK_RETURN)) modifierElement(g_selection, estPiece(g_selection) ? ACHETER : +1);   // 3.1 : Entrée achète
@@ -5902,8 +6240,15 @@ namespace
 		if (vientDetreAppuyee(VK_LBUTTON)) {
 			if (g_menuOuvert) {
 				if (dans(mx, my, xFermer(), yFermer(), HAUTEUR_LIGNE * CARRE, HAUTEUR_LIGNE)) { g_menuOuvert = false; return; }
-				for (int i = 0; i < NB_ONGLETS; ++i)
-					if (dans(mx, my, xOnglet(i), yOnglet(i), lOnglet(), MENU_ONGLETS)) { changerOnglet(i); return; }
+				for (int f = 0; f < NB_FAMILLES; ++f)   // 3.1 : familles puis sous-onglets
+					if (dans(mx, my, xFamille(f), yFamilles(), lFamille(), MENU_FAMILLE)) { changerOnglet(g_dernierOnglet[f]); return; }
+				for (int o = FAMILLES[familleDe(g_onglet)].premier; o < finFamille(familleDe(g_onglet)); ++o)
+					if (dans(mx, my, xSousOnglet(o), ySousOnglets(), lSousOnglet(o), MENU_SOUS_ONGLET)) { changerOnglet(o); return; }
+				if (e == EL_PROFIL) {
+					g_selection = e;
+					appliquerProfil(static_cast<int>((mx - xContenu()) / ((largeurContenu() + 0.007f) / NB_PROFILS)));
+					return;
+				}
 				if (e >= 0) {
 					g_selection = e;
 					if (estPiece(e)) {   // 3.1 : bords du contrôle = qualité, centre = acheter
@@ -6006,7 +6351,9 @@ namespace
 		g_toursDepuisDepart = 0;
 		if (!g_cfg.courseVirtuelle || !g_cfg.actif || enLigne()) { g_course.arreter(); return; }
 		if (g_course.etat() == course::Course::EN_COURSE) return;
-		g_course.preparer(g_cfg.coursePilotes, g_cfg.courseNiveau, g_cfg.courseTours, g_meilleurTour, static_cast<uint32_t>(GetTickCount64()));
+		if (g_champ.enCours())   // 3.1 : mêmes rivaux à chaque manche
+			g_course.preparer(g_champ.nb, g_champ.niveau, g_cfg.courseTours, g_meilleurTour, static_cast<uint32_t>(GetTickCount64()), g_champ.graine);
+		else g_course.preparer(g_cfg.coursePilotes, g_cfg.courseNiveau, g_cfg.courseTours, g_meilleurTour, static_cast<uint32_t>(GetTickCount64()));
 		char msg[128];
 		if (g_course.etat() == course::Course::REFERENCE)
 			snprintf(msg, sizeof(msg), "%s", L("COURSE : FAIS UN TOUR CHRONO, LE DÉPART SERA LANCÉ À LA LIGNE", "RACE: DO ONE TIMED LAP, THE RACE STARTS AT THE LINE"));
@@ -6025,6 +6372,20 @@ namespace
 		primeSponsor(g_sponsor.finCourse(g_placeCourse));   // 3.1
 		char msg[96];
 		snprintf(msg, sizeof(msg), L("ARRIVÉE : %de SUR %d", "FINISH: P%d OF %d"), g_placeCourse, g_course.nbPilotes() + 1);
+		if (g_champ.enCours() && !enLigne()) {   // 3.1 : la course compte comme une manche
+			const int pts = g_champ.compter(g_classementCourse, g_nbClassementCourse);
+			char suite[64]; snprintf(suite, sizeof(suite), L(" - +%d PTS (%de AU GÉNÉRAL)", " - +%d PTS (P%d OVERALL)"), pts, g_champ.rangJoueur());
+			strncat(msg, suite, sizeof(msg) - strlen(msg) - 1);
+			journal("Championnat virtuel : manche %d / %d, +%d pts, %de au général", g_champ.courue, g_champ.manches, pts, g_champ.rangJoueur());
+			if (g_champ.fini()) {
+				const int rang = g_champ.rangJoueur(), prime = g_cfg.economie ? g_champ.primeFin() : 0;
+				if (prime > 0) gagnerCredits(prime);
+				if (rang == 1) snprintf(msg, sizeof(msg), L("CHAMPION ! +%d CR", "CHAMPION! +%d CR"), prime);
+				else snprintf(msg, sizeof(msg), L("CHAMPIONNAT FINI : %de - +%d CR", "CHAMPIONSHIP OVER: P%d - +%d CR"), rang, prime);
+				journal("Championnat virtuel fini : %de, prime %d cr", rang, prime);
+			}
+			sauverPortefeuille();
+		}
 		afficherMessage(msg, g_placeCourse <= 3 ? POSITIF : ACCENT, 6000);
 		journal("Course virtuelle : %de sur %d en %.1f s, prime %d cr", g_placeCourse, g_course.nbPilotes() + 1, g_course.horloge(), g_primeCourse);
 	}
@@ -6191,6 +6552,7 @@ int Startup(char* _szSavePath)
 		ouvrirPont();
 		cheminIni(chemin, sizeof(chemin));
 		MENU_X = std::clamp(lireFloat("menu", "x", MENU_X, chemin), 0.0f, 1.0f - MENU_L);
+		chargerFavoris(chemin);   // 3.1
 		MENU_Y = std::clamp(lireFloat("menu", "y", MENU_Y, chemin), 0.0f, std::max(0.0f, 1.0f - hauteurMenu()));
 		// SetupPilot MX : son propre dossier de données (suspension_lab), comme avant la fusion
 		Lab_Startup(_szSavePath);

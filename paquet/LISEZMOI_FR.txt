@@ -27,11 +27,13 @@ Désinstallation : UNINSTALL.bat (remet la manette d'origine du jeu, puis
 propose de retirer aussi tes réglages, rapports et réglages _auto).
 
 POUR COMMENCER
-- Ctrl+F8 ouvre le menu. Onglet DIFFICULTÉ : choisis un préréglage (Arcade,
-  Simulation ou Hardcore), puis change chaque réglage si tu veux.
+- Ctrl+F8 ouvre le menu : 4 familles en haut (MOTO, COURSE, CARRIÈRE,
+  RÉGLAGES). RÉGLAGES > FAVORIS : choisis un profil (Loisir, Réaliste, Pro).
+  RÉGLAGES > CASSE : préréglage et réglage de chaque pièce.
+- Touche F sur un réglage : il va dans tes FAVORIS (8 au maximum).
 - Ctrl+F12 répare (ou au stand, selon le réglage "Réparation").
 - Touche 5 : fiche de réglage SetupPilot en piste (modifiable).
-- Toutes les touches se changent dans l'onglet COMMANDES.
+- Toutes les touches se changent dans RÉGLAGES > TOUCHES.
 
 GARDER L'USURE D'UN TERRAIN À L'AUTRE
 L'usure est toujours sauvegardée, mais la moto peut être réparée toute
@@ -39,7 +41,7 @@ seule à chaque sortie du stand (donc aussi quand tu changes de terrain) :
 - "Mode course : Oui" répare toujours au stand ;
 - "Réparation : Touche + stand" répare aussi au stand ;
 - avec "Économie : Non", cette réparation est gratuite et complète.
-Pour garder l'usure, onglet DIFFICULTÉ :
+Pour garder l'usure, RÉGLAGES > CASSE :
 - "Mode course" -> Non ;
 - "Réparation" -> "Touche rapide" (tu répares seulement avec ta touche).
 Ou bien "Économie" -> Oui : au stand, seules les pièces achetées sont
