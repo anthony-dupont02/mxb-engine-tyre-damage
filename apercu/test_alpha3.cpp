@@ -938,11 +938,11 @@ int main(){
         SPluginsBikeData_t c{}; c.m_iRPM = 11000; c.m_fSpeedometer = 15; c.m_fThrottle = 1.0f; c.m_fEngineTemperature = 92; c.m_fWaterTemperature = 85;
         c.m_aiWheelMaterial[0] = c.m_aiWheelMaterial[1] = 1; g_tempsPrecedent = -1;
         float tt = 100.0f;
-        for (int i = 0; i < 1000; ++i) { tt += 0.1f; RunTelemetry(&c, sizeof(c), tt, 0); }   // 100 s
+        for (int i = 0; i < 2200; ++i) { tt += 0.1f; RunTelemetry(&c, sizeof(c), tt, 0); }   // 3.1 : 220 s (le liquide part en 200 s)
         assert(g_refroid.niveau() < 1.0f && g_tempMoteur > 115.0f && g_tempMoteurReel == 92.0f);
         assert(g_modele.usureMoteur() > 5.0f);
         assert(diagnosticGaz().usure < 0.95f);
-        assert(g_modele.moteurCasse() || dangerImminent());   // 100 s sans liquide : moteur cassé (ou sur le point de l'être)
+        assert(g_modele.moteurCasse() || dangerImminent());   // sans liquide : moteur cassé (ou sur le point de l'être)
         installerPieces(P_RADIATEUR, "test");
         assert(g_refroid.niveau() == 100.0f && !g_chocs.radiateurPerce(0));
         // Onglet HISTORIQUE : budget et nouvelle saison

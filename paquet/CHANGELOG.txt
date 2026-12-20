@@ -4,6 +4,13 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Radiateurs moins fragiles : chance de les percer en chute divisee par 2
+  (25 -> 12 %), trou moins gros, et le liquide met 200 s a partir au lieu
+  de 90 avec une fuite totale.
+- Roues : jantes plus solides aux receptions (seuils plus hauts, voile et
+  rayons abimes moins vite) et en chute (moins souvent, moins voilees).
+- Son du pot abime refait : retours d'echappement plus sourds, pot creve en
+  grondement grave au lieu d'un bourdonnement, moins forts et moins souvent.
 - Nouveau menu : 4 familles en haut (MOTO, COURSE, CARRIERE, REGLAGES) et
   leurs sous-onglets, a la place de la colonne de 15 onglets. Page Up / Page
   Down change de famille, Tab passe au sous-onglet suivant.
@@ -104,6 +111,13 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Sturdier radiators: half the chance to puncture them in a crash (25 ->
+  12 %), smaller holes, and a full leak now takes 200 s to drain instead of
+  90.
+- Wheels: rims are sturdier on landings (higher thresholds, slower bending
+  and spoke damage) and in crashes (less often, less bent).
+- Damaged exhaust sound remade: duller backfires, a deep rumble instead of a
+  buzz for the holed pipe, quieter and less often.
 - New menu: 4 families at the top (BIKE, RACING, CAREER, SETTINGS) and their
   sub-tabs, instead of the column of 15 tabs. Page Up / Page Down changes
   family, Tab goes to the next sub-tab.

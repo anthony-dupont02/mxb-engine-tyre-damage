@@ -9,8 +9,8 @@ def filtre(x, f, kind):
     b, a = butter(2, f / (R / 2), kind); return lfilter(b, a, x)
 def bande(x, lo, hi):
     b, a = butter(2, [lo / (R / 2), hi / (R / 2)], 'band'); return lfilter(b, a, x)
-def ecrire(nom, x):
-    x = x / (np.max(np.abs(x)) + 1e-9) * 0.9
+def ecrire(nom, x, niveau=0.9):
+    x = x / (np.max(np.abs(x)) + 1e-9) * niveau
     fade = int(0.02 * R); x[-fade:] *= np.linspace(1, 0, fade)
     with wave.open(nom, 'wb') as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(R)
@@ -84,30 +84,33 @@ def fumee(nom, taille=128):
     Image.fromarray(img, 'RGBA').save(nom)
 
 def echappement():
-    # pot cabossé ou fendu : pétarades au lâcher de gaz et petit cliquetis de tôle (3.2)
-    d = 0.9; tt = t(d); x = np.zeros_like(tt)
-    for k in range(5):
-        t0 = 0.02 + k * rng.uniform(0.09, 0.16)
-        i0 = int(t0 * R); n = int(0.07 * R)
+    # pot cabossé ou fendu : quelques retours d'échappement graves au lâcher de gaz (3.1 : plus sourds,
+    # sans le tintement métallique, et moins forts que le moteur du jeu)
+    d = 0.7; tt = t(d); x = np.zeros_like(tt)
+    t0 = 0.02
+    for k in range(4):
+        i0 = int(t0 * R); n = int(0.09 * R)
         if i0 + n >= x.size: break
         tc = np.arange(n) / R
-        pop = rng.normal(size=n) * np.exp(-tc / 0.012)
-        x[i0:i0 + n] += bande(pop, 120, 2200) * rng.uniform(0.6, 1.0) + np.sin(2 * np.pi * 85 * tc) * np.exp(-tc / 0.03) * 0.5
-        m = int(0.03 * R)
-        if i0 + n + m < x.size:
-            tm = np.arange(m) / R
-            x[i0 + n:i0 + n + m] += np.sin(2 * np.pi * rng.uniform(1800, 2600) * tm) * np.exp(-tm / 0.006) * 0.12
-    return filtre(x, 40, 'high')
+        pop = filtre(rng.normal(size=n), 900, 'low') * np.exp(-tc / 0.018)
+        coup = np.sin(2 * np.pi * rng.uniform(55, 75) * tc) * np.exp(-tc / 0.035)
+        x[i0:i0 + n] += (pop * 1.4 + coup) * rng.uniform(0.55, 1.0)
+        t0 += rng.uniform(0.07, 0.15)
+    return filtre(x, 35, 'high')
 
 def pot_perce():
-    # pot crevé : bruit rauque et saturé à l'accélération (3.3.1)
-    d = 1.1; tt = t(d)
-    f0 = 95 + 25 * tt / d
-    x = np.sign(np.sin(2 * np.pi * np.cumsum(f0) / R)) * 0.35
-    x += bande(rng.normal(size=tt.size), 200, 3500) * 0.9
-    x *= 0.6 + 0.4 * np.abs(np.sin(2 * np.pi * 11 * tt))
-    env = np.minimum(1.0, tt / 0.05) * np.minimum(1.0, (d - tt) / 0.25)
-    return filtre(x * env, 60, 'high')
+    # pot crevé : grondement grave et irrégulier à l'accélération (3.1 : plus de bourdonnement carré,
+    # des bouffées de gaz au rythme du moteur, plus douces)
+    d = 1.0; tt = t(d); x = np.zeros_like(tt)
+    f = 34.0; tk = 0.0
+    while tk < d - 0.03:
+        i0 = int(tk * R); n = min(int(0.03 * R), x.size - i0)
+        tc = np.arange(n) / R
+        x[i0:i0 + n] += bande(rng.normal(size=n), 80, 650) * np.exp(-tc / 0.009) * rng.uniform(0.6, 1.0)
+        tk += 1.0 / (f + 8.0 * tk / d) * rng.uniform(0.9, 1.1)
+    x += bande(rng.normal(size=tt.size), 700, 1600) * 0.04
+    env = np.minimum(1.0, tt / 0.08) * np.minimum(1.0, (d - tt) / 0.3)
+    return filtre(x * env, 45, 'high')
 
 dossier = sys.argv[1]
 import os
@@ -118,6 +121,6 @@ ecrire(dossier + '/sounds/freins_chauds.wav', freins_chauds())
 ecrire(dossier + '/sounds/alerte.wav', alerte())
 ecrire(dossier + '/sounds/embrayage.wav', embrayage())
 fumee(dossier + '/icons/smoke.tga')
-ecrire(dossier + '/sounds/echappement.wav', echappement())
-ecrire(dossier + '/sounds/pot_perce.wav', pot_perce())
+ecrire(dossier + '/sounds/echappement.wav', echappement(), 0.55)   # 3.1 : moins fort
+ecrire(dossier + '/sounds/pot_perce.wav', pot_perce(), 0.45)
 print('ok')

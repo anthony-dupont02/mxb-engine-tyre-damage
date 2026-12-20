@@ -39,9 +39,9 @@ public:
 		float multiplicateur = 1.0f;          // Fragile 6 ... Désactivé 0 (même réglage que filtre et joints)
 		// 3.1 : seuils par roue. La fourche (avant) bouge bien plus vite que l'amortisseur arrière
 		// (pas de biellette) : au même seuil, la jante avant se voilait à presque chaque grosse réception.
-		float seuilChoc[2] = {10.5f, 8.0f};      // m/s de suspension : au-dessus, la jante encaisse (avant, arrière)
-		float voileParChoc[2] = {2.0f, 3.5f};    // % par m/s au-dessus du seuil (3.8 : 5 -> 3,5 ; 3.1 avant : 2)
-		float rayonsParChoc[2] = {2.5f, 4.0f};   // % par m/s au-dessus du seuil
+		float seuilChoc[2] = {11.5f, 9.5f};      // m/s de suspension : au-dessus, la jante encaisse (avant, arrière) ; 3.1 : 10,5 / 8 -> 11,5 / 9,5
+		float voileParChoc[2] = {1.3f, 2.0f};    // % par m/s au-dessus du seuil (3.8 : 5 -> 3,5 ; 3.1 : 2 / 3,5 -> 1,3 / 2)
+		float rayonsParChoc[2] = {1.8f, 2.8f};   // % par m/s au-dessus du seuil (3.1 : 2,5 / 4 -> 1,8 / 2,8)
 		float roulementParSeconde = 100.0f / (12.0f * 3600.0f);   // Normal : ~12 h à 15 m/s
 	} reglages;
 	float renfort[2] = {1.0f, 1.0f};          // pièces renforcées : 0,6
@@ -60,8 +60,8 @@ public:
 		if (!roueValide(roue) || !std::isfinite(force) || force <= 0.0f) return;
 		const float f = std::min(1.0f, force) * renfort[roue];
 		// 3.8 : base réduite (15 -> 4 %, 10 -> 5 %) : une chute à peine au-dessus du seuil ne voile plus la jante
-		m_voile[roue] = std::min(100.0f, m_voile[roue] + 4.0f + 45.0f * f);
-		m_rayons[roue] = std::min(100.0f, m_rayons[roue] + 5.0f + 30.0f * f);
+		m_voile[roue] = std::min(100.0f, m_voile[roue] + 3.0f + 30.0f * f);   // 3.1 : 4 + 45 -> 3 + 30
+		m_rayons[roue] = std::min(100.0f, m_rayons[roue] + 4.0f + 22.0f * f);
 	}
 	// Roulage : les roulements s'usent ; des rayons très abîmés laissent la jante se voiler peu à peu
 	void rouler(float vitesse, float dt)
@@ -129,7 +129,7 @@ class ModeleRefroidissement
 {
 public:
 	struct Reglages {
-		float vidangeParSeconde = 100.0f / 90.0f;   // %/s avec une fuite de 100 %, pleine charge
+		float vidangeParSeconde = 100.0f / 200.0f;  // %/s avec une fuite de 100 %, pleine charge (3.1 : vide en 200 s au lieu de 90)
 		float supplementMax = 60.0f;                // °C de plus, réservoir vide, pleine charge (3.3.1 : 40 -> 60)
 		float constanteTemps = 20.0f;               // s : montée et descente de la température
 	} reglages;

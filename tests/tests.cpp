@@ -740,10 +740,10 @@ int main()
 		c.reglages.multiplicateur = 0.0f;
 		for (int i = 0; i < 50; ++i) c.surChute(30.0f);
 		VERIFIER(!c.radiateurPerce() && !c.guidonTordu() && c.nbTaches() > 0);   // la boue reste possible
-		// Chutes rapides : radiateur et guidon finissent par prendre (chances 25 % / 35 % x 2)
+		// Chutes rapides : radiateur et guidon finissent par prendre (3.1 : chances 12 % / 35 %, x 1,33 à 72 km/h)
 		ModeleChocs d; int radiateur = 0, guidon = 0;
 		for (int i = 0; i < 200; ++i) { const int r = d.surChute(20.0f); if (r & 1) ++radiateur; if (r & 2) ++guidon; d.reparerRadiateurs(); d.reparerGuidon(); }
-		VERIFIER(radiateur > 40 && radiateur < 110 && guidon > 60 && guidon < 150);
+		VERIFIER(radiateur > 15 && radiateur < 60 && guidon > 60 && guidon < 150);
 		// Guidon : borné, et toujours du même côté une fois tordu
 		ModeleChocs g; g.tordre(0.03f);
 		for (int i = 0; i < 100; ++i) g.surChute(30.0f);
@@ -767,7 +767,7 @@ int main()
 			cotes.reparerRadiateurs();
 		}
 		printf("Radiateurs sur 400 chutes a 144 km/h : gauche %d, droit %d, les deux %d\n", gauche, droite, deux);
-		VERIFIER(gauche > 40 && droite > 40 && deux > 10 && deux < gauche + droite);
+		VERIFIER(gauche > 15 && droite > 15 && deux > 8 && deux < gauche + droite);
 		// Fuite à 50 % sur le modèle moteur : usure externe appliquée et casse détectée
 		ModeleDegats m; m.restaurer(99.9f, false, false);
 		EntreeDegats e = roulage(); e.usureExterne = 0.5f;
@@ -864,12 +864,13 @@ int main()
 		r.reception(0, 10.0f); VERIFIER(r.voile(0) == 0.0f);                   // avant : 10 m/s ne voile plus
 		r.reception(0, 12.0f); VERIFIER(r.voile(0) > 0.0f && !r.voilee(0));    // une grosse réception : à peine
 		{ ModeleRoues a; for (int i = 0; i < 3; ++i) a.reception(0, 15.0f); VERIFIER(a.voilee(0)); }   // plusieurs très grosses : voilée
-		r.reception(1, 12.0f); VERIFIER(r.voile(1) > 10.0f && r.rayons(1) > 7.0f && r.voilee(1));   // arrière : inchangé
+		r.reception(1, 12.0f); VERIFIER(r.voile(1) > 0.0f && r.rayons(1) > 5.0f && !r.voilee(1));   // 3.1 : arrière, une grosse : à peine
+		r.reception(1, 15.0f); VERIFIER(r.voilee(1));                                               // une très grosse : voilée
 		r.reception(0, 16.0f); r.reception(0, 16.0f); VERIFIER(r.voilee(0) && r.facteurFrein() < 1.0f);
 		VERIFIER(r.vibration(0, 20.0f) > 0.05f && r.vibration(0, 0.0f) == 0.0f);
 		ModeleRoues renf; renf.renfort[0] = 0.6f; renf.reception(0, 12.0f); renf.reception(0, 16.0f); renf.reception(0, 16.0f);
 		VERIFIER(renf.voile(0) < r.voile(0));                                 // renforcée : moins voilée
-		r.chute(1, 1.0f); VERIFIER(r.voile(1) >= 48.0f && r.facteurGaz() < 0.97f);
+		r.chute(1, 1.0f); VERIFIER(r.voile(1) >= 33.0f && r.facteurGaz() < 0.97f);
 		{ ModeleRoues p; p.chute(0, 0.1f); VERIFIER(!p.voilee(0)); }   // 3.8 : petite chute : jante pas voilée
 		ModeleRoues u;
 		for (int i = 0; i < 12 * 3600; ++i) u.rouler(15.0f, 1.0f);           // ~12 h
@@ -888,7 +889,7 @@ int main()
 		ModeleRefroidissement c;
 		for (int i = 0; i < 600; ++i) c.mettreAJour(0.0f, true, 1.0f, 0.1f);
 		VERIFIER(c.niveau() == 100.0f && !c.estimee() && c.temperature(90.0f) == 90.0f);
-		for (int i = 0; i < 600; ++i) c.mettreAJour(100.0f, true, 1.0f, 0.1f);  // 60 s pleine charge, fuite 100 %
+		for (int i = 0; i < 1200; ++i) c.mettreAJour(100.0f, true, 1.0f, 0.1f);  // 3.1 : 120 s pleine charge, fuite 100 %
 		VERIFIER(c.niveau() < 50.0f && c.bas());
 		for (int i = 0; i < 1200; ++i) c.mettreAJour(100.0f, true, 1.0f, 0.1f);
 		VERIFIER(c.niveau() == 0.0f && c.temperature(90.0f) > 120.0f && c.estimee());

@@ -12,7 +12,7 @@ struct ReglagesChocs
 {
 	float vitesseChute = 15.0f;          // m/s : en dessous, une chute ne tord ni ne perce rien (comme le moteur)
 	float multiplicateur = 1.0f;         // réglage « Dégâts des chutes » : 0 aucune, 1 légère, 2 forte
-	float chanceRadiateur = 0.25f;       // chance de percer le radiateur sur une chute à vitesseChute (x mult.)
+	float chanceRadiateur = 0.12f;       // chance de percer le radiateur sur une chute à vitesseChute (x mult.) ; 3.1 : 0,25 -> 0,12
 	float chanceGuidon = 0.35f;          // chance de tordre le guidon
 	float usureFuiteParSeconde = 0.35f;  // usure moteur (%/s) radiateur vide, pleine charge, solidité Normal
 	int   lunettes = 1;                  // 0 désactivées, 1 boue des chutes, 2 chutes + roulage
@@ -49,7 +49,7 @@ public:
 				const bool lesDeux = force > 1.6f && hasard() < 0.35f;
 				for (int i = 0; i < 2; ++i)
 					if (i == cote || lesDeux)
-						m_fuite[i] = std::min(100.0f, m_fuite[i] + 20.0f + 35.0f * force * (0.6f + 0.4f * hasard()));
+						m_fuite[i] = std::min(100.0f, m_fuite[i] + 10.0f + 25.0f * force * (0.6f + 0.4f * hasard()));   // 3.1 : 20 + 35 -> 10 + 25
 				r |= 1;
 			}
 			if (hasard() < std::min(0.9f, reglages.chanceGuidon * m * force)) {
