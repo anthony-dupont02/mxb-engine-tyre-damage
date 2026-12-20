@@ -3,6 +3,10 @@
 # Le script vérifie que chaque texte du plugin est traduit, avec les mêmes %d / %s / %.1f.
 import json, re, sys
 T = {
+"Priorité atelier": ("Prioridad del taller", "Priorità officina", "Werkstattpriorität", "Prioridade na oficina"),
+"Critiques : %d  /  À surveiller : %d": ("Críticos: %d  /  A vigilar: %d", "Critici: %d  /  Da monitorare: %d", "Kritisch: %d  /  Beobachten: %d", "Críticos: %d  /  A monitorar: %d"),
+"Temp. moteur": ("Temp. motor", "Temp. motore", "Motortemp.", "Temp. motor"),
+"Temp. eau": ("Temp. refrigerante", "Temp. liquido", "Kühlmitteltemp.", "Temp. líquido"),
 "Gaz sous 80 %": ("Gas por debajo del 80 %", "Gas sotto l'80 %", "Gas unter 80 %", "Acelerador abaixo de 80 %"),
 "Frein AV sous 80 %": ("Freno delantero por debajo del 80 %", "Freno ant. sotto l'80 %", "Vorderbremse unter 80 %", "Freio dianteiro abaixo de 80 %"),
 "Entretien prévu : %d pièce(s), %d cr": ("Servicio previsto: %d pieza(s), %d cr", "Manutenzione: %d pezzi, %d cr", "Wartungsplan: %d Teile, %d cr", "Manutenção: %d peça(s), %d cr"),

@@ -5374,62 +5374,133 @@ namespace
 	}
 
 	// --- Menu ---------------------------------------------------------------------------
+	// Bande oblique façon plaque de course, dans le même lot de quads que le menu.
+	void bandeCourse(float x, float y, float w, float h, float pente, unsigned long couleur)
+	{
+		if (g_nq >= MAX_QUADS) return;
+		rectangle(x, y, w, h, couleur);
+		auto& q = g_quads[g_nq-1];
+		q.m_aafPos[0][0] += pente;
+		q.m_aafPos[3][0] += pente;
+	}
+
 	void dessinerTableauBord()
 	{
 		const float x=xContenu(), y=yPremiereLigne(), droite=MENU_X+MENU_L-MENU_PAD;
-		const float w=(droite-x-0.010f)/2.0f, h=0.077f, fs=TAILLE_POLICE;
-		texte(L("État de la moto", "Bike condition"), x, y, fs*1.15f, 0, PRIMAIRE, POLICE_GRASSE);
-		struct Carte { const char* nom; float usure; bool active; };
+		const float fs = TAILLE_POLICE, esp = 0.008f;
+		const float largeur = droite-x, w = (largeur-2*esp)/3.0f;
+		const float h = 0.116f;
+		struct Carte { const char* nom; float usure; bool active; int sprite; };
 		const Carte cartes[] = {
-			{L("MOTEUR", "ENGINE"), g_modele.usureMoteur(), g_cfg.actif!=0},
-			{L("PNEU AV", "FRONT TYRE"), g_modele.pneuAvantCreve()?100.0f:g_pneus[0].usure(), g_cfg.actif!=0},
-			{L("PNEU AR", "REAR TYRE"), g_modele.pneuArriereCreve()?100.0f:g_pneus[1].usure(), g_cfg.actif!=0},
-			{L("CHAÎNE", "CHAIN"), g_chaine.cassee()?100.0f:g_chaine.usure(), g_cfg.actif && g_cfg.niveauChaine!=CHAINE_DESACTIVEE},
-			{L("FREINS", "BRAKES"), g_freins.pire(), g_cfg.actif && g_cfg.niveauFreins!=FREINS_DESACTIVES},
-			{L("EMBRAYAGE", "CLUTCH"), g_embrayage.usure(), g_cfg.actif && g_cfg.niveauEmbrayage!=EMBRAYAGE_DESACTIVE}
+			{L("MOTEUR", "ENGINE"), g_modele.usureMoteur(), g_cfg.actif!=0, SPR_V_MOTEUR},
+			{L("PNEU AV", "FRONT TYRE"), g_modele.pneuAvantCreve()?100.0f:g_pneus[0].usure(), g_cfg.actif!=0, SPR_V_PNEUS},
+			{L("PNEU AR", "REAR TYRE"), g_modele.pneuArriereCreve()?100.0f:g_pneus[1].usure(), g_cfg.actif!=0, SPR_V_PNEUS},
+			{L("CHAÎNE", "CHAIN"), g_chaine.cassee()?100.0f:g_chaine.usure(), g_cfg.actif && g_cfg.niveauChaine!=CHAINE_DESACTIVEE, SPR_V_CHAINE},
+			{L("FREINS", "BRAKES"), g_freins.pire(), g_cfg.actif && g_cfg.niveauFreins!=FREINS_DESACTIVES, SPR_V_FREINS},
+			{L("EMBRAYAGE", "CLUTCH"), g_embrayage.usure(), g_cfg.actif && g_cfg.niveauEmbrayage!=EMBRAYAGE_DESACTIVE, SPR_V_EMBRAYAGE}
 		};
-		for(int i=0;i<6;++i) {
-			const Carte& c=cartes[i]; const float xx=x+(i%2)*(w+0.010f), yy=y+0.033f+(i/2)*(h+0.006f);
+		int critiques = 0, aSurveiller = 0;
+		const Carte* priorite = nullptr;
+		for (const Carte& c : cartes) {
+			if (!c.active) continue;
+			if (!priorite || c.usure > priorite->usure) priorite = &c;
+			if (c.usure >= 80.0f) ++critiques;
+			else if (c.usure >= 50.0f) ++aSurveiller;
+		}
+		const unsigned long etat = critiques ? NEGATIF : aSurveiller ? ATTENTION : priorite ? POSITIF : SECONDAIRE;
+		char valeur[96];
+		// Grande plaque : la pièce la plus usée en un coup d'œil, sans calculer une moyenne trompeuse.
+		rectangle(x, y, largeur, 0.199f, 0xFF211A18);
+		rectangle(x, y, 0.005f, 0.199f, ACCENT);
+		for (int i=0; i<5; ++i)
+			bandeCourse(droite-0.202f+i*0.030f, y, 0.016f, 0.199f, 0.046f, avecAlpha(ACCENT,0.12f+0.035f*i));
+		texte(L("État de la moto", "Bike condition"), x+0.017f, y+0.020f, fs*1.12f, 0, SECONDAIRE, POLICE_GRASSE);
+		const char* titre = priorite ? priorite->nom : L("Désactivé", "Off");
+		const float tailleTitre = std::min(fs*2.85f, fs*0.275f/(std::max<size_t>(1,strlen(titre))*LARGEUR_CAR));
+		texte(titre, x+0.017f, y+0.061f, tailleTitre, 0, PRIMAIRE, POLICE_TITRE);
+		if (priorite) {
+			snprintf(valeur, sizeof(valeur), "%.0f%%", 100.0f-std::clamp(priorite->usure,0.0f,100.0f));
+			texte(valeur, droite-0.021f, y+0.029f, fs*4.6f, 2, PRIMAIRE, POLICE_TITRE);
+			snprintf(valeur, sizeof(valeur), L("Critiques : %d  /  À surveiller : %d", "Critical: %d  /  Watch: %d"), critiques, aSurveiller);
+			rectangle(x+0.017f, y+0.147f, 0.006f, 0.012f, etat);
+			texte(valeur, x+0.030f, y+0.143f, fs*0.89f, 0, PRIMAIRE, POLICE_GRASSE);
+			if (critiques || aSurveiller)
+				texte(L("Priorité atelier", "Workshop priority"), droite-0.021f, y+0.138f, fs*0.92f, 2, etat, POLICE_GRASSE);
+		}
+		rectangle(x, y+0.218f, largeur, 0.002f, avecAlpha(ACCENT,0.65f));
+
+		for (int i=0; i<6; ++i) {
+			const Carte& c=cartes[i];
+			const float xx=x+(i%3)*(w+esp), yy=y+0.232f+(i/3)*(h+esp);
 			const float u=std::clamp(c.usure,0.0f,100.0f);
 			const unsigned long col=!c.active?MUET:u>=80?NEGATIF:u>=50?ATTENTION:POSITIF;
-			rectangle(xx,yy,w,h,avecAlpha(PRIMAIRE,0.06f));
-			texte(c.nom,xx+0.008f,yy+0.006f,fs*0.86f,0,SECONDAIRE,POLICE_GRASSE);
-			char valeur[32]; if(c.active) snprintf(valeur,sizeof(valeur),"%.0f%%",100.0f-u); else snprintf(valeur,sizeof(valeur),"%s",L("Désactivé","Off"));
-			texte(valeur,xx+0.008f,yy+0.028f,fs*1.25f,0,col,POLICE_GRASSE);
-			rectangle(xx+0.008f,yy+h-0.010f,w-0.016f,0.004f,avecAlpha(MUET,0.5f));
-			if(c.active) rectangle(xx+0.008f,yy+h-0.010f,(w-0.016f)*(1.0f-u/100.0f),0.004f,col);
+			rectangle(xx,yy,w,h,0xFF211C1A);
+			rectangle(xx,yy,w,0.003f,avecAlpha(col,c.active && u>=50?0.95f:0.36f));
+			icone(c.sprite,xx+w-0.012f-0.037f*CARRE,yy+0.015f,0.037f,avecAlpha(col,c.active?0.90f:0.48f));
+			texte(c.nom,xx+0.011f,yy+0.016f,fs*0.87f,0,SECONDAIRE,POLICE_GRASSE);
+			if (c.active) snprintf(valeur,sizeof(valeur),"%.0f%%",100.0f-u);
+			else snprintf(valeur,sizeof(valeur),"%s",L("Désactivé","Off"));
+			const float tv = c.active ? fs*2.04f : fs*1.13f;
+			texte(valeur,xx+0.011f,yy+0.042f,tv,0,c.active && u>=50?col:c.active?PRIMAIRE:SECONDAIRE,POLICE_GRASSE);
+			const float pas=(w-0.022f)/10.0f;
+			for (int j=0; j<10; ++j) {
+				const float niveau = c.active ? std::clamp((1.0f-u/100.0f)*10.0f-j,0.0f,1.0f) : 0.0f;
+				rectangle(xx+0.011f+j*pas, yy+0.095f, pas-0.0015f, 0.007f, avecAlpha(MUET,0.45f));
+				if (niveau > 0) rectangle(xx+0.011f+j*pas, yy+0.095f, (pas-0.0015f)*niveau, 0.007f, col);
+			}
 		}
-		char v[100]; snprintf(v,sizeof(v),L("MOT %.0f°  EAU %.0f°", "ENG %.0f°  WTR %.0f°"),g_tempMoteur,g_tempEau);
-		texte(v,x,y+0.297f,fs,0,PRIMAIRE);
-		snprintf(v,sizeof(v),"%s",L("Heures de roulage", "Riding hours"));
-		texte(v,x,y+0.322f,fs*0.82f,0,SECONDAIRE);
-		snprintf(v,sizeof(v),"%.1f h",g_heuresTotal); texte(v,droite,y+0.322f,fs*0.82f,2,PRIMAIRE);
+
+		const char* titres[] = {L("Temp. moteur", "Engine temp."), L("Temp. eau", "Coolant temp."), L("Heures de roulage", "Riding hours")};
+		const float mesures[] = {g_tempMoteur, g_tempEau, g_heuresTotal};
+		const int icones[] = {SPR_V_TEMP, SPR_V_LIQUIDE, SPR_JAUGE};
+		for (int i=0; i<3; ++i) {
+			const float xx=x+i*(w+esp), yy=y+0.491f;
+			rectangle(xx,yy,w,0.081f,0xFF211C1A);
+			icone(icones[i],xx+w-0.010f-0.029f*CARRE,yy+0.040f,0.029f,ACCENT);
+			const float ft=std::min(fs*0.87f, fs*(w-0.022f)/(std::max<size_t>(1,strlen(titres[i]))*LARGEUR_CAR));
+			texte(titres[i],xx+0.011f,yy+0.011f,ft,0,SECONDAIRE);
+			if (i == 2) snprintf(valeur,sizeof(valeur),"%.1f h",mesures[i]);
+			else if (!std::isfinite(mesures[i]) || mesures[i]<=0.0f) snprintf(valeur,sizeof(valeur),"--");
+			else snprintf(valeur,sizeof(valeur),"%.0f °C",mesures[i]);
+			texte(valeur,xx+0.011f,yy+0.041f,fs*1.4f,0,PRIMAIRE,POLICE_GRASSE);
+		}
 	}
 
 	void dessinerMenu(float mx, float my, bool sourisOk)
 	{
 		const float h = hauteurMenu();
 		const float fs = TAILLE_POLICE, lh = HAUTEUR_LIGNE;
-		rectangle(MENU_X, MENU_Y, MENU_L, h, avecAlpha(FOND_UI, 0.96f));
+		rectangle(MENU_X, MENU_Y, MENU_L, h, 0xFB151210);
 
-		// En-tête et navigation latérale.
-		const float ti = fs*1.3f;
-		rectangle(MENU_X, MENU_Y, MENU_L, MENU_TITRE, avecAlpha(PRIMAIRE, 0.035f));
-		rectangle(MENU_X, MENU_Y, MENU_L, 0.003f, ACCENT);
-		icone(SPR_JAUGE, MENU_X+MENU_PAD, MENU_Y+(MENU_TITRE-ti)/2.0f, ti, ACCENT);
-		texte("MXB ENGINE & TYRE DAMAGE",MENU_X+MENU_PAD+ti*CARRE+LARGEUR_CAR,MENU_Y+0.009f,fs*1.13f,0,PRIMAIRE,POLICE_TITRE);
-		texte(VERSION_MOD " - cross6200", MENU_X+MENU_PAD+ti*CARRE+LARGEUR_CAR, MENU_Y+0.034f,fs*0.75f,0,TERTIAIRE);
+		// Numéro de course et rail de navigation contrasté.
+		rectangle(MENU_X,MENU_Y,MENU_L,MENU_TITRE,0xFF27201C);
+		rectangle(MENU_X,MENU_Y,MENU_L,0.003f,ACCENT);
+		rectangle(MENU_X,MENU_Y+MENU_TITRE-0.002f,MENU_L,0.002f,avecAlpha(ACCENT,0.53f));
+		const float nx=MENU_X+0.011f, ny=MENU_Y+0.008f;
+		bandeCourse(nx,ny,0.060f,MENU_TITRE-0.016f,0.012f,ACCENT);
+		rectangle(nx+0.012f,ny+0.003f,0.041f,MENU_TITRE-0.022f,0xFF1E1814);
+		texte("MXB",nx+0.032f,ny+0.005f,fs*1.37f,1,PRIMAIRE,POLICE_TITRE);
+		texte("ENGINE & TYRE DAMAGE",nx+0.080f,MENU_Y+0.009f,fs*1.43f,0,PRIMAIRE,POLICE_TITRE);
+		texte(VERSION_MOD "  /  cross6200",nx+0.081f,MENU_Y+0.037f,fs*0.71f,0,SECONDAIRE);
+		const char* ecran=N(NOMS_ONGLETS,g_onglet);
+		const float tag=xFermer()-0.023f;
+		for(int j=0;j<3;++j) bandeCourse(tag-0.181f+j*0.012f,ny,0.006f,MENU_TITRE-0.016f,0.010f,avecAlpha(ACCENT,0.44f));
+		const float fe=std::min(fs*1.05f,fs*0.137f/(std::max<size_t>(1,strlen(ecran))*LARGEUR_CAR));
+		texte(ecran,tag,MENU_Y+(MENU_TITRE-fe)*0.5f,fe,2,PRIMAIRE,POLICE_GRASSE);
 		const bool surFermer = sourisOk && dans(mx,my,xFermer(),yFermer(),lh*CARRE,lh);
 		icone(SPR_FERMER,xFermer(),yFermer(),lh,surFermer?NEGATIF:SECONDAIRE);
-		rectangle(MENU_X,MENU_Y+MENU_TITRE,MENU_NAV,h-MENU_TITRE,avecAlpha(PRIMAIRE,0.03f));
-		rectangle(MENU_X+MENU_NAV,MENU_Y+MENU_TITRE,0.0015f,h-MENU_TITRE,avecAlpha(MUET,0.6f));
+		rectangle(MENU_X,MENU_Y+MENU_TITRE,MENU_NAV,h-MENU_TITRE,0xFF231B18);
+		rectangle(MENU_X+MENU_NAV,MENU_Y+MENU_TITRE,0.0015f,h-MENU_TITRE,avecAlpha(ACCENT,0.35f));
 		for (const FamilleOnglets& f : FAMILLES)   // 3.1 : titres de famille
 			texte(L(f.fr, f.en), xOnglet(f.premier) + 0.009f, yOnglet(f.premier) - MENU_FAMILLE + (MENU_FAMILLE - fs * 0.7f) / 2.0f + 0.002f, fs * 0.7f, 0, ACCENT, POLICE_GRASSE);
 		for(int i=0;i<NB_ONGLETS;++i) {
 			const bool actif=i==g_onglet, survol=sourisOk&&dans(mx,my,xOnglet(i),yOnglet(i),lOnglet(),MENU_ONGLETS);
 			const float yy=yOnglet(i), xx=xOnglet(i);
-			rectangle(xx,yy+0.002f,lOnglet(),MENU_ONGLETS-0.004f,avecAlpha(actif?ACCENT:PRIMAIRE,actif?0.20f:survol?0.09f:0.035f));
-			if(actif) rectangle(xx,yy+0.002f,0.003f,MENU_ONGLETS-0.004f,ACCENT);
+			rectangle(xx,yy+0.002f,lOnglet(),MENU_ONGLETS-0.004f,avecAlpha(actif?ACCENT:PRIMAIRE,actif?0.46f:survol?0.15f:0.028f));
+			if(actif) {
+				rectangle(xx,yy+0.002f,0.004f,MENU_ONGLETS-0.004f,ACCENT);
+				bandeCourse(xx+lOnglet()-0.013f,yy+0.002f,0.006f,MENU_ONGLETS-0.004f,0.006f,ACCENT);
+			}
 			const char* nom=N(NOMS_ONGLETS,i);
 			const float ft=std::min(fs*0.87f, fs*(lOnglet()-0.018f)/(std::max<size_t>(1,strlen(nom))*LARGEUR_CAR));
 			texte(nom,xx+0.009f,yy+(MENU_ONGLETS-ft)/2.0f,ft,0,actif?PRIMAIRE:SECONDAIRE,POLICE_GRASSE);
@@ -5482,14 +5553,18 @@ namespace
 			for (const SectionNom& s : SECTIONS) {
 				if (ongletDe(s.premier) != g_onglet || !ligneVisible(s.premier)) continue;
 				const float ys = yElement(s.premier) - MENU_SECTION;
-				texte(L(s.fr, s.en), xContenu(), ys + (MENU_SECTION - fs * 0.75f) / 2.0f + 0.003f, fs * 0.75f, 0, MUET, POLICE_GRASSE);
+				rectangle(xContenu()-0.004f, ys+0.002f, MENU_L-MENU_NAV-2*MENU_PAD+0.008f, MENU_SECTION-0.004f, avecAlpha(PRIMAIRE,0.055f));
+				texte(L(s.fr, s.en), xContenu()+0.004f, ys + (MENU_SECTION - fs * 0.75f) / 2.0f + 0.003f, fs * 0.75f, 0, SECONDAIRE, POLICE_GRASSE);
 			}
 			const float xc = MENU_X + MENU_L - MENU_PAD - MENU_CONTROLE;
 			for (int e = premiereLigne(g_onglet); e < finLignes(g_onglet); ++e) {
 				if (!ligneVisible(e)) continue;   // 3.1
 				const float y = yElement(e);
 				const bool choisi = (e == g_selection);
-				if (choisi) rectangle(xContenu()-0.004f, y, MENU_L - MENU_NAV - 2*MENU_PAD + 0.008f, MENU_LIGNE, avecAlpha(PRIMAIRE, 0.08f));
+				if (choisi) {
+					rectangle(xContenu()-0.004f, y, MENU_L - MENU_NAV - 2*MENU_PAD + 0.008f, MENU_LIGNE, avecAlpha(ACCENT, 0.13f));
+					rectangle(xContenu()-0.004f, y+0.002f, 0.002f, MENU_LIGNE-0.004f, ACCENT);
+				}
 				unsigned long cv;
 				texteElement(e, libelle, valeur, sizeof(valeur), cv);
 				const float yt = y + (MENU_LIGNE - fs) / 2.0f;
@@ -5600,11 +5675,18 @@ namespace
 
 		// Boutons
 		const float yb = yBoutons();
+		rectangle(xContenu(), yb-0.007f, MENU_X+MENU_L-MENU_PAD-xContenu(), 0.0015f, avecAlpha(SECONDAIRE,0.35f));
+		const bool reparationEnAvant = g_onglet == ONGLET_DASH || g_onglet == ONGLET_ATELIER;
 		for (int e = EL_REPARER; e <= EL_FERMER; ++e) {
 			const bool survol = (g_selection == e) || (sourisOk && dans(mx, my, xBouton(e), yb, lBouton(e), MENU_BOUTON));
-			const unsigned long fond = (e == EL_REPARER) ? avecAlpha(ACCENT, survol ? 1.0f : 0.7f)
-			                                              : avecAlpha(PRIMAIRE, survol ? 0.25f : 0.12f);
+			const bool principal = (e == EL_REPARER) == reparationEnAvant;
+			const unsigned long fond = principal ? avecAlpha(ACCENT, survol ? 0.65f : 0.42f)
+			                                     : avecAlpha(PRIMAIRE, survol ? 0.25f : 0.10f);
 			rectangle(xBouton(e), yb, lBouton(e), MENU_BOUTON, fond);
+			if (principal) {
+				rectangle(xBouton(e),yb,0.004f,MENU_BOUTON,ACCENT);
+				bandeCourse(xBouton(e)+lBouton(e)-0.011f,yb,0.005f,MENU_BOUTON,0.006f,ACCENT);
+			}
 			const float yt = yb + (MENU_BOUTON - fs) / 2.0f;
 			if (e == EL_REPARER) {
 				const char* t = g_cfg.economie ? L("Tout réparer", "Repair all") : L("Réparer la moto", "Repair the bike");
