@@ -16,6 +16,7 @@
 #include "sponsors.h"
 #include "championnat.h"
 #include "zone_reparation.h"
+#include "calendrier.h"
 #include "pont.h"
 #include <cstring>
 #include "entretien.h"
@@ -387,6 +388,28 @@ int main()
 		Course a, b; a.preparer(10, NIVEAU_PRO, 5, 80.0f, 42); b.preparer(10, NIVEAU_PRO, 5, 80.0f, 42);
 		for (int i = 0; i < 10; ++i) VERIFIER(a.pilote(i).cumul[5] == b.pilote(i).cumul[5]);
 		printf("Course virtuelle : OK\n");
+	}
+	// 21i. 3.1 : calendrier du championnat (une piste par manche)
+	{
+		std::vector<std::string> l;
+		calendrier::ajouter(l, "Widowmaker"); calendrier::ajouter(l, "alpha"); calendrier::ajouter(l, "WIDOWMAKER"); calendrier::ajouter(l, "");
+		VERIFIER(l.size() == 2 && l[0] == "alpha" && l[1] == "Widowmaker");
+		VERIFIER(calendrier::sansExtension("Piste.PKZ") == "Piste" && calendrier::sansExtension("dossier") == "dossier");
+		calendrier::Calendrier c;
+		VERIFIER(c.accepte(0, "nimporte"));              // libre
+		c.pistes = true;
+		VERIFIER(c.accepte(0, "nimporte"));              // manche vide : n'importe laquelle
+		c.changer(0, l, 1); VERIFIER(!strcmp(c.pour(0), "alpha"));
+		c.changer(0, l, 1); VERIFIER(!strcmp(c.pour(0), "Widowmaker") && c.accepte(0, "widowmaker") && !c.accepte(0, "alpha"));
+		c.changer(0, l, 1); VERIFIER(!c.pour(0)[0]);   // retour à « n'importe laquelle »
+		c.changer(0, l, -1); VERIFIER(!strcmp(c.pour(0), "Widowmaker"));
+		calendrier::ajouter(l, "beta");
+		c.hasard(l, 6, 42);
+		int compte[3] = {};
+		for (int m = 0; m < 6; ++m) for (int k = 0; k < 3; ++k) if (!strcmp(c.pour(m), l[k].c_str())) ++compte[k];
+		VERIFIER(compte[0] == 2 && compte[1] == 2 && compte[2] == 2);   // chaque piste avant de répéter
+		VERIFIER(!c.pour(-1)[0] && !c.pour(99)[0]);
+		printf("Calendrier : OK\n");
 	}
 	// 21h. 3.1 : zone de réparation au bord de la piste
 	{

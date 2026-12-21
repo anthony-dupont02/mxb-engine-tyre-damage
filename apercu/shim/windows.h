@@ -78,6 +78,37 @@ inline HANDLE CreateFileA(const char* chemin, unsigned, unsigned, void*, unsigne
 inline int ReadFile(HANDLE h, void* buf, DWORD n, DWORD* lu, void*) { *lu = (DWORD)fread(buf, 1, n, (FILE*)h); return 1; }
 #endif
 inline HWND GetForegroundWindow() { return (HWND)1; }
+// 3.1 : liste d'un dossier (pistes du calendrier) avec dirent
+#ifndef _MSC_VER
+#include <dirent.h>
+#include <sys/stat.h>
+#include <string>
+#define FILE_ATTRIBUTE_DIRECTORY 0x10
+#ifndef INVALID_HANDLE_VALUE
+#define INVALID_HANDLE_VALUE ((HANDLE)(intptr_t)-1)
+#endif
+struct WIN32_FIND_DATAA { DWORD dwFileAttributes; char cFileName[MAX_PATH]; };
+struct ShimRecherche { DIR* d; std::string dossier; };
+inline int shimSuivant(ShimRecherche* r, WIN32_FIND_DATAA* f) {
+    for (dirent* e; (e = readdir(r->d));) {
+        snprintf(f->cFileName, MAX_PATH, "%s", e->d_name);
+        struct stat st; std::string c = r->dossier + "/" + e->d_name;
+        f->dwFileAttributes = (stat(c.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) ? FILE_ATTRIBUTE_DIRECTORY : 0;
+        return 1;
+    }
+    return 0;
+}
+inline HANDLE FindFirstFileA(const char* motif, WIN32_FIND_DATAA* f) {
+    std::string d = motif; for (char& ch : d) if (ch == '\\') ch = '/';
+    if (d.size() >= 2 && d.substr(d.size() - 2) == "/*") d.resize(d.size() - 2);
+    DIR* dir = opendir(d.c_str()); if (!dir) return INVALID_HANDLE_VALUE;
+    auto* r = new ShimRecherche{dir, d};
+    if (!shimSuivant(r, f)) { closedir(dir); delete r; return INVALID_HANDLE_VALUE; }
+    return (HANDLE)r;
+}
+inline int FindNextFileA(HANDLE h, WIN32_FIND_DATAA* f) { return shimSuivant((ShimRecherche*)h, f); }
+inline int FindClose(HANDLE h) { auto* r = (ShimRecherche*)h; closedir(r->d); delete r; return 1; }
+#endif
 inline DWORD GetCurrentProcessId() { return 1; }
 inline DWORD GetWindowThreadProcessId(HWND, DWORD* p) { *p = 1; return 1; }
 extern bool g_keys[256]; inline short GetAsyncKeyState(int vk) { return g_keys[vk] ? (short)0x8000 : 0; }

@@ -27,6 +27,7 @@ namespace champ
 		int manches = 0, courue = 0, nb = 12, niveau = 1, victoires = 0, podiums = 0;
 		uint32_t graine = 1;
 		int points[MAX] = {};   // points[nb] = joueur
+		int placeManche[40] = {};   // place du joueur à chaque manche (0 = pas courue)
 
 		bool actif() const { return manches > 0; }
 		bool enCours() const { return manches > 0 && courue < manches; }
@@ -39,8 +40,9 @@ namespace champ
 			niveau = std::clamp(niv, 0, course::NB_NIVEAUX - 1);
 			graine = g ? g : 1;
 			for (int& p : points) p = 0;
+			for (int& p : placeManche) p = 0;
 		}
-		void arreter() { manches = 0; courue = 0; for (int& p : points) p = 0; victoires = podiums = 0; }
+		void arreter() { manches = 0; courue = 0; for (int& p : points) p = 0; for (int& p : placeManche) p = 0; victoires = podiums = 0; }
 
 		// Compte une manche à partir du classement de la course. Retourne les points du joueur, -1 sans championnat.
 		int compter(const course::Ligne* l, int n)
@@ -52,7 +54,7 @@ namespace champ
 				if (k < 0 || k > nb) continue;
 				const int pts = pointsPlace(l[i].place);
 				points[k] += pts;
-				if (l[i].joueur) { pj = pts; if (l[i].place == 1) ++victoires; if (l[i].place <= 3) ++podiums; }
+				if (l[i].joueur) { pj = pts; if (courue < 40) placeManche[courue] = l[i].place; if (l[i].place == 1) ++victoires; if (l[i].place <= 3) ++podiums; }
 			}
 			++courue;
 			return pj;

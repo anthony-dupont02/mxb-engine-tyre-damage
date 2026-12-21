@@ -4,6 +4,13 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Calendrier du championnat virtuel : "Mes pistes" = une piste par manche
+  (choisie ou tiree au hasard parmi le dossier mods/tracks et les pistes
+  deja roulees). Il faut charger soi-meme la bonne piste ; ailleurs, la
+  course ne compte pas. Le calendrier et ta place a chaque manche
+  s'affichent dans COURSE > CHAMPIONNAT.
+- Zone de reparation avec l'economie : si rien n'est commande, les pieces
+  abimees sont achetees automatiquement (si les credits suffisent).
 - Nouveau nom : MXB Race Team (anciennement MXB Engine & Tyre Damage). Le
   mod fait maintenant bien plus que la casse. Memes fichiers dans le jeu :
   usure, saison, credits et reglages sont gardes.
@@ -122,6 +129,13 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Virtual championship calendar: "My tracks" = one track per round (picked
+  or drawn at random from the mods/tracks folder and tracks already
+  ridden). You load the right track yourself; elsewhere the race does not
+  count. The calendar and your place in each round are shown in RACING >
+  CHAMPIONSHIP.
+- Repair zone with the economy: if nothing is ordered, damaged parts are
+  bought automatically (if you have enough credits).
 - New name: MXB Race Team (formerly MXB Engine & Tyre Damage). The mod now
   does much more than damage. Same files in the game: wear, season,
   credits and settings are kept.

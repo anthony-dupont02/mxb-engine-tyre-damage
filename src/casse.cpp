@@ -45,6 +45,7 @@
 #include "course_virtuelle.h"   // 3.1 : course contre des pilotes virtuels
 #include "championnat.h"       // 3.1 : championnat contre les pilotes virtuels
 #include "zone_reparation.h"    // 3.1 : zone de réparation au bord de la piste
+#include "calendrier.h"         // 3.1 : calendrier du championnat virtuel
 #include "sponsors.h"          // 3.1 : contrats de sponsors
 #include "setuppilot/lab.h"   // SetupPilot MX (analyse des suspensions), intégré (2.0)
 #include "traductions.h"
@@ -254,6 +255,10 @@ namespace
 	bool exporterCarnet(char* cheminSortie = nullptr, size_t tailleSortie = 0);   // 3.1
 	course::Course g_course;           // 3.1 : pilotes virtuels
 	champ::Championnat g_champ;        // 3.1 : championnat virtuel (mêmes rivaux toute la saison)
+	calendrier::Calendrier g_cal;      // 3.1 : une piste par manche (ou n'importe laquelle)
+	std::vector<std::string> g_pistes; // 3.1 : pistes connues (dossier mods/tracks + déjà roulées)
+	int g_calManche = 0;               // 3.1 : manche réglée dans le menu
+	bool g_courseCompte = true;        // 3.1 : la course en cours compte pour le championnat
 	sponsors::Suivi g_sponsor;         // 3.1 : contrat de sponsor en cours
 	FacteursTerrain g_fTerrain;      // 3.0 RC6 (ici depuis 3.1 : sert à facteurUsure)
 	bool g_terrainAnnonce = false;   // 3.1
@@ -1680,6 +1685,14 @@ namespace
 			char pts[256] = "";
 			for (int k = 0; k <= g_champ.nb; ++k) { char b[16]; snprintf(b, sizeof(b), k ? ",%d" : "%d", g_champ.points[k]); strncat(pts, b, sizeof(pts) - strlen(pts) - 1); }
 			WritePrivateProfileStringA("championnat_virtuel", "points", pts, chemin);
+			pts[0] = '\0';
+			for (int k = 0; k < std::min(g_champ.manches, 40); ++k) { char b[16]; snprintf(b, sizeof(b), k ? ",%d" : "%d", g_champ.placeManche[k]); strncat(pts, b, sizeof(pts) - strlen(pts) - 1); }
+			WritePrivateProfileStringA("championnat_virtuel", "places", pts, chemin);
+			WritePrivateProfileStringA("championnat_virtuel", "calendrier", g_cal.pistes ? "1" : "0", chemin);
+			for (int k = 0; k < calendrier::MAX_MANCHES; ++k) {
+				char cle[16]; snprintf(cle, sizeof(cle), "piste%d", k + 1);
+				WritePrivateProfileStringA("championnat_virtuel", cle, g_cal.piste[k], chemin);
+			}
 		}
 		snprintf(v, sizeof(v), "%.2f", g_stockCarburant); WritePrivateProfileStringA("carburant", "stock_litres", v, chemin);
 		snprintf(v, sizeof(v), "%.3f", g_stockHuile2T);  WritePrivateProfileStringA("carburant", "stock_huile_2t", v, chemin);
@@ -1984,6 +1997,19 @@ namespace
 				q = strchr(q, ',');
 				if (!q) break;
 				++q;
+			}
+			GetPrivateProfileStringA("championnat_virtuel", "places", "", pts, sizeof(pts), chemin);
+			q = pts;
+			for (int k = 0; k < 40 && *q; ++k) {
+				g_champ.placeManche[k] = std::clamp(atoi(q), 0, 40);
+				q = strchr(q, ',');
+				if (!q) break;
+				++q;
+			}
+			g_cal.pistes = GetPrivateProfileIntA("championnat_virtuel", "calendrier", 0, chemin) != 0;
+			for (int k = 0; k < calendrier::MAX_MANCHES; ++k) {
+				char cle[16]; snprintf(cle, sizeof(cle), "piste%d", k + 1);
+				GetPrivateProfileStringA("championnat_virtuel", cle, "", g_cal.piste[k], calendrier::TAILLE, chemin);
 			}
 		}
 		g_stockCarburant = std::clamp(static_cast<float>(lireDouble("carburant", "stock_litres", 0.0, chemin)), 0.0f, 10000.0f);
@@ -2425,6 +2451,7 @@ namespace
 	}
 	void reparerMaintenant(const char* origine) { lancerReparation(P_TOUT, origine); }
 
+	int acheterPiecesAbimees(int& total, bool& manque);   // 3.1 : plus bas (atelier)
 	// --- 3.1 : zone de réparation au bord de la piste (une par piste) ----------------------
 	zone::Zone g_zone;
 	float g_posPiste = -1.0f, g_posX = 0.0f, g_posZ = 0.0f;   // dernière position connue (télémétrie)
@@ -2437,6 +2464,42 @@ namespace
 		GetPrivateProfileStringA("zones_reparation", cle, "", v, sizeof(v), chemin);
 		g_zone.lire(v);
 		g_zoneArret = false; g_reparationZone = false; g_posPiste = -1.0f;
+	}
+	// 3.1 : pistes connues = dossier mods/tracks + pistes déjà roulées (meilleur tour ou zone posée) + piste actuelle
+	void nettoyerCle(char* p) { for (; *p; ++p) if (*p == '[' || *p == ']' || *p == '=' || *p == ';' || static_cast<unsigned char>(*p) < 32) *p = '_'; }
+	void listerPistes()
+	{
+		g_pistes.clear();
+		char nom[calendrier::TAILLE + 8];
+		if (g_dossier[0]) {
+			char motif[MAX_PATH]; snprintf(motif, sizeof(motif), "%s\\mods\\tracks\\*", g_dossier);
+			WIN32_FIND_DATAA fd;
+			HANDLE h = FindFirstFileA(motif, &fd);
+			if (h != INVALID_HANDLE_VALUE) {
+				int n = 0;
+				do {
+					if (fd.cFileName[0] == '.') continue;
+					const bool dossier = (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+					const std::string base = calendrier::sansExtension(fd.cFileName);
+					if (!dossier && base.size() == strlen(fd.cFileName)) continue;   // ni dossier ni .pkz
+					snprintf(nom, sizeof(nom), "%s", base.c_str()); nettoyerCle(nom);
+					calendrier::ajouter(g_pistes, nom);
+				} while (++n < 500 && FindNextFileA(h, &fd));
+				FindClose(h);
+			}
+		}
+		char chemin[MAX_PATH]; cheminIni(chemin, sizeof(chemin));
+		static char sec[16384];
+		for (const char* section : {"meilleurs_tours", "zones_reparation"}) {
+			if (!GetPrivateProfileSectionA(section, sec, sizeof(sec), chemin)) continue;
+			for (const char* l = sec; *l; l += strlen(l) + 1) {
+				const char* e = strchr(l, '=');
+				if (!e || e == l || e - l >= static_cast<long>(sizeof(nom))) continue;
+				snprintf(nom, sizeof(nom), "%.*s", static_cast<int>(e - l), l);
+				calendrier::ajouter(g_pistes, nom);
+			}
+		}
+		if (g_event.m_szTrackID[0] || g_event.m_szTrackName[0]) { clePiste(nom, sizeof(nom)); calendrier::ajouter(g_pistes, nom); }
 	}
 	void poserZone()
 	{
@@ -2475,7 +2538,17 @@ namespace
 		if (g_zoneArret || !g_cfg.actif || !standRepare() || g_vitesse > 0.6f || !g_zone.dedans(g_posX, g_posZ)) return;
 		g_zoneArret = true;
 		if (g_cfg.economie) {
-			if (!g_commandes) { afficherMessage(L("ZONE : RIEN DE COMMANDÉ (ATELIER)", "ZONE: NOTHING ORDERED (WORKSHOP)"), SECONDAIRE, 3000); return; }
+			if (!g_commandes) {   // 3.1 : rien de commandé : on achète les pièces abîmées (si les crédits suffisent)
+				int total = 0; bool manque = false;
+				const int achat = acheterPiecesAbimees(total, manque);
+				if (!achat) {
+					if (manque) afficherMessage(L("ZONE : PAS ASSEZ DE CRÉDITS", "ZONE: NOT ENOUGH CREDITS"), NEGATIF, 3000);
+					return;
+				}
+				g_commandes = achat;
+				char msg[64]; snprintf(msg, sizeof(msg), L("ZONE : PIÈCES ACHETÉES -%d CR", "ZONE: PARTS BOUGHT -%d CR"), total);
+				afficherMessage(msg, manque ? ATTENTION : ACCENT, 3000);
+			}
 			const int pieces = g_commandes;
 			g_commandes = 0;
 			sauverPortefeuille();
@@ -2486,7 +2559,7 @@ namespace
 			g_reparationZone = true;
 			reparerMaintenant("zone de réparation");
 		} else return;
-		if (g_reparationRestante > 0.0f) afficherMessage(L("RÉPARATION : NE BOUGE PAS", "REPAIRING: DON'T MOVE"), ACCENT, 2500);
+		if (g_reparationRestante > 0.0f && !g_cfg.economie) afficherMessage(L("RÉPARATION : NE BOUGE PAS", "REPAIRING: DON'T MOVE"), ACCENT, 2500);
 	}
 
 	// 2.1 : début d'une chute à la vitesse v (m/s) : radiateur, guidon, lunettes
@@ -2930,10 +3003,11 @@ namespace
 
 	// Touche de réparation avec l'économie : achète les pièces nécessaires
 	// dans l'ordre de priorité, tant qu'il reste des crédits.
-	void achatRapide()
+	// Achète les pièces abîmées tant que les crédits suffisent ; retourne les pièces achetées (0 = rien)
+	int acheterPiecesAbimees(int& total, bool& manque)
 	{
-		int pieces = 0, total = 0;
-		bool manque = false;
+		int pieces = 0;
+		total = 0; manque = false;
 		for (const Besoin& b : besoinsAtelier()) {
 			if (!pieceACommander(b)) continue;
 			const int bit = BITS_PIECES[b.i];
@@ -2941,15 +3015,23 @@ namespace
 			if (g_credits - total >= prix) { pieces |= bit; total += prix; }
 			else manque = true;
 		}
+		if (!pieces) return 0;
+		g_credits -= total;
+		for (int i = 0; i < NB_PIECES; ++i) if (pieces & BITS_PIECES[i]) noterCommandeQualite(BITS_PIECES[i], qualitePour(BITS_PIECES[i]));   // 3.1 : chacune sa qualité
+		noterDepense(L("Réparation (touche)", "Repair (key)"), total, g_cfg.qualite);
+		journal("Achat rapide : pièces %d (%d crédits), reste %d", pieces, total, g_credits);
+		return pieces;
+	}
+	void achatRapide()
+	{
+		int total = 0;
+		bool manque = false;
+		const int pieces = acheterPiecesAbimees(total, manque);
 		if (!pieces) {
 			if (manque) afficherMessage(L("PAS ASSEZ DE CRÉDITS", "NOT ENOUGH CREDITS"), NEGATIF, 2500);
 			else afficherMessage(L("RIEN À RÉPARER", "NOTHING TO REPAIR"), SECONDAIRE, 2000);
 			return;
 		}
-		g_credits -= total;
-		for (int i = 0; i < NB_PIECES; ++i) if (pieces & BITS_PIECES[i]) noterCommandeQualite(BITS_PIECES[i], qualitePour(BITS_PIECES[i]));   // 3.1 : chacune sa qualité
-		noterDepense(L("Réparation (touche)", "Repair (key)"), total, g_cfg.qualite);
-		journal("Achat rapide : pièces %d (%d crédits), reste %d", pieces, total, g_credits);
 		char msg[64];
 		if (!reparationManuelleAutorisee()) {
 			g_commandes |= pieces;
@@ -2985,7 +3067,7 @@ namespace
 		// Onglet OBJECTIFS
 		EL_A4_OBJECTIF, EL_A4_CIBLE, EL_A4_GAIN, EL_A4_BARRE, EL_A4_DETAILS, EL_A4_NOTIF,
 		// Onglet CHAMPIONNAT (3.1) : championnat virtuel, pilotes virtuels, manches en ligne
-		EL_CHAMP_VIRTUEL, EL_COURSE_ACTIVE, EL_COURSE_PILOTES, EL_COURSE_NIVEAU, EL_COURSE_TOURS, EL_CHAMPIONNAT,
+		EL_CHAMP_VIRTUEL, EL_CAL_MODE, EL_CAL_MANCHE, EL_CAL_PISTE, EL_CAL_HASARD, EL_COURSE_ACTIVE, EL_COURSE_PILOTES, EL_COURSE_NIVEAU, EL_COURSE_TOURS, EL_CHAMPIONNAT,
 		// Onglet SAISON (ex-HISTORIQUE, 3.2)
 		EL_BUDGET, EL_MECANO, EL_CARNET, EL_SPONSOR_0, EL_SPONSOR_DERNIER = EL_SPONSOR_0 + sponsors::NB_OFFRES - 1, EL_NOUVELLE_SAISON,   /* 3.1 : mécanicien d'équipe */
 		// Onglet FAVORIS (3.1) : profil de jeu, puis les réglages épinglés avec la touche F
@@ -3055,6 +3137,8 @@ namespace
 	bool ligneVisible(int e)
 	{
 		if (estFavoriLigne(e)) return e - EL_FAV_0 < g_nbFavoris;   // 3.1
+		if (e == EL_CAL_MODE) return g_champ.actif();                // 3.1 : calendrier du championnat
+		if (e == EL_CAL_MANCHE || e == EL_CAL_PISTE || e == EL_CAL_HASARD) return g_champ.actif() && g_cal.pistes;
 		if (e >= EL_RIDE_VISIBLE && e <= EL_ALERT_OPACITY) return g_cfg.hudUnique == 0;
 		if (e == EL_DETAILS_MECA) return g_cfg.hudUnique != 3;
 		return true;
@@ -3203,6 +3287,7 @@ namespace
 	{
 		g_onglet = (onglet + NB_ONGLETS) % NB_ONGLETS;
 		g_dernierOnglet[familleDe(g_onglet)] = g_onglet;
+		if (g_onglet == ONGLET_CHAMP) listerPistes();   // 3.1 : nouvelles pistes installées
 		g_selection = EL_FERMER;
 		for (int e = premiereLigne(g_onglet); e < finLignes(g_onglet); ++e) if (ligneVisible(e)) { g_selection = e; break; }
 		g_capture = -1;
@@ -3351,6 +3436,31 @@ namespace
 			if (!g_notificationA4) g_finNotificationA4 = 0;
 			ecrireIniInt("carriere", "notification_s", g_notificationA4);
 			break;
+		case EL_CAL_MODE:   // 3.1 : calendrier libre / mes pistes
+			g_cal.pistes = !g_cal.pistes;
+			if (g_cal.pistes) {
+				bool vide = true;
+				for (int k = 0; k < g_champ.manches && k < calendrier::MAX_MANCHES; ++k) if (g_cal.piste[k][0]) vide = false;
+				if (vide) g_cal.hasard(g_pistes, g_champ.manches, static_cast<uint32_t>(GetTickCount64()));
+			}
+			sauverPortefeuille();
+			break;
+		case EL_CAL_MANCHE:
+			g_calManche = (g_calManche + (sens < 0 ? -1 : 1) + std::max(1, g_champ.manches)) % std::max(1, g_champ.manches);
+			break;
+		case EL_CAL_PISTE:
+			if (g_calManche < g_champ.courue) { afficherMessage(L("MANCHE DÉJÀ COURUE", "ROUND ALREADY RACED"), SECONDAIRE, 2000); break; }
+			g_cal.changer(g_calManche, g_pistes, sens);
+			sauverPortefeuille();
+			break;
+		case EL_CAL_HASARD: {   // garde les manches déjà courues
+			calendrier::Calendrier c; c.hasard(g_pistes, g_champ.manches, static_cast<uint32_t>(GetTickCount64()));
+			if (g_pistes.empty()) { afficherMessage(L("AUCUNE PISTE TROUVÉE", "NO TRACK FOUND"), ATTENTION, 2500); break; }
+			for (int k = g_champ.courue; k < std::min(g_champ.manches, calendrier::MAX_MANCHES); ++k) g_cal.fixer(k, c.pour(k));
+			sauverPortefeuille();
+			afficherMessage(L("CALENDRIER TIRÉ AU HASARD", "RANDOM CALENDAR"), POSITIF, 2000);
+			break;
+		}
 		case EL_ZONE:   // 3.1 : à droite on pose la zone ici, à gauche on la retire
 			if (sens < 0) retirerZone(); else poserZone();
 			break;
@@ -3360,6 +3470,7 @@ namespace
 			const int m = champ::MANCHES[(i + (sens < 0 ? champ::NB_CHOIX - 1 : 1)) % champ::NB_CHOIX];
 			if (m > 0) {
 				g_champ.demarrer(m, g_cfg.coursePilotes, g_cfg.courseNiveau, static_cast<uint32_t>(GetTickCount64() & 0x7FFFFFFF));
+				g_calManche = 0;
 				if (!g_cfg.courseVirtuelle) { g_cfg.courseVirtuelle = 1; ecrireIniInt("course", "active", 1); }
 				journal("Championnat virtuel : %d manches", m);
 			} else g_champ.arreter();
@@ -3775,6 +3886,25 @@ namespace
 			libelle = L("Durée des notifications", "Notification duration");
 			if (g_notificationA4) snprintf(valeur, taille, "%d s", g_notificationA4);
 			else snprintf(valeur, taille, "%s", L("Désactivé", "Off"));
+			break;
+		case EL_CAL_MODE:   // 3.1
+			libelle = L("Calendrier", "Calendar");
+			snprintf(valeur, taille, "%s", g_cal.pistes ? L("Mes pistes", "My tracks") : L("Libre (toute piste)", "Free (any track)"));
+			couleur = g_cal.pistes ? ACCENT : PRIMAIRE;
+			break;
+		case EL_CAL_MANCHE:
+			libelle = L("Manche à régler", "Round to set");
+			g_calManche = std::clamp(g_calManche, 0, std::max(0, std::min(g_champ.manches, calendrier::MAX_MANCHES) - 1));
+			snprintf(valeur, taille, "%d / %d", g_calManche + 1, g_champ.manches);
+			break;
+		case EL_CAL_PISTE:
+			libelle = L("Piste de cette manche", "Track for this round");
+			snprintf(valeur, taille, "%.40s", g_cal.pour(g_calManche)[0] ? g_cal.pour(g_calManche) : L("N'importe laquelle", "Any track"));
+			couleur = g_calManche < g_champ.courue ? MUET : g_cal.pour(g_calManche)[0] ? PRIMAIRE : SECONDAIRE;
+			break;
+		case EL_CAL_HASARD:
+			libelle = L("Remplir au hasard", "Fill at random");
+			snprintf(valeur, taille, L("%d piste(s)", "%d track(s)"), static_cast<int>(g_pistes.size()));
 			break;
 		case EL_ZONE: {   // 3.1
 			libelle = L("Zone de réparation (piste)", "Repair zone (track)");
@@ -5435,16 +5565,32 @@ namespace
 		const int nr = g_champ.classement(r);
 		const int rangJ = g_champ.rangJoueur();
 		static char noms[10][40];
+		const int lignes = g_cal.pistes ? 6 : 8;   // 3.1 : place pour le calendrier
 		int k = 0;
 		for (int i = 0; i < nr && k < 10; ++i) {
 			const bool joueur = r[i].indice == g_champ.nb;
-			if (k >= 7 && !joueur && rangJ > 7) continue;   // la 8e ligne reste pour toi
-			if (k >= 8) break;
+			if (k >= lignes - 1 && !joueur && rangJ > lignes - 1) continue;   // la dernière ligne reste pour toi
+			if (k >= lignes) break;
 			snprintf(noms[k], sizeof(noms[k]), "%d. %s", i + 1, joueur ? L("Toi", "You") : g_champ.nom(r[i].indice));
 			snprintf(ligne(noms[k], joueur ? ACCENT : i < 3 ? PRIMAIRE : SECONDAIRE), T, "%d pts", r[i].points);
 			++k;
 		}
 		snprintf(ligne(L("Victoires / podiums", "Wins / podiums"), PRIMAIRE), T, "%d / %d", g_champ.victoires, g_champ.podiums);
+		if (g_cal.pistes) {   // 3.1 : calendrier, autour de la prochaine manche
+			section(L("CALENDRIER", "CALENDAR"));
+			static char manches[5][56];
+			const int nm = std::min(g_champ.manches, calendrier::MAX_MANCHES);
+			const int debut = std::clamp(g_champ.courue - 1, 0, std::max(0, nm - 5));
+			for (int m = debut, j = 0; m < nm && j < 5; ++m, ++j) {
+				const char* p = g_cal.pour(m);
+				snprintf(manches[j], sizeof(manches[j]), "%d. %.40s", m + 1, p[0] ? p : L("N'importe laquelle", "Any track"));
+				const bool prochaine = m == g_champ.courue;
+				char* v = ligne(manches[j], prochaine ? ACCENT : m < g_champ.courue ? SECONDAIRE : PRIMAIRE);
+				if (m < g_champ.courue) snprintf(v, T, L("%de", "P%d"), g_champ.placeManche[m]);
+				else if (prochaine) snprintf(v, T, "%s", L("prochaine", "next"));
+				else snprintf(v, T, "-");
+			}
+		}
 		if (g_cfg.economie)
 			snprintf(ligne(L("Prime de fin pour le podium", "End bonus for the podium"), POSITIF), T, "%d / %d / %d cr", champ::PRIME_FIN[0], champ::PRIME_FIN[1], champ::PRIME_FIN[2]);
 		else snprintf(ligne(L("Primes : active l'économie", "Bonuses: turn on the economy"), SECONDAIRE), T, "-");
@@ -5739,6 +5885,9 @@ namespace
 		case EL_HUD_UNIQUE: return L("Un seul panneau ou des panneaux séparés à l'écran", "One panel or separate panels on screen");
 		case EL_VIBRATIONS: return L("Vibrations de la manette quand une pièce est abîmée", "Controller rumble when a part is damaged");
 		case EL_CHAMP_VIRTUEL: return L("Chaque course virtuelle compte, avec les mêmes rivaux toute la saison", "Each virtual race counts, same rivals all season");
+		case EL_CAL_MODE: return L("Mes pistes : une piste par manche, à charger toi-même dans le jeu", "My tracks: one track per round, load it yourself in the game");
+		case EL_CAL_PISTE: return L("Pistes de ton dossier mods/tracks et celles où tu as déjà roulé", "Tracks in your mods/tracks folder and those you already rode");
+		case EL_CAL_HASARD: return L("Tire au hasard les pistes des manches pas encore courues", "Picks random tracks for the rounds not raced yet");
 		case EL_COURSE_ACTIVE: return L("Hors ligne : fais un tour chrono, puis départ lancé à la ligne", "Offline: do one timed lap, then a rolling start at the line");
 		case EL_CHAMPIONNAT: return L("Compte tes vraies courses du jeu (hors ligne ou en ligne)", "Counts your real game races (offline or online)");
 		default: return nullptr;
@@ -6428,7 +6577,7 @@ namespace
 	void dessinerZone()
 	{
 		if (!g_zone.posee || g_posPiste < 0.0f || !standRepare() || g_zoneArret) return;
-		if (!(g_cfg.economie ? g_commandes != 0 : aReparer())) return;
+		if (!(g_commandes != 0 || aReparer())) return;
 		const float d = g_zone.devant(g_posPiste, g_event.m_fTrackLength);
 		if (d > zone::ANNONCE || g_zone.dedans(g_posX, g_posZ)) return;
 		const float fs = TAILLE_POLICE, l = 0.22f, h = 0.052f;
@@ -6450,14 +6599,20 @@ namespace
 		g_toursDepuisDepart = 0;
 		if (!g_cfg.courseVirtuelle || !g_cfg.actif || enLigne()) { g_course.arreter(); return; }
 		if (g_course.etat() == course::Course::EN_COURSE) return;
-		if (g_champ.enCours())   // 3.1 : mêmes rivaux à chaque manche
+		g_courseCompte = true;
+		char cleP[128]; clePiste(cleP, sizeof(cleP));
+		if (g_champ.enCours() && !g_cal.accepte(g_champ.courue, cleP)) g_courseCompte = false;   // 3.1 : pas la piste de la manche
+		if (g_champ.enCours() && g_courseCompte)   // 3.1 : mêmes rivaux à chaque manche
 			g_course.preparer(g_champ.nb, g_champ.niveau, g_cfg.courseTours, g_meilleurTour, static_cast<uint32_t>(GetTickCount64()), g_champ.graine);
 		else g_course.preparer(g_cfg.coursePilotes, g_cfg.courseNiveau, g_cfg.courseTours, g_meilleurTour, static_cast<uint32_t>(GetTickCount64()));
 		char msg[128];
 		if (g_course.etat() == course::Course::REFERENCE)
 			snprintf(msg, sizeof(msg), "%s", L("COURSE : FAIS UN TOUR CHRONO, LE DÉPART SERA LANCÉ À LA LIGNE", "RACE: DO ONE TIMED LAP, THE RACE STARTS AT THE LINE"));
 		else snprintf(msg, sizeof(msg), L("COURSE : %d PILOTES, %d TOURS - DÉPART LANCÉ À LA LIGNE", "RACE: %d RIDERS, %d LAPS - ROLLING START AT THE LINE"), g_course.nbPilotes() + 1, g_course.nbTours());
-		afficherMessage(msg, ACCENT, 6000);
+		if (!g_courseCompte) {
+			snprintf(msg, sizeof(msg), L("HORS CHAMPIONNAT : LA MANCHE %d SE COURT À %.40s", "NOT COUNTED: ROUND %d IS AT %.40s"), g_champ.courue + 1, g_cal.pour(g_champ.courue));
+			afficherMessage(msg, ATTENTION, 8000);
+		} else afficherMessage(msg, ACCENT, 6000);
 		journal("Course virtuelle préparée : %d pilotes, niveau %d, %d tours, référence %.2f s", g_course.nbPilotes(), g_cfg.courseNiveau, g_course.nbTours(), g_course.reference());
 	}
 	void finCourseVirtuelle()
@@ -6471,7 +6626,7 @@ namespace
 		primeSponsor(g_sponsor.finCourse(g_placeCourse));   // 3.1
 		char msg[96];
 		snprintf(msg, sizeof(msg), L("ARRIVÉE : %de SUR %d", "FINISH: P%d OF %d"), g_placeCourse, g_course.nbPilotes() + 1);
-		if (g_champ.enCours() && !enLigne()) {   // 3.1 : la course compte comme une manche
+		if (g_champ.enCours() && !enLigne() && g_courseCompte) {   // 3.1 : la course compte comme une manche
 			const int pts = g_champ.compter(g_classementCourse, g_nbClassementCourse);
 			char suite[64]; snprintf(suite, sizeof(suite), L(" - +%d PTS (%de AU GÉNÉRAL)", " - +%d PTS (P%d OVERALL)"), pts, g_champ.rangJoueur());
 			strncat(msg, suite, sizeof(msg) - strlen(msg) - 1);
@@ -6715,6 +6870,7 @@ void EventInit(void* _pData, int _iDataSize)
 			journal("Terrain : %s (%s)", NOMS_TERRAINS[0][g_terrain], g_terrainChoix ? "choisi" : "deviné d'après le nom");
 			chargerMeilleurTour();   // 3.1 : pilotes virtuels
 			chargerZone();           // 3.1 : zone de réparation
+			listerPistes();          // 3.1 : calendrier du championnat
 		}
 		chargerMoto();
 		ecrireEtatGarage();   // 3.0 RC7 : état des pièces pour le Garage du jeu
