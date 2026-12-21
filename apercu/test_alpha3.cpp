@@ -181,9 +181,12 @@ int main(){
     }
     {   // 3.1 : championnat virtuel dans le mod : une course = une manche, prime de fin
         g_cfg.actif = 1; g_cfg.economie = 1; g_cfg.courseVirtuelle = false; g_cfg.coursePilotes = 8; g_cfg.courseNiveau = 0; g_cfg.courseTours = 2;
-        g_champ.arreter();
+        g_champ.arreter(); g_budgetVerse = false; g_budgetChoix = 2; const int c0 = g_credits;
         modifierElement(EL_CHAMP_VIRTUEL, 1);
         assert(g_champ.manches == 4 && g_champ.nb == 8 && g_cfg.courseVirtuelle);
+        assert(g_credits == c0 + BUDGETS[2] && g_budgetVerse);                  // budget de départ
+        modifierElement(EL_CHAMP_VIRTUEL, -1); modifierElement(EL_CHAMP_VIRTUEL, 1);
+        assert(g_credits == c0 + BUDGETS[2]);                                    // pas deux fois pour le même championnat
         modifierElement(EL_CHAMP_VIRTUEL, -1); modifierElement(EL_CHAMP_VIRTUEL, -1);
         assert(g_champ.manches == champ::MANCHES[champ::NB_CHOIX - 1]);
         g_champ.demarrer(1, 8, 0, 77);
@@ -197,6 +200,7 @@ int main(){
         tourCourseVirtuelle(95000, true);   // arrivée : 1re manche et fin du championnat
         assert(g_champ.fini() && g_champ.courue == 1 && g_champ.points[8] == 25 && g_champ.rangJoueur() == 1);
         assert(g_credits == credits + g_primeCourse + champ::PRIME_FIN[0]);
+        assert(!g_budgetVerse);   // championnat fini : le prochain aura son budget
         changerOnglet(ONGLET_CHAMP); g_nq = g_ns = 0; dessinerMenu(0, 0, false); geom(MENU_X, MENU_Y, MENU_L, hauteurMenu());
         assert(remplirChampionnat() >= 10);
         g_cfg.coursePilotes = 10; modifierElement(EL_COURSE_PILOTES, 1);   // la grille change : championnat recommencé

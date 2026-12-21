@@ -258,6 +258,10 @@ namespace
 	calendrier::Calendrier g_cal;      // 3.1 : une piste par manche (ou n'importe laquelle)
 	std::vector<std::string> g_pistes; // 3.1 : pistes connues (dossier mods/tracks + déjà roulées)
 	int g_calManche = 0;               // 3.1 : manche réglée dans le menu
+	constexpr int NB_BUDGETS = 5;
+	const int BUDGETS[NB_BUDGETS] = {0, 1000, 2500, 5000, 10000};   // 3.1 : budget de départ du championnat
+	int g_budgetChoix = 2;
+	bool g_budgetVerse = false;        // versé pour le championnat en cours : pas de nouveau budget avant d'en finir un
 	bool g_courseCompte = true;        // 3.1 : la course en cours compte pour le championnat
 	sponsors::Suivi g_sponsor;         // 3.1 : contrat de sponsor en cours
 	FacteursTerrain g_fTerrain;      // 3.0 RC6 (ici depuis 3.1 : sert à facteurUsure)
@@ -1689,6 +1693,8 @@ namespace
 			for (int k = 0; k < std::min(g_champ.manches, 40); ++k) { char b[16]; snprintf(b, sizeof(b), k ? ",%d" : "%d", g_champ.placeManche[k]); strncat(pts, b, sizeof(pts) - strlen(pts) - 1); }
 			WritePrivateProfileStringA("championnat_virtuel", "places", pts, chemin);
 			WritePrivateProfileStringA("championnat_virtuel", "calendrier", g_cal.pistes ? "1" : "0", chemin);
+			snprintf(v, sizeof(v), "%d", g_budgetChoix); WritePrivateProfileStringA("championnat_virtuel", "budget", v, chemin);
+			WritePrivateProfileStringA("championnat_virtuel", "budget_verse", g_budgetVerse ? "1" : "0", chemin);
 			for (int k = 0; k < calendrier::MAX_MANCHES; ++k) {
 				char cle[16]; snprintf(cle, sizeof(cle), "piste%d", k + 1);
 				WritePrivateProfileStringA("championnat_virtuel", cle, g_cal.piste[k], chemin);
@@ -2007,6 +2013,8 @@ namespace
 				++q;
 			}
 			g_cal.pistes = GetPrivateProfileIntA("championnat_virtuel", "calendrier", 0, chemin) != 0;
+			g_budgetChoix = std::clamp(static_cast<int>(GetPrivateProfileIntA("championnat_virtuel", "budget", 2, chemin)), 0, NB_BUDGETS - 1);
+			g_budgetVerse = GetPrivateProfileIntA("championnat_virtuel", "budget_verse", 0, chemin) != 0;
 			for (int k = 0; k < calendrier::MAX_MANCHES; ++k) {
 				char cle[16]; snprintf(cle, sizeof(cle), "piste%d", k + 1);
 				GetPrivateProfileStringA("championnat_virtuel", cle, "", g_cal.piste[k], calendrier::TAILLE, chemin);
@@ -3067,7 +3075,7 @@ namespace
 		// Onglet OBJECTIFS
 		EL_A4_OBJECTIF, EL_A4_CIBLE, EL_A4_GAIN, EL_A4_BARRE, EL_A4_DETAILS, EL_A4_NOTIF,
 		// Onglet CHAMPIONNAT (3.1) : championnat virtuel, pilotes virtuels, manches en ligne
-		EL_CHAMP_VIRTUEL, EL_CAL_MODE, EL_CAL_MANCHE, EL_CAL_PISTE, EL_CAL_HASARD, EL_COURSE_ACTIVE, EL_COURSE_PILOTES, EL_COURSE_NIVEAU, EL_COURSE_TOURS, EL_CHAMPIONNAT,
+		EL_CHAMP_VIRTUEL, EL_CHAMP_BUDGET, EL_CAL_MODE, EL_CAL_MANCHE, EL_CAL_PISTE, EL_CAL_HASARD, EL_COURSE_ACTIVE, EL_COURSE_PILOTES, EL_COURSE_NIVEAU, EL_COURSE_TOURS, EL_CHAMPIONNAT,
 		// Onglet SAISON (ex-HISTORIQUE, 3.2)
 		EL_BUDGET, EL_MECANO, EL_CARNET, EL_SPONSOR_0, EL_SPONSOR_DERNIER = EL_SPONSOR_0 + sponsors::NB_OFFRES - 1, EL_NOUVELLE_SAISON,   /* 3.1 : mécanicien d'équipe */
 		// Onglet FAVORIS (3.1) : profil de jeu, puis les réglages épinglés avec la touche F
@@ -3436,6 +3444,10 @@ namespace
 			if (!g_notificationA4) g_finNotificationA4 = 0;
 			ecrireIniInt("carriere", "notification_s", g_notificationA4);
 			break;
+		case EL_CHAMP_BUDGET:   // 3.1
+			g_budgetChoix = (g_budgetChoix + (sens < 0 ? NB_BUDGETS - 1 : 1)) % NB_BUDGETS;
+			sauverPortefeuille();
+			break;
 		case EL_CAL_MODE:   // 3.1 : calendrier libre / mes pistes
 			g_cal.pistes = !g_cal.pistes;
 			if (g_cal.pistes) {
@@ -3471,6 +3483,12 @@ namespace
 			if (m > 0) {
 				g_champ.demarrer(m, g_cfg.coursePilotes, g_cfg.courseNiveau, static_cast<uint32_t>(GetTickCount64() & 0x7FFFFFFF));
 				g_calManche = 0;
+				if (g_cfg.economie && !g_budgetVerse && BUDGETS[g_budgetChoix] > 0) {   // 3.1 : budget de départ, une fois par championnat
+					gagnerCredits(BUDGETS[g_budgetChoix]);
+					g_budgetVerse = true;
+					char msg[64]; snprintf(msg, sizeof(msg), L("BUDGET DE CHAMPIONNAT : +%d CR", "CHAMPIONSHIP BUDGET: +%d CR"), BUDGETS[g_budgetChoix]);
+					afficherMessage(msg, POSITIF, 3500);
+				}
 				if (!g_cfg.courseVirtuelle) { g_cfg.courseVirtuelle = 1; ecrireIniInt("course", "active", 1); }
 				journal("Championnat virtuel : %d manches", m);
 			} else g_champ.arreter();
@@ -3886,6 +3904,11 @@ namespace
 			libelle = L("Durée des notifications", "Notification duration");
 			if (g_notificationA4) snprintf(valeur, taille, "%d s", g_notificationA4);
 			else snprintf(valeur, taille, "%s", L("Désactivé", "Off"));
+			break;
+		case EL_CHAMP_BUDGET:   // 3.1
+			libelle = L("Budget de départ", "Starting budget");
+			if (!BUDGETS[g_budgetChoix]) { snprintf(valeur, taille, "%s", L("Aucun", "None")); couleur = MUET; }
+			else { snprintf(valeur, taille, "%d cr", BUDGETS[g_budgetChoix]); couleur = g_cfg.economie ? (g_budgetVerse ? SECONDAIRE : POSITIF) : MUET; }
 			break;
 		case EL_CAL_MODE:   // 3.1
 			libelle = L("Calendrier", "Calendar");
@@ -5885,6 +5908,8 @@ namespace
 		case EL_HUD_UNIQUE: return L("Un seul panneau ou des panneaux séparés à l'écran", "One panel or separate panels on screen");
 		case EL_VIBRATIONS: return L("Vibrations de la manette quand une pièce est abîmée", "Controller rumble when a part is damaged");
 		case EL_CHAMP_VIRTUEL: return L("Chaque course virtuelle compte, avec les mêmes rivaux toute la saison", "Each virtual race counts, same rivals all season");
+		case EL_CHAMP_BUDGET: return g_budgetVerse && g_champ.enCours() ? L("Budget déjà versé pour ce championnat : le prochain à la fin de celui-ci", "Budget already paid for this championship: the next one when it ends")
+		                                                     : L("Crédits donnés au lancement du championnat (avec l'économie)", "Credits given when the championship starts (with the economy)");
 		case EL_CAL_MODE: return L("Mes pistes : une piste par manche, à charger toi-même dans le jeu", "My tracks: one track per round, load it yourself in the game");
 		case EL_CAL_PISTE: return L("Pistes de ton dossier mods/tracks et celles où tu as déjà roulé", "Tracks in your mods/tracks folder and those you already rode");
 		case EL_CAL_HASARD: return L("Tire au hasard les pistes des manches pas encore courues", "Picks random tracks for the rounds not raced yet");
@@ -6637,6 +6662,7 @@ namespace
 				if (rang == 1) snprintf(msg, sizeof(msg), L("CHAMPION ! +%d CR", "CHAMPION! +%d CR"), prime);
 				else snprintf(msg, sizeof(msg), L("CHAMPIONNAT FINI : %de - +%d CR", "CHAMPIONSHIP OVER: P%d - +%d CR"), rang, prime);
 				journal("Championnat virtuel fini : %de, prime %d cr", rang, prime);
+				g_budgetVerse = false;   // 3.1 : le prochain championnat aura son budget
 			}
 			sauverPortefeuille();
 		}
