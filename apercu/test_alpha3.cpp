@@ -172,7 +172,19 @@ int main(){
         assert(g_course.etat() == course::Course::REFERENCE);
         tourCourseVirtuelle(150000, true); assert(g_course.etat() == course::Course::REFERENCE);   // tour de sortie
         tourCourseVirtuelle(101000, true); assert(g_course.etat() == course::Course::EN_COURSE);
-        abandonCourseVirtuelle(); assert(g_course.etat() == course::Course::ARRET);
+        {   // 3.1 : passage au stand pendant la course : pause, puis reprise avec le temps perdu
+            const float h0 = g_course.horloge();
+            RunDeinit();
+            assert(g_coursePause && g_course.etat() == course::Course::EN_COURSE);
+            g_debutPause = GetTickCount64() - 20000;               // 20 s au stand
+            RunStart();
+            assert(!g_coursePause && g_course.etat() == course::Course::EN_COURSE && g_course.horloge() >= h0 + 19.5f && g_course.horloge() <= h0 + 21.0f);
+            RunDeinit(); g_debutPause = GetTickCount64() - 3600000; RunStart();   // une heure : plafonné à 10 min
+            assert(g_course.horloge() <= h0 + 21.0f + 600.5f);
+            RunDeinit(); abandonCourseVirtuelle();                 // autre épreuve : perdue
+            assert(!g_coursePause && g_course.etat() == course::Course::ARRET);
+            g_enMarche = false;
+        }
         // Meilleur tour retenu
         g_meilleurTour = 0.0f; noterTour(98000, true); noterTour(99000, true); noterTour(90000, false);
         assert(std::fabs(g_meilleurTour - 98.0f) < 0.01f);

@@ -4,6 +4,10 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Course contre les pilotes virtuels : rentrer au stand (reparer, changer
+  un pneu) ne fait plus abandonner la course. Elle continue sans toi et
+  reprend a ta sortie, avec le temps passe au stand (10 min au plus).
+  Changer de piste l'abandonne.
 - Calendrier : toutes tes pistes sont trouvees (sous-dossiers de mods/tracks
   comme motocross ou supercross, packs, et pistes des profils du jeu). Le
   classement de fin de course indique la piste de la manche suivante.
@@ -138,6 +142,10 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Race against virtual riders: going back to the pits (repair, change a
+  tyre) no longer abandons the race. It goes on without you and resumes when
+  you go back out, with the time spent in the pits (10 min at most).
+  Changing track abandons it.
 - Calendar: all your tracks are found (mods/tracks sub-folders such as
   motocross or supercross, packs, and the game profiles' tracks). The race
   results show the next round's track.

@@ -6746,8 +6746,32 @@ namespace
 			journal("Course virtuelle lancée (référence %.2f s)", g_course.reference());
 		} else if (g_course.etat() == course::Course::TERMINEE) finCourseVirtuelle();
 	}
+	// 3.1 : retour au stand pendant la course : elle continue sans toi (le chrono tourne), reprise à la sortie
+	bool g_coursePause = false;
+	unsigned long long g_debutPause = 0;
+	void pauseCourseVirtuelle()
+	{
+		if (g_course.etat() == course::Course::EN_COURSE) {
+			g_coursePause = true;
+			g_debutPause = GetTickCount64();
+			journal("Course virtuelle : passage au stand au tour %d (le chrono tourne)", g_course.tourJoueur());
+		} else if (g_course.etat() != course::Course::TERMINEE) g_course.arreter();
+	}
+	bool reprendreCourseVirtuelle()
+	{
+		if (!g_coursePause) return false;
+		g_coursePause = false;
+		if (g_course.etat() != course::Course::EN_COURSE) return false;
+		const float s = static_cast<float>(GetTickCount64() - g_debutPause) / 1000.0f;
+		g_course.retard(s);
+		char msg[96]; snprintf(msg, sizeof(msg), L("COURSE REPRISE : %.0f S PERDUES AU STAND", "RACE RESUMED: %.0f S LOST IN THE PITS"), std::min(s, 600.0f));
+		afficherMessage(msg, ATTENTION, 4000);
+		journal("Course virtuelle reprise après %.0f s au stand", s);
+		return true;
+	}
 	void abandonCourseVirtuelle()
 	{
+		g_coursePause = false;
 		if (g_course.etat() == course::Course::EN_COURSE) {
 			afficherMessage(L("COURSE ABANDONNÉE", "RACE ABANDONED"), ATTENTION, 4000);
 			journal("Course virtuelle abandonnée au tour %d", g_course.tourJoueur());
@@ -6965,6 +6989,7 @@ void EventInit(void* _pData, int _iDataSize)
 			g_terrainChoix = std::clamp(int(GetPrivateProfileIntA("terrains", cle, 0, chemin)), 0, int(NB_TERRAINS));
 			majTerrain();
 			journal("Terrain : %s (%s)", NOMS_TERRAINS[0][g_terrain], g_terrainChoix ? "choisi" : "deviné d'après le nom");
+			if (g_coursePause) abandonCourseVirtuelle();   // 3.1 : autre épreuve : la course en pause est perdue
 			chargerMeilleurTour();   // 3.1 : pilotes virtuels
 			chargerZone();           // 3.1 : zone de réparation
 			listerPistes();          // 3.1 : calendrier du championnat
@@ -7057,7 +7082,7 @@ void RunDeinit()
 	Lab_RunDeinit();   // termine le test de suspensions : rapport écrit
 	try {
 		if (g_bilan.temps > 5.0f) journalBilan("Bilan de la sortie");
-		abandonCourseVirtuelle();   // 3.1
+		pauseCourseVirtuelle();   // 3.1 : le stand ne fait plus abandonner la course
 		if (g_cfg.actif && g_bilan.temps >= 120.0f && !enLigne())   // 3.1 : contrat de sponsor
 			primeSponsor(g_sponsor.finSortie(g_bilan.distance / 1000.0f, g_modele.moteurCasse(), g_bilan.crevaisons, g_bilan.chutes,
 			                                  g_terrain == TERRAIN_SABLE || g_terrain == TERRAIN_BOUE));
@@ -7088,7 +7113,7 @@ void RunStart()
 			if (const char* c = conseilTerrain(g_terrain)) { afficherMessage(c, SECONDAIRE, 5000); journal("Terrain : %s", c); }
 		}
 	} catch (...) {}
-	try { preparerCourseVirtuelle(); } catch (...) {}   // 3.1
+	try { if (!reprendreCourseVirtuelle()) preparerCourseVirtuelle(); } catch (...) {}   // 3.1
 	g_tempsPrecedent = -1.0f;
 	g_tempsCarriere = -1.0f;
 }

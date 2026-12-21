@@ -111,6 +111,8 @@ namespace course
 		}
 		// Horloge de la course (le jeu en pause ou au stand : on n'avance pas)
 		void avancer(float dt) { if (m_etat == EN_COURSE && dt > 0.0f && dt < 1.0f) m_horloge += dt; }
+		// 3.1 : temps passé au stand pendant la course (les autres continuent de rouler)
+		void retard(float s) { if (m_etat == EN_COURSE && s > 0.0f && std::isfinite(s)) m_horloge += std::min(s, 600.0f); }
 
 		Etat etat() const { return m_etat; }
 		int nbPilotes() const { return m_nb; }
