@@ -4,6 +4,12 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Zone de reparation au bord de la piste (REGLAGES > CASSE) : arrete-toi ou
+  tu veux, fleche droite sur "Zone de reparation" pour la poser (une par
+  piste). S'y arreter compte comme passer au stand (meme temps, meme prix) ;
+  un bandeau annonce la zone a 300 m quand une piece est a reparer. Repartir
+  avant la fin interrompt la reparation (les pieces payees restent
+  commandees). Pas de panneau dans le decor : le jeu ne le permet pas.
 - Radiateurs moins fragiles : chance de les percer en chute divisee par 2
   (25 -> 12 %), trou moins gros, et le liquide met 200 s a partir au lieu
   de 90 avec une fuite totale.
@@ -111,6 +117,12 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Repair zone by the track (SETTINGS > DAMAGE): stop where you want, right
+  arrow on "Repair zone" to place it (one per track). Stopping there counts
+  as the pits (same time, same price); a banner shows the zone from 300 m
+  when a part needs repairing. Leaving before the end interrupts the repair
+  (paid parts stay ordered). No sign in the scenery: the game does not allow
+  it.
 - Sturdier radiators: half the chance to puncture them in a crash (25 ->
   12 %), smaller holes, and a full leak now takes 200 s to drain instead of
   90.

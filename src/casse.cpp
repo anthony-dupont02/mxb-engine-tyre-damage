@@ -44,6 +44,7 @@
 #include "pont.h"    // 2.1 : état partagé avec les autres plugins
 #include "course_virtuelle.h"   // 3.1 : course contre des pilotes virtuels
 #include "championnat.h"       // 3.1 : championnat contre les pilotes virtuels
+#include "zone_reparation.h"    // 3.1 : zone de réparation au bord de la piste
 #include "sponsors.h"          // 3.1 : contrats de sponsors
 #include "setuppilot/lab.h"   // SetupPilot MX (analyse des suspensions), intégré (2.0)
 #include "traductions.h"
@@ -2424,6 +2425,70 @@ namespace
 	}
 	void reparerMaintenant(const char* origine) { lancerReparation(P_TOUT, origine); }
 
+	// --- 3.1 : zone de réparation au bord de la piste (une par piste) ----------------------
+	zone::Zone g_zone;
+	float g_posPiste = -1.0f, g_posX = 0.0f, g_posZ = 0.0f;   // dernière position connue (télémétrie)
+	bool g_zoneArret = false;        // l'arrêt dans la zone a déjà été traité (on attend d'en sortir)
+	bool g_reparationZone = false;   // la réparation en cours a été lancée dans la zone
+	void chargerZone()
+	{
+		char chemin[MAX_PATH], cle[128], v[64];
+		cheminIni(chemin, sizeof(chemin)); clePiste(cle, sizeof(cle));
+		GetPrivateProfileStringA("zones_reparation", cle, "", v, sizeof(v), chemin);
+		g_zone.lire(v);
+		g_zoneArret = false; g_reparationZone = false; g_posPiste = -1.0f;
+	}
+	void poserZone()
+	{
+		if (!g_enPiste || g_posPiste < 0.0f) { afficherMessage(L("VA EN PISTE POUR POSER LA ZONE", "GO ON TRACK TO PLACE THE ZONE"), ATTENTION, 2500); return; }
+		if (g_vitesse > 1.0f) { afficherMessage(L("ARRÊTE-TOI D'ABORD", "STOP FIRST"), ATTENTION, 2000); return; }
+		g_zone.poser(g_posPiste, g_posX, g_posZ);
+		char cle[128], v[64]; clePiste(cle, sizeof(cle)); g_zone.ecrire(v, sizeof(v));
+		ecrireIni("zones_reparation", cle, v);
+		g_zoneArret = true;   // pas de réparation tout de suite : il faut repartir et revenir
+		afficherMessage(L("ZONE DE RÉPARATION POSÉE ICI", "REPAIR ZONE PLACED HERE"), POSITIF, 3000);
+		journal("Zone de réparation posée (%s, %.3f)", cle, g_zone.pos);
+	}
+	void retirerZone()
+	{
+		if (!g_zone.posee) return;
+		g_zone.retirer();
+		char cle[128]; clePiste(cle, sizeof(cle));
+		ecrireIni("zones_reparation", cle, "");
+		afficherMessage(L("ZONE DE RÉPARATION RETIRÉE", "REPAIR ZONE REMOVED"), SECONDAIRE, 2500);
+	}
+	// À chaque télémétrie : s'arrêter dans la zone = passer au stand
+	void suivreZone()
+	{
+		if (!g_zone.posee || !g_enPiste || g_posPiste < 0.0f) return;
+		if (g_zone.sortie(g_posX, g_posZ)) {
+			g_zoneArret = false;
+			if (g_reparationZone && g_reparationRestante > 0.0f) {   // reparti avant la fin : rien n'est posé
+				if (g_cfg.economie) g_commandes |= g_piecesEnCours;   // pièces payées : gardées pour le prochain arrêt
+				g_piecesEnCours = 0; g_reparationRestante = 0.0f;
+				afficherMessage(L("RÉPARATION INTERROMPUE", "REPAIR INTERRUPTED"), ATTENTION, 3000);
+				journal("Réparation dans la zone interrompue");
+			}
+			g_reparationZone = false;
+			return;
+		}
+		if (g_zoneArret || !g_cfg.actif || !standRepare() || g_vitesse > 0.6f || !g_zone.dedans(g_posX, g_posZ)) return;
+		g_zoneArret = true;
+		if (g_cfg.economie) {
+			if (!g_commandes) { afficherMessage(L("ZONE : RIEN DE COMMANDÉ (ATELIER)", "ZONE: NOTHING ORDERED (WORKSHOP)"), SECONDAIRE, 3000); return; }
+			const int pieces = g_commandes;
+			g_commandes = 0;
+			sauverPortefeuille();
+			g_reparationZone = true;
+			lancerReparation(pieces, "zone de réparation (commande)");
+		} else if (aReparer()) {
+			if (dureeReparationPour(P_TOUT) == 0) { terminerReparation("zone de réparation"); return; }
+			g_reparationZone = true;
+			reparerMaintenant("zone de réparation");
+		} else return;
+		if (g_reparationRestante > 0.0f) afficherMessage(L("RÉPARATION : NE BOUGE PAS", "REPAIRING: DON'T MOVE"), ACCENT, 2500);
+	}
+
 	// 2.1 : début d'une chute à la vitesse v (m/s) : radiateur, guidon, lunettes
 	void surChute(float v)
 	{
@@ -2926,7 +2991,7 @@ namespace
 		// Onglet FAVORIS (3.1) : profil de jeu, puis les réglages épinglés avec la touche F
 		EL_PROFIL, EL_FAV_0, EL_FAV_DERNIER = EL_FAV_0 + 7,
 		// Onglet CASSE (ex-DIFFICULTÉ) ; 3.1 : les six pièces en tuiles, de EL_MOTEUR à EL_CHUTES
-		EL_PRESET, EL_ACTIF, EL_STAND, EL_MOTEUR, EL_PNEUS, EL_FREINS, EL_EMBRAYAGE, EL_CHAINE, EL_CHUTES, EL_TYPE, EL_THERMIQUE, EL_ENTRETIEN, EL_ROUES, EL_TERRAIN,
+		EL_PRESET, EL_ACTIF, EL_STAND, EL_ZONE, EL_MOTEUR, EL_PNEUS, EL_FREINS, EL_EMBRAYAGE, EL_CHAINE, EL_CHUTES, EL_TYPE, EL_THERMIQUE, EL_ENTRETIEN, EL_ROUES, EL_TERRAIN,
 		EL_COURSE, EL_DUREE, EL_CONSERVER, EL_ECONOMIE, EL_PERF_QUALITE,
 		// Onglet AFFICHAGE (ex-HUD + STYLE)
 		EL_WIDGET, EL_HUD_UNIQUE, EL_ENGINE_VISIBLE, EL_OMBRE, EL_TAILLE, EL_OPACITE, EL_DETAILS_MECA, EL_RIDE_VISIBLE, EL_RIDE_RAPPORT, EL_RIDE_SIZE, EL_RIDE_OPACITY, EL_ALERT_VISIBLE, EL_ALERT_SIZE, EL_ALERT_OPACITY,
@@ -3285,6 +3350,9 @@ namespace
 			g_notificationA4 = std::clamp(g_notificationA4 + sens, 0, 10);
 			if (!g_notificationA4) g_finNotificationA4 = 0;
 			ecrireIniInt("carriere", "notification_s", g_notificationA4);
+			break;
+		case EL_ZONE:   // 3.1 : à droite on pose la zone ici, à gauche on la retire
+			if (sens < 0) retirerZone(); else poserZone();
 			break;
 		case EL_CHAMP_VIRTUEL: {   // 3.1 : nombre de manches ; le changer recommence le championnat
 			int i = 0; while (i < champ::NB_CHOIX - 1 && champ::MANCHES[i] != g_champ.manches) ++i;
@@ -3708,6 +3776,16 @@ namespace
 			if (g_notificationA4) snprintf(valeur, taille, "%d s", g_notificationA4);
 			else snprintf(valeur, taille, "%s", L("Désactivé", "Off"));
 			break;
+		case EL_ZONE: {   // 3.1
+			libelle = L("Zone de réparation (piste)", "Repair zone (track)");
+			if (!g_zone.posee) { snprintf(valeur, taille, "%s", L("Poser ici", "Place here")); couleur = SECONDAIRE; }
+			else if (g_enPiste && g_posPiste >= 0.0f) {
+				const float e = g_zone.ecart(g_posX, g_posZ);
+				if (e <= zone::RAYON) { snprintf(valeur, taille, "%s", L("Tu es dedans", "You are in it")); couleur = POSITIF; }
+				else { snprintf(valeur, taille, L("Posée (%.0f m)", "Placed (%.0f m)"), g_zone.devant(g_posPiste, g_event.m_fTrackLength)); couleur = POSITIF; }
+			} else { snprintf(valeur, taille, "%s", L("Posée", "Placed")); couleur = POSITIF; }
+			break;
+		}
 		case EL_CHAMP_VIRTUEL:   // 3.1
 			libelle = L("Championnat (manches)", "Championship (rounds)");
 			if (!g_champ.actif()) { snprintf(valeur, taille, "%s", L("Non", "No")); couleur = MUET; }
@@ -5651,6 +5729,7 @@ namespace
 		case EL_PRESET: return L("Niveau de casse rapide (Personnalisé dès qu'une pièce change)", "Quick damage level (Custom as soon as a part changes)");
 		case EL_ACTIF: return L("Coupe ou remet toute la casse du mod", "Turns all of the mod's damage off or on");
 		case EL_STAND: return L("Comment on répare : touche rapide, stand, ou les deux", "How you repair: quick key, pits, or both");
+		case EL_ZONE: return L("Arrêté au bord de la piste : droite = poser ici, gauche = retirer. Compte comme le stand", "Stopped by the track: right = place here, left = remove. Counts as the pits");
 		case EL_COURSE: return L("Mode course : réparation au stand seulement, avec un temps d'arrêt", "Race mode: repairs in the pits only, with a stop time");
 		case EL_DUREE: return L("Temps d'arrêt au stand pour poser les pièces", "Pit stop time to fit the parts");
 		case EL_CONSERVER: return L("Garde l'usure de chaque moto d'une piste à l'autre", "Keeps each bike's wear from one track to the next");
@@ -6345,6 +6424,26 @@ namespace
 		char cle[128]; clePiste(cle, sizeof(cle));
 		ecrireIniInt("meilleurs_tours", cle, ms);
 	}
+	// Bandeau d'approche : à 300 m, seulement s'il y a quelque chose à réparer
+	void dessinerZone()
+	{
+		if (!g_zone.posee || g_posPiste < 0.0f || !standRepare() || g_zoneArret) return;
+		if (!(g_cfg.economie ? g_commandes != 0 : aReparer())) return;
+		const float d = g_zone.devant(g_posPiste, g_event.m_fTrackLength);
+		if (d > zone::ANNONCE || g_zone.dedans(g_posX, g_posZ)) return;
+		const float fs = TAILLE_POLICE, l = 0.22f, h = 0.052f;
+		const float x = 0.5f - l / 2.0f, y = g_course.etat() == course::Course::EN_COURSE ? 0.150f : 0.012f;
+		rectangle(x, y, l, h, avecAlpha(FOND_UI, 0.85f));
+		rectangle(x, y, 0.004f, h, ATTENTION);
+		icone(SPR_CLE, x + 0.010f, y + 0.008f, 0.024f, ATTENTION);
+		texte(L("Zone de réparation", "Repair zone"), x + 0.016f + 0.024f * CARRE, y + 0.010f, fs, 0, PRIMAIRE, POLICE_GRASSE);
+		char b[24]; snprintf(b, sizeof(b), "%.0f m", d);
+		texte(b, x + l - 0.010f, y + 0.010f, fs * 1.1f, 2, PRIMAIRE, POLICE_GRASSE);
+		const float lb = l - 0.020f;
+		rectangle(x + 0.010f, y + h - 0.014f, lb, 0.006f, avecAlpha(MUET, 0.5f));
+		rectangle(x + 0.010f, y + h - 0.014f, lb * std::clamp(1.0f - d / zone::ANNONCE, 0.0f, 1.0f), 0.006f, ATTENTION);
+	}
+
 	// À la sortie du stand : nouvelle grille si la course est activée (hors ligne seulement)
 	void preparerCourseVirtuelle()
 	{
@@ -6615,6 +6714,7 @@ void EventInit(void* _pData, int _iDataSize)
 			majTerrain();
 			journal("Terrain : %s (%s)", NOMS_TERRAINS[0][g_terrain], g_terrainChoix ? "choisi" : "deviné d'après le nom");
 			chargerMeilleurTour();   // 3.1 : pilotes virtuels
+			chargerZone();           // 3.1 : zone de réparation
 		}
 		chargerMoto();
 		ecrireEtatGarage();   // 3.0 RC7 : état des pièces pour le Garage du jeu
@@ -6950,6 +7050,7 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 			e.vitesseSuspension[i] = d.m_afSuspVelocity[i];
 		}
 		g_vitesse = d.m_fSpeedometer;
+		g_posPiste = std::isfinite(_fPos) ? _fPos : -1.0f; g_posX = d.m_fPosX; g_posZ = d.m_fPosZ;   // 3.1 : zone de réparation
 		g_rpm = d.m_iRPM; g_rapport = d.m_iGear;
 		g_tempMoteur = g_tempMoteurReel = d.m_fEngineTemperature; g_tempEau = d.m_fWaterTemperature;
 		g_gazTelemetry = d.m_fThrottle; g_freinAvantTelemetry = d.m_fFrontBrake; g_freinArriereTelemetry = d.m_fRearBrake;
@@ -7284,6 +7385,7 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 			}
 		}
 
+		suivreZone();   // 3.1 : arrêt dans la zone de réparation = passage au stand
 		// --- Réparation en cours : il faut rester à l'arrêt
 		if (g_reparationRestante > 0.0f) {
 			g_reparationBouge = g_vitesse > 0.6f;
@@ -7435,6 +7537,7 @@ void Draw(int _iState, int* _piNumQuads, void** _ppQuad, int* _piNumString, void
 		}
 		const bool panneauBilan = GetTickCount64() < g_finPanneauBilan && !g_menuOuvert;
 		if (!g_menuOuvert && g_enPiste && g_course.etat() == course::Course::EN_COURSE) dessinerCourseVirtuelle();   // 3.1
+		if (!g_menuOuvert && g_enPiste && g_cfg.actif) dessinerZone();   // 3.1
 		if (!g_menuOuvert && !panneauBilan && GetTickCount64() < g_finClassementCourse) dessinerClassementCourse();
 		if (panneauBilan) dessinerPanneauBilan();
 		else if (g_cfg.actif && g_modele.moteurCasse() && !g_menuOuvert) dessinerAlerteCentre();

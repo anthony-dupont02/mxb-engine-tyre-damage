@@ -204,6 +204,39 @@ int main(){
         g_champ.arreter(); g_cfg.courseVirtuelle = false; g_course.arreter(); g_cfg.economie = 0; g_credits = 0; g_finClassementCourse = 0; g_cfg.coursePilotes = 12;
         std::cout << "OK: virtual championship (same rivals, points, end bonus, restart on new grid).\n";
     }
+    {   // 3.1 : zone de réparation : s'y arrêter = passer au stand ; repartir avant la fin interrompt
+        g_cfg.actif = 1; g_cfg.economie = 0; g_cfg.modeCourse = false; g_cfg.modeReparation = 0; g_cfg.dureeReparation = 1;
+        g_event.m_fTrackLength = 2000.0f; g_enPiste = true; g_enMarche = true; g_menuOuvert = false;
+        g_modele.reparer(); g_reparationRestante = 0.0f; g_piecesEnCours = 0; g_tempsPrecedent = -1.0f;
+        SPluginsBikeData_t c{}; c.m_iRPM = 3000; c.m_aiWheelMaterial[0] = c.m_aiWheelMaterial[1] = 1;
+        float tt = 500.0f;
+        auto rouler = [&](float x, float pos, float v, int n) { c.m_fPosX = x; c.m_fPosZ = 0.0f; c.m_fSpeedometer = v; for (int i = 0; i < n; ++i) { tt += 0.1f; RunTelemetry(&c, sizeof(c), tt, pos); } };
+        chargerZone(); retirerZone();
+        rouler(0.0f, 0.10f, 0.0f, 3);
+        modifierElement(EL_ZONE, 1);
+        assert(g_zone.posee && near(g_zone.pos, 0.10f) && g_zoneArret);
+        { char v[64]; char ch[MAX_PATH], cle[128]; cheminIni(ch, sizeof(ch)); clePiste(cle, sizeof(cle));
+          GetPrivateProfileStringA("zones_reparation", cle, "", v, sizeof(v), ch); assert(v[0]); }
+        rouler(0.0f, 0.10f, 0.0f, 5); assert(g_reparationRestante == 0.0f);   // posée à l'arrêt : pas de réparation tout de suite
+        g_modele.restaurer(60.0f, false, false); assert(aReparer());
+        rouler(500.0f, 0.35f, 20.0f, 3); assert(!g_zoneArret);
+        assert(near(g_zone.devant(0.05f, 2000.0f), 100.0f));
+        rouler(8.0f, 0.10f, 0.0f, 3);                                          // arrêt dans la zone : comme au stand
+        assert(g_reparationZone && g_reparationRestante > 0.0f);
+        rouler(300.0f, 0.25f, 15.0f, 2);                                       // reparti trop tôt
+        assert(g_reparationRestante == 0.0f && !g_reparationZone && g_modele.usureMoteur() > 50.0f);
+        rouler(5.0f, 0.10f, 0.0f, 2); assert(g_reparationRestante > 0.0f);
+        rouler(5.0f, 0.10f, 0.0f, 400);                                        // on attend : réparée
+        assert(g_modele.usureMoteur() == 0.0f && g_reparationRestante <= 0.0f);
+        g_cfg.modeReparation = REPARATION_TOUCHE; rouler(400.0f, 0.3f, 20.0f, 2); g_modele.restaurer(60.0f, false, false);
+        rouler(5.0f, 0.10f, 0.0f, 3); assert(g_reparationRestante == 0.0f);   // « touche seulement » : la zone ne répare pas
+        g_cfg.modeReparation = 0; changerOnglet(ONGLET_DIFFICULTE); g_selection = EL_ZONE;
+        for (int lang = 0; lang < NB_LANGUES; ++lang) { g_langue = lang; g_nq = g_ns = 0; dessinerMenu(0, 0, false); }
+        g_langue = 0; g_menuOuvert = false; rouler(400.0f, 0.05f, 20.0f, 2); g_nq = g_ns = 0; dessinerZone(); assert(g_nq > 0);   // bandeau d'approche
+        modifierElement(EL_ZONE, -1); assert(!g_zone.posee);
+        g_modele.reparer(); g_enMarche = false; g_enPiste = false; g_cfg.dureeReparation = 0; g_event.m_fTrackLength = 0.0f;
+        std::cout << "OK: repair zone by the track (place, stop = pits, interrupted when leaving, approach banner).\n";
+    }
     {   // 3.1 : menu v2 : familles, favoris (F), profils, tuiles
         for (int o = 0; o < NB_ONGLETS; ++o) assert(familleDe(o) == (o < ONGLET_CHAMP ? 0 : o < ONGLET_CARRIERE ? 1 : o < ONGLET_FAVORIS ? 2 : 3));
         g_nbFavoris = 0;

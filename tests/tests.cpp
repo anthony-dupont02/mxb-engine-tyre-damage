@@ -15,6 +15,7 @@
 #include "course_virtuelle.h"
 #include "sponsors.h"
 #include "championnat.h"
+#include "zone_reparation.h"
 #include "pont.h"
 #include <cstring>
 #include "entretien.h"
@@ -386,6 +387,21 @@ int main()
 		Course a, b; a.preparer(10, NIVEAU_PRO, 5, 80.0f, 42); b.preparer(10, NIVEAU_PRO, 5, 80.0f, 42);
 		for (int i = 0; i < 10; ++i) VERIFIER(a.pilote(i).cumul[5] == b.pilote(i).cumul[5]);
 		printf("Course virtuelle : OK\n");
+	}
+	// 21h. 3.1 : zone de réparation au bord de la piste
+	{
+		zone::Zone z;
+		VERIFIER(!z.posee && z.devant(0.5f, 2000.0f) > 1e8f && !z.dedans(0.0f, 0.0f));
+		z.poser(0.25f, 100.0f, -40.0f);
+		VERIFIER(z.dedans(110.0f, -40.0f) && !z.dedans(120.0f, -40.0f) && !z.sortie(118.0f, -40.0f) && z.sortie(125.0f, -40.0f));
+		VERIFIER(std::fabs(z.devant(0.20f, 2000.0f) - 100.0f) < 0.1f);    // 5 % de 2 km devant
+		VERIFIER(std::fabs(z.devant(0.30f, 2000.0f) - 1900.0f) < 0.1f);   // déjà passée : au tour suivant
+		char b[64]; z.ecrire(b, sizeof(b));
+		zone::Zone r; VERIFIER(r.lire(b) && r.posee && std::fabs(r.pos - 0.25f) < 1e-4f && std::fabs(r.x - 100.0f) < 0.01f);
+		VERIFIER(!r.lire("") && !r.posee && !r.lire("abc") && !r.lire("2|0|0"));
+		z.poser(std::nanf(""), 0.0f, 0.0f); VERIFIER(std::fabs(z.pos - 0.25f) < 1e-4f);   // valeur invalide : ignorée
+		z.retirer(); VERIFIER(!z.posee);
+		printf("Zone de reparation : OK\n");
 	}
 	// 21g. 3.1 : championnat virtuel (mêmes rivaux, points, classement, prime de fin)
 	{
