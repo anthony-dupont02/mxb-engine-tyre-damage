@@ -4,6 +4,8 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Pointeur de la souris toujours visible dans le menu du mod, meme avec
+  MXBMRP3 (son pointeur pouvait etre cache).
 - Zone de reparation au bord de la piste (REGLAGES > CASSE) : arrete-toi ou
   tu veux, fleche droite sur "Zone de reparation" pour la poser (une par
   piste). S'y arreter compte comme passer au stand (meme temps, meme prix) ;
@@ -117,6 +119,8 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Mouse pointer always shown in the mod's menu, even with MXBMRP3 (its
+  pointer could be hidden).
 - Repair zone by the track (SETTINGS > DAMAGE): stop where you want, right
   arrow on "Repair zone" to place it (one per track). Stopping there counts
   as the pits (same time, same price); a banner shows the zone from 300 m

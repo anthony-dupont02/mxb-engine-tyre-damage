@@ -7544,10 +7544,10 @@ void Draw(int _iState, int* _piNumQuads, void** _ppQuad, int* _piNumString, void
 		float mx = 0.0f, my = 0.0f;
 		const bool ok = sourisNormalisee(mx, my);
 		if (g_menuOuvert) dessinerMenu(mx, my, ok);
-		// Pointeur : menu ouvert ou souris qui vient de bouger, sauf si MXBMRP3
-		// (qui dessine déjà le sien) est chargé.
+		// Pointeur : menu ouvert ou souris qui vient de bouger. Si MXBMRP3 est chargé, il dessine le sien
+		// hors de notre menu ; menu ouvert, on dessine toujours le nôtre (3.1 : son pointeur peut être caché).
 		const bool souris = g_menuOuvert || g_glisse || g_glisseModule >= 0 || GetTickCount64() - g_dernierMouvement < 2000;
-		if (ok && souris && !GetModuleHandleA("mxbmrp3.dlo") && mx >= 0.0f && mx <= 1.0f && my >= 0.0f && my <= 1.0f)
+		if (ok && souris && (g_menuOuvert || !GetModuleHandleA("mxbmrp3.dlo")) && mx >= 0.0f && mx <= 1.0f && my >= 0.0f && my <= 1.0f)
 			icone(SPR_POINTEUR, mx, my, 0.032f, PRIMAIRE);
 
 		*_piNumQuads = g_nq;
