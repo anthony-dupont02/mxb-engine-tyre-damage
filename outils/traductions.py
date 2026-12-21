@@ -790,6 +790,7 @@ T = {
 "Budget de départ": ("Presupuesto inicial", "Budget iniziale", "Startbudget", "Orçamento inicial"),
 "Budget déjà versé pour ce championnat : le prochain à la fin de celui-ci": ("Presupuesto ya pagado para este campeonato: el siguiente al terminarlo", "Budget già versato per questo campionato: il prossimo alla fine", "Budget für diese Meisterschaft schon gezahlt: das nächste nach ihrem Ende", "Orçamento já pago para este campeonato: o próximo no fim dele"),
 "Crédits donnés au lancement du championnat (avec l'économie)": ("Créditos dados al empezar el campeonato (con la economía)", "Crediti dati all'avvio del campionato (con l'economia)", "Credits beim Start der Meisterschaft (mit Wirtschaft)", "Créditos dados ao iniciar o campeonato (com a economia)"),
+"Manche %d : %.40s": ("Manga %d: %.40s", "Manche %d: %.40s", "Lauf %d: %.40s", "Manga %d: %.40s"),
 "PRESSION DES PNEUS": ("PRESIÓN DE LOS NEUMÁTICOS", "PRESSIONE GOMME", "REIFENDRUCK", "PRESSÃO DOS PNEUS"),
 "Pression pneu AV (bar)": ("Presión neumático del. (bar)", "Pressione gomma ant. (bar)", "Reifendruck vorne (bar)", "Pressão pneu diant. (bar)"),
 "Pression pneu AR (bar)": ("Presión neumático tras. (bar)", "Pressione gomma post. (bar)", "Reifendruck hinten (bar)", "Pressão pneu tras. (bar)"),

@@ -429,6 +429,7 @@ static const Traduction TRADUCTIONS[] = {
 	{"Main gauche", {"Mano izquierda", "Mano sinistra", "Linke Hand", "Mão esquerda"}},
 	{"Maj+", {"Mayús+", "Maiusc+", "Umschalt+", "Shift+"}},
 	{"Manche %d / %d", {"Manga %d / %d", "Manche %d / %d", "Lauf %d / %d", "Manga %d / %d"}},
+	{"Manche %d : %.40s", {"Manga %d: %.40s", "Manche %d: %.40s", "Lauf %d: %.40s", "Manga %d: %.40s"}},
 	{"Manche à régler", {"Manga a ajustar", "Manche da impostare", "Lauf einstellen", "Manga a ajustar"}},
 	{"Manches réelles (courses du jeu)", {"Mangas reales (carreras del juego)", "Manche reali (gare del gioco)", "Echte Läufe (Spielrennen)", "Mangas reais (corridas do jogo)"}},
 	{"Manette (effets)", {"Mando (efectos)", "Controller (effetti)", "Controller (Effekte)", "Controle (efeitos)"}},

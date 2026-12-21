@@ -250,14 +250,20 @@ int main(){
     }
     {   // 3.1 : calendrier du championnat : pistes du dossier mods/tracks, manche sur la mauvaise piste = hors championnat
         char dossierAvant[MAX_PATH]; snprintf(dossierAvant, sizeof dossierAvant, "%s", g_dossier);
-        system("rm -rf /tmp/etd_cal && mkdir -p /tmp/etd_cal/mods/tracks/DossierPiste && touch /tmp/etd_cal/mods/tracks/Sable.pkz /tmp/etd_cal/mods/tracks/notes.txt");
+        system("rm -rf /tmp/etd_cal && mkdir -p /tmp/etd_cal/mods/tracks/motocross/DossierPiste/textures /tmp/etd_cal/mods/tracks/motocross/Pack /tmp/etd_cal/mods/tracks/supercross"
+               " /tmp/etd_cal/profiles/p1/tracks/ProfilPiste /tmp/etd_cal/profiles/p1/setups/common /tmp/etd_cal/profiles/p1/setups/AutrePiste"
+               " && touch /tmp/etd_cal/mods/tracks/motocross/DossierPiste/piste.trk /tmp/etd_cal/mods/tracks/motocross/Pack/Sable.pkz /tmp/etd_cal/mods/tracks/motocross/Pack/lisezmoi.txt /tmp/etd_cal/mods/tracks/notes.txt");
         snprintf(g_dossier, sizeof g_dossier, "/tmp/etd_cal");
         snprintf(g_event.m_szTrackID, sizeof g_event.m_szTrackID, "Widowmaker");
         listerPistes();
         assert(g_pistes.size() >= 3);
-        bool sable = false, dossier = false, notes = false, actuelle = false;
-        for (auto& p : g_pistes) { sable |= p == "Sable"; dossier |= p == "DossierPiste"; notes |= p.find("notes") != std::string::npos; actuelle |= p == "Widowmaker"; }
-        assert(sable && dossier && !notes && actuelle);
+        bool sable = false, dossier = false, notes = false, actuelle = false, profil = false, reglages = false, intrus = false;
+        for (auto& p : g_pistes) {
+            sable |= p == "Sable"; dossier |= p == "DossierPiste"; notes |= p.find("notes") != std::string::npos; actuelle |= p == "Widowmaker";
+            profil |= p == "ProfilPiste"; reglages |= p == "AutrePiste";
+            intrus |= p == "motocross" || p == "supercross" || p == "Pack" || p == "common" || p == "textures";
+        }
+        assert(sable && dossier && !notes && actuelle && profil && reglages && !intrus);   // catégories et packs parcourus
         g_cfg.actif = 1; g_cfg.economie = 0; g_cfg.coursePilotes = 6; g_cfg.courseNiveau = 0; g_cfg.courseTours = 2;
         g_champ.arreter(); g_cal = calendrier::Calendrier{};
         modifierElement(EL_CHAMP_VIRTUEL, 1);                    // 4 manches

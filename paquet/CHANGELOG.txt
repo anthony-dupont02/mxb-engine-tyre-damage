@@ -4,6 +4,9 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Calendrier : toutes tes pistes sont trouvees (sous-dossiers de mods/tracks
+  comme motocross ou supercross, packs, et pistes des profils du jeu). Le
+  classement de fin de course indique la piste de la manche suivante.
 - SetupPilot MX : option "Reglages _auto : pour cette piste seulement"
   (SUSPENSIONS). Les reglages _auto vont dans le dossier de la piste : le
   Garage du jeu ne les montre que sur cette piste.
@@ -135,6 +138,9 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Calendar: all your tracks are found (mods/tracks sub-folders such as
+  motocross or supercross, packs, and the game profiles' tracks). The race
+  results show the next round's track.
 - SetupPilot MX: "_auto setups: this track only" option (SUSPENSION). The
   _auto setups go into the track's folder: the game's Garage only shows
   them on that track.

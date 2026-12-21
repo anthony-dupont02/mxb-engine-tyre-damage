@@ -2475,25 +2475,88 @@ namespace
 	}
 	// 3.1 : pistes connues = dossier mods/tracks + pistes déjà roulées (meilleur tour ou zone posée) + piste actuelle
 	void nettoyerCle(char* p) { for (; *p; ++p) if (*p == '[' || *p == ']' || *p == '=' || *p == ';' || static_cast<unsigned char>(*p) < 32) *p = '_'; }
+	// 3.1 : une piste = un .pkz, ou un dossier qui contient des fichiers de piste. Les dossiers sans fichier
+	// de piste (catégories « motocross », « supercross »… ou packs) sont parcourus, jusqu'à 4 niveaux.
+	bool fichierAnnexe(const char* nom)
+	{
+		static const char* const EXT[] = {".txt", ".pdf", ".jpg", ".jpeg", ".png", ".zip", ".rar", ".7z", ".url", ".md", ".ini", ".db"};
+		const size_t l = strlen(nom);
+		for (const char* e : EXT) { const size_t n = strlen(e); if (l > n && calendrier::memeNom(nom + l - n, e)) return true; }
+		return false;
+	}
+	void ajouterPiste(const char* brut)
+	{
+		char nom[calendrier::TAILLE + 8];
+		snprintf(nom, sizeof(nom), "%s", brut);
+		nettoyerCle(nom);
+		calendrier::ajouter(g_pistes, nom);
+	}
+	void parcourirPistes(const char* dossier, int profondeur, int& compte)
+	{
+		if (profondeur > 4 || compte > 3000) return;
+		char motif[MAX_PATH]; snprintf(motif, sizeof(motif), "%s\\*", dossier);
+		WIN32_FIND_DATAA fd;
+		HANDLE h = FindFirstFileA(motif, &fd);
+		if (h == INVALID_HANDLE_VALUE) return;
+		std::vector<std::string> sous;
+		do {
+			if (++compte > 3000) break;
+			if (fd.cFileName[0] == '.') continue;
+			if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) { sous.push_back(fd.cFileName); continue; }
+			const std::string base = calendrier::sansExtension(fd.cFileName);
+			if (base.size() != strlen(fd.cFileName)) ajouterPiste(base.c_str());   // un .pkz
+		} while (FindNextFileA(h, &fd));
+		FindClose(h);
+		for (const std::string& d : sous) {
+			char chemin[MAX_PATH]; snprintf(chemin, sizeof(chemin), "%s\\%s", dossier, d.c_str());
+			// fichiers de piste directement dedans (pas seulement des .pkz ou des textes) : c'est une piste
+			bool piste = false;
+			snprintf(motif, sizeof(motif), "%s\\*", chemin);
+			HANDLE h2 = FindFirstFileA(motif, &fd);
+			if (h2 != INVALID_HANDLE_VALUE) {
+				int n = 0;
+				do {
+					if (fd.cFileName[0] == '.' || (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+					const std::string base = calendrier::sansExtension(fd.cFileName);
+					if (base.size() == strlen(fd.cFileName) && !fichierAnnexe(fd.cFileName)) { piste = true; break; }
+				} while (++n < 400 && FindNextFileA(h2, &fd));
+				FindClose(h2);
+			}
+			if (piste && profondeur > 0) ajouterPiste(d.c_str());   // profondeur 0 : mods\tracks lui-même n'en contient pas
+			else parcourirPistes(chemin, profondeur + 1, compte);
+		}
+	}
+	// 3.1 : pistes connues = mods\tracks (tous les sous-dossiers) + pistes de chaque profil du jeu
+	// (profiles\<profil>\tracks et \setups) + pistes déjà roulées avec le mod + piste actuelle
 	void listerPistes()
 	{
 		g_pistes.clear();
 		char nom[calendrier::TAILLE + 8];
 		if (g_dossier[0]) {
-			char motif[MAX_PATH]; snprintf(motif, sizeof(motif), "%s\\mods\\tracks\\*", g_dossier);
-			WIN32_FIND_DATAA fd;
-			HANDLE h = FindFirstFileA(motif, &fd);
-			if (h != INVALID_HANDLE_VALUE) {
-				int n = 0;
+			char racine[MAX_PATH]; int compte = 0;
+			snprintf(racine, sizeof(racine), "%s\\mods\\tracks", g_dossier);
+			parcourirPistes(racine, 1, compte);
+			char motif[MAX_PATH]; snprintf(motif, sizeof(motif), "%s\\profiles\\*", g_dossier);
+			WIN32_FIND_DATAA fp, ft;
+			HANDLE hp = FindFirstFileA(motif, &fp);
+			if (hp != INVALID_HANDLE_VALUE) {
+				int np = 0;
 				do {
-					if (fd.cFileName[0] == '.') continue;
-					const bool dossier = (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
-					const std::string base = calendrier::sansExtension(fd.cFileName);
-					if (!dossier && base.size() == strlen(fd.cFileName)) continue;   // ni dossier ni .pkz
-					snprintf(nom, sizeof(nom), "%s", base.c_str()); nettoyerCle(nom);
-					calendrier::ajouter(g_pistes, nom);
-				} while (++n < 500 && FindNextFileA(h, &fd));
-				FindClose(h);
+					if (fp.cFileName[0] == '.' || !(fp.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+					for (const char* sousDossier : {"tracks", "setups"}) {
+						snprintf(motif, sizeof(motif), "%s\\profiles\\%s\\%s\\*", g_dossier, fp.cFileName, sousDossier);
+						HANDLE ht = FindFirstFileA(motif, &ft);
+						if (ht == INVALID_HANDLE_VALUE) continue;
+						int nt = 0;
+						do {
+							if (ft.cFileName[0] == '.' || !(ft.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+							if (calendrier::memeNom(ft.cFileName, "common")) continue;   // réglages « toutes pistes »
+							ajouterPiste(ft.cFileName);
+						} while (++nt < 2000 && FindNextFileA(ht, &ft));
+						FindClose(ht);
+					}
+				} while (++np < 50 && FindNextFileA(hp, &fp));
+				FindClose(hp);
 			}
 		}
 		char chemin[MAX_PATH]; cheminIni(chemin, sizeof(chemin));
@@ -6726,7 +6789,8 @@ namespace
 	{
 		const int montres = std::min(g_nbClassementCourse, 12);
 		const float fs = TAILLE_POLICE, hl = 0.92f * MENU_LIGNE, l = 0.30f;
-		const float x = 0.5f - l / 2.0f, y = 0.12f, h = 2.0f * HAUTEUR_LIGNE + (montres + 2) * hl + 0.012f;
+		const bool suite = g_champ.enCours() && g_cal.pistes;   // 3.1 : où se court la manche suivante
+		const float x = 0.5f - l / 2.0f, y = 0.12f, h = 2.0f * HAUTEUR_LIGNE + (montres + (suite ? 3 : 2)) * hl + 0.012f;
 		rectangle(x, y, l, h, avecAlpha(FOND_UI, 0.92f));
 		rectangle(x, y, l, 0.003f, ACCENT);
 		texte(L("Classement de la course", "Race results"), 0.5f, y + (2.0f * HAUTEUR_LIGNE - 1.5f * fs) / 2.0f, 1.5f * fs, 1, PRIMAIRE, POLICE_TITRE);
@@ -6749,6 +6813,13 @@ namespace
 		if (g_primeCourse > 0) snprintf(a, sizeof(a), L("Prime : +%d cr", "Prize: +%d cr"), g_primeCourse);
 		else snprintf(a, sizeof(a), "%s", g_cfg.economie ? L("Pas de prime", "No prize") : L("Économie désactivée", "Economy off"));
 		texte(a, 0.5f, yy, fs, 1, g_primeCourse > 0 ? POSITIF : SECONDAIRE);
+		if (suite) {
+			yy += hl;
+			const char* p = g_cal.pour(g_champ.courue);
+			char c[96]; snprintf(c, sizeof(c), L("Manche %d : %.40s", "Round %d: %.40s"), g_champ.courue + 1, p[0] ? p : L("N'importe laquelle", "Any track"));
+			const float fc = std::min(fs, fs * (l - 2 * MENU_PAD) / (std::max<size_t>(1, strlen(c)) * LARGEUR_CAR));
+			texte(c, 0.5f, yy, fc, 1, ACCENT, POLICE_GRASSE);
+		}
 	}
 
 	void journalBilan(const char* titre)
