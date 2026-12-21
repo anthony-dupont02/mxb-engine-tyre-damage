@@ -1,4 +1,4 @@
-MXB Engine & Tyre Damage, including SetupPilot MX
+MXB Race Team (formerly MXB Engine & Tyre Damage), including SetupPilot MX
 Copyright (C) 2026 cross6200
 
 This program is free software: you can redistribute it and/or modify it

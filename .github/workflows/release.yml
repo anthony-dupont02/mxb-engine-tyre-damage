@@ -75,7 +75,7 @@ jobs:
         shell: pwsh
         run: |
           gh run download ${{ github.run_id }} -n mxb-engine-tyre-damage -D artefact
-          $zip = Get-ChildItem artefact -Recurse -Filter 'MXB_Engine_Tyre_Damage_*.zip' | Select-Object -First 1
+          $zip = Get-ChildItem artefact -Recurse -Filter 'MXB_Race_Team_*.zip' | Select-Object -First 1
           Expand-Archive $zip.FullName -DestinationPath paquet_test
           $rider = Get-ChildItem artefact -Recurse -Filter 'MXB_Rider_Fatigue_*.zip' | Select-Object -First 1
           Expand-Archive $rider.FullName -DestinationPath rider_test
@@ -140,6 +140,6 @@ jobs:
             exit 0
           fi
           gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" dist/*.zip dist/plugins.sha256 \
-            --title "MXB Engine & Tyre Damage $VERSION" \
+            --title "MXB Race Team $VERSION" \
             --notes "Built by GitHub Actions from tag $GITHUB_REF_NAME (commit $GITHUB_SHA), installer tested on Windows. SHA-256 in plugins.sha256. Verify: gh attestation verify <file> --repo $GITHUB_REPOSITORY" \
             ${{ contains(github.ref_name, 'rc') && '--prerelease' || '' }}

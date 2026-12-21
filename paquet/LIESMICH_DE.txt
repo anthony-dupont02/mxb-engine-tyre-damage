@@ -1,5 +1,6 @@
-﻿MXB Engine & Tyre Damage 3.1 bêta 2 - von cross6200
-=================================================
+﻿MXB Race Team 3.1 bêta 2 - von cross6200
+(früher MXB Engine & Tyre Damage)
+========================================
 
 Plugin für MX Bikes: Motor verschleißt, Reifen nutzen sich ab und gehen
 platt, Bremsen und Kupplung werden heiß, die Kette reißt irgendwann,

@@ -5233,7 +5233,7 @@ namespace
 		FILE* f = nullptr;
 		if (fopen_s(&f, chemin, "w") != 0 || !f) { afficherMessage(L("RAPPORT IMPOSSIBLE À ÉCRIRE", "COULD NOT WRITE THE REPORT"), NEGATIF, 3000); return; }
 		SYSTEMTIME st; GetLocalTime(&st);
-		fprintf(f, "MXB Engine & Tyre Damage %s - bug report / rapport de bug\n", VERSION_MOD);
+		fprintf(f, "MXB Race Team (ex Engine & Tyre Damage) %s - bug report / rapport de bug\n", VERSION_MOD);
 		fprintf(f, "Date: %04d-%02d-%02d %02d:%02d\n", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute);
 		fprintf(f, "Attach this file to your message on MXB-Mods or GitHub. / Joins ce fichier a ton message.\n");
 		fprintf(f, "Nothing was sent: this file stays on your PC. / Rien n'a ete envoye.\n");
@@ -5370,7 +5370,7 @@ namespace
 		if (!f) { afficherMessage(L("CARNET : ÉCRITURE IMPOSSIBLE", "SERVICE BOOK: CANNOT WRITE"), NEGATIF, 3000); return false; }
 		char date[32]; dateCourte(date, sizeof(date));
 		fprintf(f, "%s - %s\n", L("CARNET D'ENTRETIEN", "SERVICE BOOK"), g_event.m_szBikeName);
-		fprintf(f, "MXB Engine & Tyre Damage %s - %s %s\n\n", VERSION_MOD, L("exporté le", "exported on"), date);
+		fprintf(f, "MXB Race Team %s - %s %s\n\n", VERSION_MOD, L("exporté le", "exported on"), date);
 		fprintf(f, "%s : %s\n", L("Moteur", "Engine"), typeMoteurEffectif() == MOTEUR_4T ? L("4 temps", "4-stroke") : L("2 temps", "2-stroke"));
 		fprintf(f, "%s : %.1f h / %.0f km\n", L("Heures / km", "Hours / km"), g_heuresTotal, g_distanceVie);
 		const float intervalle = profilDe(typeMoteurEffectif()).heuresRevision;
@@ -5866,8 +5866,8 @@ namespace
 		bandeCourse(nx,ny,0.060f,MENU_TITRE-0.016f,0.012f,ACCENT);
 		rectangle(nx+0.012f,ny+0.003f,0.041f,MENU_TITRE-0.022f,0xFF1E1814);
 		texte("MXB",nx+0.032f,ny+0.005f,fs*1.37f,1,PRIMAIRE,POLICE_TITRE);
-		texte("ENGINE & TYRE DAMAGE",nx+0.080f,MENU_Y+0.006f,fs*1.3f,0,PRIMAIRE,POLICE_TITRE);
-		texte(VERSION_MOD "  /  cross6200",nx+0.081f,MENU_Y+0.032f,fs*0.66f,0,SECONDAIRE);
+		texte("RACE TEAM",nx+0.080f,MENU_Y+0.006f,fs*1.3f,0,PRIMAIRE,POLICE_TITRE);   // 3.1 : nouveau nom
+		texte(VERSION_MOD "  /  cross6200  /  ex Engine & Tyre Damage",nx+0.081f,MENU_Y+0.032f,fs*0.66f,0,SECONDAIRE);
 		const char* ecran=N(NOMS_ONGLETS,g_onglet);
 		const float tag=xFermer()-0.023f;
 		for(int j=0;j<3;++j) bandeCourse(tag-0.181f+j*0.012f,ny,0.006f,MENU_TITRE-0.016f,0.010f,avecAlpha(ACCENT,0.44f));
@@ -6640,7 +6640,7 @@ int Startup(char* _szSavePath)
 		char chemin[MAX_PATH];
 		snprintf(chemin, sizeof(chemin), "%s\\" NOM_PLUGIN ".log", g_dossier);
 		fopen_s(&g_log, chemin, "w");
-		journal("MXB Engine & Tyre Damage " VERSION_MOD " (cross6200) démarré");
+		journal("MXB Race Team (ex Engine & Tyre Damage) " VERSION_MOD " (cross6200) démarré");
 		protegerSauvegardes();   // 3.0 RC7 : avant toute lecture
 		g_modele = ModeleDegats(static_cast<uint32_t>(GetTickCount64()));
 		chargerReglages();

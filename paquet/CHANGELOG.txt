@@ -4,6 +4,9 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Nouveau nom : MXB Race Team (anciennement MXB Engine & Tyre Damage). Le
+  mod fait maintenant bien plus que la casse. Memes fichiers dans le jeu :
+  usure, saison, credits et reglages sont gardes.
 - Pointeur de la souris toujours visible dans le menu du mod, meme avec
   MXBMRP3 (son pointeur pouvait etre cache).
 - Zone de reparation au bord de la piste (REGLAGES > CASSE) : arrete-toi ou
@@ -119,6 +122,9 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- New name: MXB Race Team (formerly MXB Engine & Tyre Damage). The mod now
+  does much more than damage. Same files in the game: wear, season,
+  credits and settings are kept.
 - Mouse pointer always shown in the mod's menu, even with MXBMRP3 (its
   pointer could be hidden).
 - Repair zone by the track (SETTINGS > DAMAGE): stop where you want, right

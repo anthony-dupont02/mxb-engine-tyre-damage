@@ -1,5 +1,6 @@
-﻿MXB Engine & Tyre Damage 3.1 bêta 2 - por cross6200
-=================================================
+﻿MXB Race Team 3.1 bêta 2 - por cross6200
+(antes MXB Engine & Tyre Damage)
+========================================
 
 Plugin para MX Bikes: el motor se desgasta, los neumáticos se gastan y se
 pinchan, frenos y embrague se calientan, la cadena acaba rompiéndose, las

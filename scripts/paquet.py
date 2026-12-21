@@ -21,7 +21,7 @@ def copier(src, dst):
 
 def main():
     build, version, sortie = sys.argv[1], sys.argv[2], sys.argv[3]
-    nom = "MXB_Engine_Tyre_Damage_" + version.replace(" ", "_")
+    nom = "MXB_Race_Team_" + version.replace(" ", "_")   # 3.1 : nouveau nom (ex MXB Engine & Tyre Damage)
     tmp = os.path.join(sortie, nom)
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp)

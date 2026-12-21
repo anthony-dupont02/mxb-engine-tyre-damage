@@ -1,5 +1,6 @@
-﻿MXB Engine & Tyre Damage 3.1 beta 2 - SECURITE / SECURITY
-============================================================
+﻿MXB Race Team 3.1 beta 2 - SECURITE / SECURITY
+(anciennement / formerly MXB Engine & Tyre Damage)
+==================================================
 
 Ce fichier dit exactement ce que fait le mod sur ton PC. L'analyse de
 securite est libre : le mod est sous licence GNU GPL v3 et son code source

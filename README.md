@@ -1,7 +1,10 @@
-# MXB Engine & Tyre Damage (with SetupPilot MX)
+# MXB Race Team (with SetupPilot MX)
+
+*Formerly **MXB Engine & Tyre Damage**. Same mod, same save files: only the name changed in 3.1.*
 
 A plugin for **MX Bikes**. The engine wears out, tyres wear and go flat, brakes and clutch heat up,
-the chain snaps, crashes leave marks, and there is a workshop with credits.
+the chain snaps, crashes leave marks, and there is a workshop with credits, a career with sponsors
+and a championship against virtual riders.
 **SetupPilot MX** (a suspension analyzer) is built in. Available in English, French, Spanish,
 Italian, German and Portuguese.
 

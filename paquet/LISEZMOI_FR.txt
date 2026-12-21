@@ -1,10 +1,13 @@
-﻿MXB Engine & Tyre Damage 3.1 bêta 2 - par cross6200
-=================================================
+﻿MXB Race Team 3.1 bêta 2 - par cross6200
+(anciennement MXB Engine & Tyre Damage)
+========================================
 
 Un plugin pour MX Bikes : le moteur s'use, les pneus s'usent et crèvent,
 les freins et l'embrayage chauffent, la chaîne finit par casser, les
 chutes laissent des traces, et la moto perd vraiment de la puissance.
-SetupPilot MX (analyseur de suspensions) est inclus.
+SetupPilot MX (analyseur de suspensions) est inclus. Il y a aussi un
+atelier, une carrière avec sponsors et un championnat contre des pilotes
+virtuels.
 Marche hors ligne et en ligne (seulement sur TA moto), avec ou sans
 MXBMRP3. En français, anglais, espagnol, italien, allemand et portugais.
 
