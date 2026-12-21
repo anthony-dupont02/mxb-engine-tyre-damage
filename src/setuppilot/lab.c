@@ -89,6 +89,7 @@ static SPluginsBikeEvent_t g_event;
 static char g_setup[100] = "inconnu";
 static char g_root[MAX_PATH];        /* dossier de sauvegarde du jeu (Documents\\PiBoSo\\MX Bikes\\) */
 static int  g_autoStp = 0;           /* 1 = crée un réglage _auto après chaque test (3.0 : désactivé par défaut) */
+static int  g_autoPiste = 0;         /* 3.1 : 1 = les réglages _auto vont dans le dossier de la piste (visibles sur elle seule) */
 static int g_onTrack = 0, g_haveEvent = 0;
 #ifdef LAB_EMBEDDED
 /* Bêta 3.3 : copie récursive (fichiers et sous-dossiers), sans rien écraser ni supprimer */
@@ -271,6 +272,7 @@ static void load_config(void) {
     if (g_hotFiche <= 0 || g_hotFiche > 255) g_hotFiche = VK_F2;
     g_ficheAfter = GetPrivateProfileIntA("options", "fiche_apres_test", 1, ini);
     g_autoStp = GetPrivateProfileIntA("options", "reglage_auto", 0, ini);   /* 3.0 : choix déjà enregistré gardé */
+    g_autoPiste = GetPrivateProfileIntA("options", "reglage_auto_piste", 0, ini);   /* 3.1 */
     g_filtrerCommande = GetPrivateProfileIntA("options", "filtrer_commandes_reduites", 1, ini) != 0;
     {   /* langue : auto (celle de Windows), fr, en, es, it, de ou pt (3.7) */
         char lg[16];
@@ -809,6 +811,30 @@ static int essaiExcluPourBridage(void) {
     return g_filtrerCommande && g_tempsIncidents >= 2.0f;
 }
 
+/* 3.1 : ...\setups\<common ou piste>\<moto> -> ...\setups\<piste actuelle>\<moto>, dossiers créés au besoin.
+   Le Garage du jeu ne montre un réglage de ce dossier que sur cette piste. Renvoie 1 si dir a changé. */
+static int dossier_piste(char *dir, size_t n) {
+    char base[MAX_PATH], moto[100], piste[100];
+    char *p = NULL, *q, *sl;
+    const char *t = g_event.m_szTrackID;
+    size_t i;
+    if (!t[0] || !dir[0]) return 0;
+    for (i = 0; t[i]; i++) if (strchr("\\/:*?\"<>|", t[i])) return 0;   /* nom de dossier impossible */
+    for (q = dir; (q = strstr(q, "\\setups\\")) != NULL; q++) p = q;      /* dernier « \setups\ » */
+    if (!p) return 0;
+    sl = strrchr(dir, '\\');
+    if (!sl || sl <= p + 8) return 0;
+    snprintf(moto, sizeof moto, "%s", sl + 1);
+    q = strchr(p + 8, '\\');
+    snprintf(piste, sizeof piste, "%.*s", q ? (int)(q - (p + 8)) : 0, p + 8);
+    if (_stricmp(piste, t) == 0) return 0;                       /* déjà le dossier de la piste */
+    snprintf(base, sizeof base, "%.*s\\setups\\%s", (int)(p - dir), dir, t);
+    CreateDirectoryA(base, NULL);
+    snprintf(dir, n, "%s\\%s", base, moto);
+    CreateDirectoryA(dir, NULL);
+    return 1;
+}
+
 static void auto_loop(SLResult *r) {
     AutoState a;
     char cur[100], lp[64], nm[120], a1[48], a2[96], reuse[120] = "";
@@ -929,6 +955,7 @@ static void auto_loop(SLResult *r) {
         auto_save(&a);
         return;
     }
+    if (g_autoPiste && dossier_piste(dir, sizeof dir) && reuse[0] && a.cand[0]) reuse[0] = 0;   /* 3.1 : essai rangé avec la piste */
     if (write_auto_file(r, k, src, map, base, known, dir, stem, reuse, nm, sizeof nm, a1, a2, sizeof a1)) {
         snprintf(a.cand, sizeof a.cand, "%s", nm); a.candField = k;
         snprintf(g_autoName, sizeof g_autoName, "%s", nm);
@@ -1596,7 +1623,7 @@ static void draw_fiche(int *nq, int *ns) {
 
 
 /* ================= MENU (une seule touche, comme le menu Moteur) ================= */
-enum { M_FICHE, M_TEST, M_VALEURS, M_AV, M_AR, M_MOTO, M_PISTE, M_AUTO, M_PANNEAU, M_FICHEAPRES, M_FILTRE, M_LANGUE, M_TOUCHE, M_N };
+enum { M_FICHE, M_TEST, M_VALEURS, M_AV, M_AR, M_MOTO, M_PISTE, M_AUTO, M_AUTO_PISTE, M_PANNEAU, M_FICHEAPRES, M_FILTRE, M_LANGUE, M_TOUCHE, M_N };
 static const float MX0 = 0.30f, MX1 = 0.70f, MY0 = 0.10f, M_TITRE = 0.050f, M_LIGNE = 0.031f, M_SECT = 0.030f, M_CTRL = 0.165f;
 
 static int  menu_section_at(int e) { return e == M_FICHE ? 0 : e == M_AV ? 1 : e == M_AUTO ? 2 : -1; }
@@ -1630,6 +1657,7 @@ static void menu_act(int e, int sens) {
     case M_AV: case M_AR: case M_MOTO: { int q = e - M_AV; g_feel[q] = (g_feel[q] + (sens > 0 ? 1 : 3)) % 4; break; }
     case M_PISTE:   g_profile = (g_profile + (sens > 0 ? 1 : 4)) % 5; profile_save(); break;
     case M_AUTO:    set_auto(!g_autoStp); break;
+    case M_AUTO_PISTE: g_autoPiste = !g_autoPiste; ini_opt("reglage_auto_piste", g_autoPiste ? "1" : "0"); break;
     case M_PANNEAU: g_overlay = !g_overlay; ini_opt("panneau", g_overlay ? "1" : "0"); break;
     case M_FICHEAPRES: g_ficheAfter = !g_ficheAfter; ini_opt("fiche_apres_test", g_ficheAfter ? "1" : "0"); break;
     case M_FILTRE:
@@ -1652,6 +1680,7 @@ static const char *menu_label(int e) {
     case M_MOTO:    return TR("Moto", "Bike");
     case M_PISTE:   return TR("Type de piste", "Track type");
     case M_AUTO:    return TR("Creer les reglages _auto", "Create _auto setups");
+    case M_AUTO_PISTE: return TR("Reglages _auto : pour cette piste seulement", "_auto setups: this track only");
     case M_PANNEAU: return TR("Panneau en direct", "Live panel");
     case M_FICHEAPRES: return TR("Fiche apres chaque test", "Sheet after each test");
     case M_FILTRE:  return TR("Exclure les essais avec bridage", "Exclude tests with limited controls");
@@ -1681,6 +1710,7 @@ static void menu_value(int e, char *o, size_t n, unsigned long *col, int *btn) {
         break; }
     case M_PISTE:   snprintf(o, n, "%s", profile_txt(g_profile)); break;
     case M_AUTO:    snprintf(o, n, "%s", g_autoStp ? TR("Oui", "Yes") : TR("Non", "No")); *col = g_autoStp ? C_GREEN : C_ORANGE; break;
+    case M_AUTO_PISTE: snprintf(o, n, "%s", g_autoPiste ? TR("Oui", "Yes") : TR("Non", "No")); *col = g_autoPiste ? C_GREEN : C_WHITE; break;
     case M_PANNEAU: snprintf(o, n, "%s", g_overlay ? TR("Affiche", "Shown") : TR("Masque", "Hidden")); break;
     case M_FICHEAPRES: snprintf(o, n, "%s", g_ficheAfter ? TR("Oui", "Yes") : TR("Non", "No")); break;
     case M_FILTRE:  snprintf(o, n, "%s", g_filtrerCommande ? TR("Oui", "Yes") : TR("Non", "No")); break;

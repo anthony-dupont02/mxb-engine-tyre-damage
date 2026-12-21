@@ -4,6 +4,9 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- SetupPilot MX : option "Reglages _auto : pour cette piste seulement"
+  (SUSPENSIONS). Les reglages _auto vont dans le dossier de la piste : le
+  Garage du jeu ne les montre que sur cette piste.
 - Budget de depart du championnat (COURSE > CHAMPIONNAT) : aucun, 1000,
   2500 (par defaut), 5000 ou 10000 cr, verse au lancement avec l'economie.
   Un seul budget par championnat : le suivant arrive quand celui-ci est fini.
@@ -132,6 +135,9 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- SetupPilot MX: "_auto setups: this track only" option (SUSPENSION). The
+  _auto setups go into the track's folder: the game's Garage only shows
+  them on that track.
 - Championship starting budget (RACING > CHAMPIONSHIP): none, 1000, 2500
   (default), 5000 or 10000 cr, paid at the start with the economy. One
   budget per championship: the next one comes when this one is over.

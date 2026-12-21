@@ -289,7 +289,7 @@ namespace
 		{"None", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Left stick click", "Right stick click", "View button (Back)"}};
 	std::atomic<unsigned int> g_boutonsManette{0};   // écrit par la manette (.dli), lu à l'affichage
 	const char* const NOMS_LUNETTES[2][3] = {{"Désactivées", "Chutes", "Chutes + roulage"}, {"Off", "Crashes", "Crashes + riding"}};
-	constexpr int NB_SUSP = 11;   // lignes de SetupPilot MX (Lab_MenuCount)
+	constexpr int NB_SUSP = 12;   // lignes de SetupPilot MX (Lab_MenuCount) ; 3.1 : + « _auto pour cette piste »
 	// Bêta 3.3 : gains rééquilibrés (banc apercu/test_equilibre.cpp : entretien normal ≈ 30 % des gains)
 	constexpr int CREDITS_DEPART = 500, GAIN_KM = 6, GAIN_TOUR = 12, GAIN_COURSE = 100;
 	int   g_credits = CREDITS_DEPART;

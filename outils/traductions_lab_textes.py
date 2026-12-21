@@ -92,6 +92,7 @@ r'Commandes sous 80 %% : %.1f s\n': (r'Mandos bajo 80 %%    : %.1f s\n', r'Coman
 r'Course 95e centile  : %8s    %8s\n': (r'Recorrido pct. 95   : %8s    %8s\n', r'Corsa 95o percentile: %8s    %8s\n', r'Federweg 95. Perz.  : %8s    %8s\n', r'Curso percentil 95  : %8s    %8s\n'),
 r'Course maxi         : %8s    %8s\n': (r'Recorrido máx.      : %8s    %8s\n', r'Corsa massima       : %8s    %8s\n', r'Max. Federweg       : %8s    %8s\n', r'Curso máximo        : %8s    %8s\n'),
 r'Creer les reglages _auto': (r'Crear ajustes _auto', r'Crea setup _auto', r'_auto-Setups erstellen', r'Criar afinações _auto'),
+r'Reglages _auto : pour cette piste seulement': (r'Ajustes _auto: solo esta pista', r'Setup _auto: solo questa pista', r'_auto-Setups: nur diese Strecke', r'Afinações _auto: só esta pista'),
 r'Debut': (r'Inicio', r'Home', r'Pos1', r'Início'),
 r"Effets des dégâts pendant l'essai : gaz min. %.0f %% / frein avant min. %.0f %%\n": (r'Efectos de los daños en la prueba: gas mín. %.0f %% / freno delantero mín. %.0f %%\n', r'Effetti dei danni durante il test: gas min. %.0f %% / freno anteriore min. %.0f %%\n', r'Schadenseffekte im Test: Gas min. %.0f %% / Vorderbremse min. %.0f %%\n', r'Efeitos dos danos no teste: acelerador mín. %.0f %% / travão dianteiro mín. %.0f %%\n'),
 r'Enfonc. réception   : %8s    %8s\n': (r'Hundim. recepción   : %8s    %8s\n', r'Affond. atterraggio : %8s    %8s\n', r'Einfed. Landung     : %8s    %8s\n', r'Afund. receção      : %8s    %8s\n'),

@@ -205,6 +205,7 @@ static const SLTrad SL_TRAD[] = {
     {"Reglage pret : %s (%s %s %s -> %s). Choisis-le dans Actuel au stand.", {"Ajuste listo: %s (%s %s %s -> %s). Eligelo en Actual en boxes.", "Setup pronto: %s (%s %s %s -> %s). Sceglilo in Attuale ai box.", "Setup bereit: %s (%s %s %s -> %s). In der Box unter Aktuell waehlen.", "Afinacao pronta: %s (%s %s %s -> %s). Escolhe-a em Atual nas boxes."}},
     {"Reglages _auto : ACTIVES", {"Ajustes _auto: ACTIVADOS", "Setup _auto: ATTIVI", "_auto-Setups: AN", "Afinacoes _auto: ATIVAS"}},
     {"Reglages _auto : DESACTIVES", {"Ajustes _auto: DESACTIVADOS", "Setup _auto: DISATTIVATI", "_auto-Setups: AUS", "Afinacoes _auto: DESATIVADAS"}},
+    {"Reglages _auto : pour cette piste seulement", {"Ajustes _auto: solo esta pista", "Setup _auto: solo questa pista", "_auto-Setups: nur diese Strecke", "Afinacoes _auto: so esta pista"}},
     {"Repare fourche/jante avant de regler", {"Repara horquilla/llanta antes de ajustar", "Ripara forcella/cerchio prima di regolare", "Gabel/Felge reparieren, dann abstimmen", "Repara garfo/jante antes de afinar"}},
     {"Reprends %s au stand (Garage > Actuel).", {"Vuelve a cargar %s en boxes (Garaje > Actual).", "Ricarica %s ai box (Garage > Attuale).", "Lade %s in der Box (Garage > Aktuell).", "Volta a carregar %s nas boxes (Garagem > Atual)."}},
     {"Reprends %s au stand, puis change : %s %s", {"Carga %s en boxes, luego cambia: %s %s", "Ricarica %s ai box, poi cambia: %s %s", "Lade %s in der Box, dann aendere: %s %s", "Carrega %s nas boxes, depois muda: %s %s"}},
