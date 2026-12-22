@@ -4,6 +4,14 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Plugin separe et optionnel MXB Race Team Menu 0.1 (test) : un panneau
+  "RACE TEAM - CHAMPIONNAT" dans l'ecran SINGLEPLAYER du jeu (manche, piste
+  prevue, classement, rival, equipe, palmares, credits) et trois cases
+  (week-end de course, qualifications, depart arrete). Il sort de
+  l'interface officielle (copies des menus du jeu, textes ecrits dans sa
+  memoire hors piste, comme l'ancien MXB Garage Info). Pour l'enlever :
+  supprimer plugins\mxb_race_team_menu.dlo. MXB Race Team relit les options
+  de course a chaque epreuve.
 - Week-end de course contre les pilotes virtuels (COURSE > CHAMPIONNAT) :
   qualifications (ton 1er tour chrono apres le tour de sortie fixe ta place
   sur la grille, chaque place coute 0,25 s), puis depart arrete : arrete-toi,
@@ -160,6 +168,14 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Separate, optional plugin MXB Race Team Menu 0.1 (test): a "RACE TEAM -
+  CHAMPIONSHIP" panel in the game's SINGLEPLAYER screen (round, planned
+  track, standings, rival, team, honours, credits) and three boxes (race
+  weekend, qualifying, standing start). It goes beyond the official
+  interface (copies of the game's menus, texts written into its memory off
+  track, like the former MXB Garage Info). To remove it: delete
+  plugins\mxb_race_team_menu.dlo. MXB Race Team reads the race options again
+  at each event.
 - Race weekend against the virtual riders (RACING > CHAMPIONSHIP):
   qualifying (your 1st timed lap after the out-lap sets your grid slot, each
   slot costs 0.25 s), then a standing start: stop, 15 board, 5 board, the gate

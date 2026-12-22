@@ -18,8 +18,8 @@ cmp -s /tmp/traductions_rider_verif.h mods/rider_fatigue/src/traductions_rider.h
 
 # 2. Tests de la logique (Linux, sans le jeu)
 cmake -S . -B build-tests -DMXB_TESTS=ON -DCMAKE_BUILD_TYPE=Release >/dev/null
-cmake --build build-tests -j"$(nproc)" --target tests test_stp test_alpha2 test_alpha3 test_equilibre test_pilote test_secours test_garage test_reperage test_traductions_rider >/dev/null
-for t in tests test_stp test_alpha2 test_alpha3 test_equilibre test_pilote test_secours test_garage test_reperage test_traductions_rider; do
+cmake --build build-tests -j"$(nproc)" --target tests test_rtm test_stp test_alpha2 test_alpha3 test_equilibre test_pilote test_secours test_garage test_reperage test_traductions_rider >/dev/null
+for t in tests test_rtm test_stp test_alpha2 test_alpha3 test_equilibre test_pilote test_secours test_garage test_reperage test_traductions_rider; do
   d="$(mktemp -d)"; (cd "$d" && "$RACINE/build-tests/$t" >"$d/sortie.txt" 2>&1) || { cat "$d/sortie.txt"; echo "ÉCHEC : $t"; exit 1; }
   echo "OK  $t"; rm -rf "$d"
 done
@@ -29,7 +29,7 @@ if command -v node >/dev/null; then node apercu/test_analyseur.cjs >/dev/null &&
 # 3. Plugins Windows (compilation reproductible)
 rm -rf build-win
 cmake -S . -B build-win -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64.cmake >/dev/null
-cmake --build build-win -j"$(nproc)" --target mxb_casse mxb_casse_manette mxb_rider_fatigue mxb_garage_info mxb_visual_damage >/dev/null
+cmake --build build-win -j"$(nproc)" --target mxb_casse mxb_casse_manette mxb_rider_fatigue mxb_garage_info mxb_visual_damage mxb_race_team_menu >/dev/null
 x86_64-w64-mingw32-objdump -p build-win/mxb_engine_damage.dlo | grep -qi "DLL Name: ws2_32\|DLL Name: wininet\|DLL Name: winhttp\|DLL Name: urlmon" && { echo "fonction réseau importée : refusé"; exit 1; }
 
 # 4. Zip public

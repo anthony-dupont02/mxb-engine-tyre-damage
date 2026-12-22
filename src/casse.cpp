@@ -1582,6 +1582,7 @@ namespace
 		}
 	}
 	void sauverPortefeuille();
+	void ecrireResumeMenu();
 	// 3.8 : niveau de référence du réservoir écrit tout de suite après un plein payé
 	void sauverNiveauCarburant()
 	{
@@ -1728,6 +1729,7 @@ namespace
 		snprintf(v, sizeof(v), "%.2f", g_stockCarburant); WritePrivateProfileStringA("carburant", "stock_litres", v, chemin);
 		snprintf(v, sizeof(v), "%.3f", g_stockHuile2T);  WritePrivateProfileStringA("carburant", "stock_huile_2t", v, chemin);
 		snprintf(v, sizeof(v), "%d", g_detteCarburant);  WritePrivateProfileStringA("carburant", "dette", v, chemin);
+		ecrireResumeMenu();   // 3.1 : panneau du plugin optionnel MXB Race Team Menu
 	}
 
 	// =================================================================================
@@ -5725,6 +5727,49 @@ namespace
 		if (ecart) *ecart = r[k].points - r[j].points;
 		return r[k].indice;
 	}
+	// 3.1 : résumé pour le plugin optionnel MXB Race Team Menu (panneau dans l'écran SINGLEPLAYER du
+	// jeu) : 7 lignes en français et en anglais, sans accents (les menus du jeu n'en ont pas).
+	void ecrireResumeMenu()
+	{
+		if (!g_dossier[0]) return;
+		char chemin[MAX_PATH]; snprintf(chemin, sizeof(chemin), "%s\\mxb_race_team_menu.ini", g_dossier);
+		static const char* const NIV[2][course::NB_NIVEAUX] = {{"Amateur", "Pro", "Elite"}, {"Amateur", "Pro", "Elite"}};
+		for (int lg = 0; lg < 2; ++lg) {
+			const bool fr = lg == 0;
+			char l[7][160] = {};
+			if (g_champ.enCours()) {
+				snprintf(l[0], sizeof(l[0]), fr ? "Manche %d / %d  -  %s, %d pilotes, %d tours" : "Round %d / %d  -  %s, %d riders, %d laps",
+				         g_champ.courue + 1, g_champ.manches, NIV[lg][std::clamp(g_champ.niveau, 0, course::NB_NIVEAUX - 1)], g_champ.nb + 1, g_cfg.courseTours);
+				const char* piste = g_cal.pistes ? g_cal.pour(g_champ.courue) : "";
+				if (piste[0]) snprintf(l[1], sizeof(l[1]), fr ? "Piste prevue : %.60s" : "Planned track: %.60s", piste);
+				else snprintf(l[1], sizeof(l[1]), "%s", fr ? "Piste : au choix" : "Track: any");
+				if (g_champ.courue > 0) {
+					int ec = 0; const int rv = rivalChampionnat(&ec);
+					const int rang = g_champ.rangJoueur();
+					if (rv >= 0) snprintf(l[2], sizeof(l[2]), fr ? "Au general : %de (%d pts)  -  Rival : %s (%+d pts)" : "Standings: P%d (%d pts)  -  Rival: %s (%+d pts)",
+					                      rang, g_champ.points[g_champ.nb], g_champ.nom(rv), ec);
+					else snprintf(l[2], sizeof(l[2]), fr ? "Au general : %de (%d pts)" : "Standings: P%d (%d pts)", rang, g_champ.points[g_champ.nb]);
+				} else snprintf(l[2], sizeof(l[2]), "%s", fr ? "Au general : premiere manche a courir" : "Standings: first round to race");
+			} else if (g_champ.fini()) {
+				snprintf(l[0], sizeof(l[0]), fr ? "Championnat fini : %de  -  lance le suivant en piste (Ctrl+F8 > COURSE)" : "Championship over: P%d  -  start the next one on track (Ctrl+F8 > RACING)", g_champ.rangJoueur());
+			} else snprintf(l[0], sizeof(l[0]), "%s", fr ? "Pas de championnat : lance-le en piste (Ctrl+F8 > COURSE > CHAMPIONNAT)" : "No championship: start it on track (Ctrl+F8 > RACING > CHAMPIONSHIP)");
+			if (g_equipe.c.actif()) {
+				const equipes::Equipe& q = *g_equipe.c.e();
+				if (q.objectif == 1) snprintf(l[3], sizeof(l[3]), fr ? "Equipe : %s (objectif le titre)  -  Reputation %d / 5" : "Team: %s (goal: the title)  -  Reputation %d / 5", q.nom, g_equipe.etoiles);
+				else snprintf(l[3], sizeof(l[3]), fr ? "Equipe : %s (objectif top %d)  -  Reputation %d / 5" : "Team: %s (goal: top %d)  -  Reputation %d / 5", q.nom, q.objectif, g_equipe.etoiles);
+			} else snprintf(l[3], sizeof(l[3]), fr ? "Equipe : pilote prive  -  Reputation %d / 5" : "Team: privateer  -  Reputation %d / 5", g_equipe.etoiles);
+			snprintf(l[4], sizeof(l[4]), fr ? "Palmares : %d titre(s), %d championnat(s) fini(s), %d holeshot(s)" : "Honours: %d title(s), %d championship(s) finished, %d holeshot(s)",
+			         g_palm.titres(), g_palm.total, g_holeshots);
+			if (g_cfg.economie) snprintf(l[5], sizeof(l[5]), fr ? "Credits : %d" : "Credits: %d", g_credits);
+			else snprintf(l[5], sizeof(l[5]), "%s", fr ? "Economie coupee (pas de credits)" : "Economy off (no credits)");
+			if (g_champ.enCours() && g_cal.pistes && g_cal.pour(g_champ.courue)[0]) snprintf(l[6], sizeof(l[6]), "%s", fr ? "Choisis la piste prevue dans la liste, puis Start" : "Pick the planned track in the list, then Start");
+			else snprintf(l[6], sizeof(l[6]), "%s", fr ? "Choisis une piste dans la liste, puis Start" : "Pick a track in the list, then Start");
+			for (int i = 0; i < 7; ++i) {
+				char cle[8]; snprintf(cle, sizeof(cle), "l%d", i);
+				WritePrivateProfileStringA(fr ? "fr" : "en", cle, l[i], chemin);
+			}
+		}
+	}
 	int remplirChampionnat()
 	{
 		int n = 0;
@@ -7296,6 +7341,7 @@ int Startup(char* _szSavePath)
 		g_modele = ModeleDegats(static_cast<uint32_t>(GetTickCount64()));
 		chargerReglages();
 		chargerPortefeuille();
+		ecrireResumeMenu();   // 3.1 : le panneau de l'écran SINGLEPLAYER est à jour dès le lancement
 		journal("Économie %s : %d crédits", g_cfg.economie ? "activée" : "désactivée", g_credits);
 		chargerPilote();   // 3.0 RC7
 		chargerSons();
@@ -7365,6 +7411,12 @@ void EventInit(void* _pData, int _iDataSize)
 			majTerrain();
 			journal("Terrain : %s (%s)", NOMS_TERRAINS[0][g_terrain], g_terrainChoix ? "choisi" : "deviné d'après le nom");
 			if (g_coursePause) abandonCourseVirtuelle();   // 3.1 : autre épreuve : la course en pause est perdue
+			{   // 3.1 : options de course, que le panneau du jeu (MXB Race Team Menu) peut changer
+				char ci[MAX_PATH]; cheminIni(ci, sizeof(ci));
+				g_cfg.courseVirtuelle = GetPrivateProfileIntA("course", "active", g_cfg.courseVirtuelle, ci) != 0;
+				g_cfg.courseQualif = GetPrivateProfileIntA("course", "qualif", g_cfg.courseQualif, ci) != 0;
+				g_cfg.courseDepart = GetPrivateProfileIntA("course", "depart", g_cfg.courseDepart, ci) ? 1 : 0;
+			}
 			chargerMeilleurTour();   // 3.1 : pilotes virtuels
 			chargerZone();           // 3.1 : zone de réparation
 			listerPistes();          // 3.1 : calendrier du championnat

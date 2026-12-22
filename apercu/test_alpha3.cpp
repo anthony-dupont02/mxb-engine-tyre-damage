@@ -253,6 +253,15 @@ int main(){
         assert(g_credits == credits + g_primeCourse + champ::PRIME_FIN[0] + equipes::EQUIPES[0].salaire + equipes::EQUIPES[0].prime);
         assert(g_palm.n == 1 && g_palm.s[0].rang == 1 && g_palm.s[0].equipe == 0 && g_palm.titres() == 1);
         assert(!g_equipe.c.actif() && g_equipe.etoiles == 3 && g_finTitre > GetTickCount64());   // champion Amateur : 3 étoiles
+        {   // résumé pour le panneau du jeu (MXB Race Team Menu)
+            char da[MAX_PATH]; snprintf(da, sizeof da, "%s", g_dossier); snprintf(g_dossier, sizeof g_dossier, ".");
+            ecrireResumeMenu();
+            char ch[MAX_PATH], v[200]; snprintf(ch, sizeof ch, "%s\\mxb_race_team_menu.ini", g_dossier);
+            GetPrivateProfileStringA("fr", "l0", "", v, sizeof v, ch); assert(strstr(v, "Championnat fini"));
+            GetPrivateProfileStringA("en", "l4", "", v, sizeof v, ch); assert(strstr(v, "1 title"));
+            GetPrivateProfileStringA("fr", "l3", "", v, sizeof v, ch); assert(strstr(v, "Reputation 3 / 5"));
+            remove(ch); snprintf(g_dossier, sizeof g_dossier, "%s", da);
+        }
         changerOnglet(ONGLET_EQUIPE); g_nq = g_ns = 0; dessinerMenu(0, 0, false); assert(remplirEquipe() >= 8);
         changerOnglet(ONGLET_PALMARES); g_nq = g_ns = 0; dessinerMenu(0, 0, false); assert(remplirPalmares() >= 5);
         {

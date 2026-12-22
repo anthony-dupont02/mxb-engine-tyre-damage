@@ -85,6 +85,17 @@ else()
   target_compile_options(mxb_garage_info PRIVATE -finput-charset=UTF-8 -fexec-charset=CP1252)
 endif()
 
+# --- Plugin séparé optionnel : MXB Race Team Menu (panneau championnat dans l'écran SINGLEPLAYER) -> mxb_race_team_menu.dlo
+add_library(mxb_race_team_menu SHARED mods/race_team_menu/src/race_team_menu.cpp mods/race_team_menu/src/rtm_menus.h)
+target_include_directories(mxb_race_team_menu PRIVATE src mods/race_team_menu/src)
+target_compile_definitions(mxb_race_team_menu PRIVATE NOMINMAX)
+set_target_properties(mxb_race_team_menu PROPERTIES OUTPUT_NAME "mxb_race_team_menu" SUFFIX ".dlo" PREFIX "")
+if(MSVC)
+  target_compile_options(mxb_race_team_menu PRIVATE /source-charset:utf-8 /execution-charset:windows-1252 /W4 /EHsc)
+else()
+  target_compile_options(mxb_race_team_menu PRIVATE -finput-charset=UTF-8 -fexec-charset=CP1252)
+endif()
+
 # --- Mod de test séparé : MXB Visual Damage (casse visible ; étape 1 : repérage des pièces) -> mxb_visual_damage.dlo
 add_library(mxb_visual_damage SHARED mods/visual_damage/src/visual_damage.cpp mods/visual_damage/src/reperage.h)
 target_include_directories(mxb_visual_damage PRIVATE src mods/visual_damage/src)
@@ -119,6 +130,10 @@ if(MXB_TESTS)
     target_compile_options(test_traductions_rider PRIVATE -finput-charset=UTF-8 -fexec-charset=CP1252)
   endif()
   add_test(NAME rider_fatigue_traductions COMMAND test_traductions_rider)
+
+  add_executable(test_rtm mods/race_team_menu/tests/test_rtm.cpp)
+  target_include_directories(test_rtm PRIVATE mods/race_team_menu/src)
+  add_test(NAME race_team_menu COMMAND test_rtm)
 
   add_executable(test_garage mods/garage_info/tests/test_garage.cpp)
   target_include_directories(test_garage PRIVATE mods/garage_info/src)
