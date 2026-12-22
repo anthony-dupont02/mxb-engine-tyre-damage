@@ -4,6 +4,24 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Week-end de course contre les pilotes virtuels (COURSE > CHAMPIONNAT) :
+  qualifications (ton 1er tour chrono apres le tour de sortie fixe ta place
+  sur la grille, chaque place coute 0,25 s), puis depart arrete : arrete-toi,
+  panneau 15, panneau 5, la grille tombe 1 a 4 s plus tard. Bouger pendant le
+  15 relance le compte, bouger pendant le 5 = depart anticipe (+5 s).
+  Holeshot (premier a la ligne) : +50 cr. Ecrans titres a chaque etape
+  (qualifications, grille, arrivee, champion). Qualif et grille sont gardees
+  si tu rentres au stand. Options : Qualifications Oui/Non, Depart
+  Arrete/Lance.
+- Rival au championnat : le pilote juste devant toi au general (ou le 2e si
+  tu menes), affiche dans COURSE > CHAMPIONNAT.
+- Contrats d'equipe (CARRIERE > EQUIPE) : 5 equipes inventees. Salaire a
+  chaque manche, objectif au general (prime s'il est atteint) et remise sur
+  les pieces. Les equipes s'ouvrent avec ta reputation (0 a 5), qui monte avec
+  tes resultats et baisse si tu rates l'objectif.
+- Palmares (CARRIERE > PALMARES) : chaque championnat fini (rang, points,
+  victoires, podiums, holeshots, equipe), titres et podiums finaux, export
+  en fichier texte (pour Discord).
 - Course contre les pilotes virtuels : rentrer au stand (reparer, changer
   un pneu) ne fait plus abandonner la course. Elle continue sans toi et
   reprend a ta sortie, avec le temps passe au stand (10 min au plus).
@@ -142,6 +160,23 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Race weekend against the virtual riders (RACING > CHAMPIONSHIP):
+  qualifying (your 1st timed lap after the out-lap sets your grid slot, each
+  slot costs 0.25 s), then a standing start: stop, 15 board, 5 board, the gate
+  drops 1 to 4 s later. Moving during the 15 restarts the count, moving during
+  the 5 = jump start (+5 s). Holeshot (first to the line): +50 cr. Title
+  screens at each step (qualifying, grid, finish, champion). Qualifying and
+  grid are kept if you go back to the pits. Options: Qualifying Yes/No, Start
+  Standing/Rolling.
+- Championship rival: the rider just ahead of you in the standings (or 2nd
+  if you lead), shown in RACING > CHAMPIONSHIP.
+- Team contracts (CAREER > TEAM): 5 made-up teams. Salary each round, a
+  championship goal (bonus if reached) and a parts discount. Teams open up
+  with your reputation (0 to 5), which grows with your results and drops if
+  you miss the goal.
+- Honours (CAREER > HONOURS): every finished championship (place, points,
+  wins, podiums, holeshots, team), titles and final podiums, export as a text
+  file (for Discord).
 - Race against virtual riders: going back to the pits (repair, change a
   tyre) no longer abandons the race. It goes on without you and resumes when
   you go back out, with the time spent in the pits (10 min at most).

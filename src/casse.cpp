@@ -47,6 +47,8 @@
 #include "zone_reparation.h"    // 3.1 : zone de réparation au bord de la piste
 #include "calendrier.h"         // 3.1 : calendrier du championnat virtuel
 #include "sponsors.h"          // 3.1 : contrats de sponsors
+#include "equipes.h"           // 3.1 : contrats d'équipe
+#include "palmares.h"          // 3.1 : palmarès des championnats
 #include "setuppilot/lab.h"   // SetupPilot MX (analyse des suspensions), intégré (2.0)
 #include "traductions.h"
 #include "etat_partage.h"
@@ -150,6 +152,7 @@ namespace
 		int actif = 1;
 		bool effetsCommandes = true, pontActif = false;
 		bool courseVirtuelle = false; int coursePilotes = 12, courseNiveau = 0, courseTours = 8;   // 3.1
+		bool courseQualif = true; int courseDepart = 1;   // 3.1 : qualifications ; départ 0 = lancé, 1 = arrêté (panneaux 15 et 5)
 		bool effetsEnLigne = false;   // 3.0 : avec d'autres pilotes (en ligne), la casse est seulement affichée, sauf si le joueur dit Oui
 		int niveauEntretien = 1;     // Bêta 3.1 : filtre à air et joints de fourche
 		int niveauRoues = 1;         // Bêta 3.2 : jantes (voile, rayons) et roulements
@@ -253,6 +256,9 @@ namespace
 	rodage::Rodage g_rodage;
 	bool g_rodageAnnonce[rodage::NB] = {true, true};
 	bool exporterCarnet(char* cheminSortie = nullptr, size_t tailleSortie = 0);   // 3.1
+	bool exporterPalmares();   // 3.1
+	int remplirEquipe();
+	int remplirPalmares();
 	course::Course g_course;           // 3.1 : pilotes virtuels
 	champ::Championnat g_champ;        // 3.1 : championnat virtuel (mêmes rivaux toute la saison)
 	calendrier::Calendrier g_cal;      // 3.1 : une piste par manche (ou n'importe laquelle)
@@ -263,6 +269,10 @@ namespace
 	int g_budgetChoix = 2;
 	bool g_budgetVerse = false;        // versé pour le championnat en cours : pas de nouveau budget avant d'en finir un
 	bool g_courseCompte = true;        // 3.1 : la course en cours compte pour le championnat
+	int g_holeshots = 0;               // 3.1 : holeshots de la carrière (départs arrêtés)
+	int g_holeshotsChamp = 0;          // 3.1 : holeshots du championnat en cours
+	equipes::Carriere g_equipe;        // 3.1 : réputation et contrat d'équipe
+	palmares::Palmares g_palm;         // 3.1 : championnats finis
 	sponsors::Suivi g_sponsor;         // 3.1 : contrat de sponsor en cours
 	FacteursTerrain g_fTerrain;      // 3.0 RC6 (ici depuis 3.1 : sert à facteurUsure)
 	bool g_terrainAnnonce = false;   // 3.1
@@ -292,6 +302,7 @@ namespace
 	constexpr int NB_SUSP = 12;   // lignes de SetupPilot MX (Lab_MenuCount) ; 3.1 : + « _auto pour cette piste »
 	// Bêta 3.3 : gains rééquilibrés (banc apercu/test_equilibre.cpp : entretien normal ≈ 30 % des gains)
 	constexpr int CREDITS_DEPART = 500, GAIN_KM = 6, GAIN_TOUR = 12, GAIN_COURSE = 100;
+	constexpr int PRIME_HOLESHOT = 50;   // 3.1 : premier à la ligne après un départ arrêté
 	int   g_credits = CREDITS_DEPART;
 	double g_gainDistance = 0.0;   // mètres pas encore payés (double : pas d'erreur d'arrondi)
 	int   g_commandes = 0;         // pièces commandées en mode course : posées au prochain passage au stand
@@ -810,6 +821,8 @@ namespace
 		g_cfg.coursePilotes    = std::clamp(static_cast<int>(GetPrivateProfileIntA("course", "pilotes", 12, chemin)), 4, course::MAX_PILOTES);
 		g_cfg.courseNiveau     = std::clamp(static_cast<int>(GetPrivateProfileIntA("course", "niveau", 0, chemin)), 0, course::NB_NIVEAUX - 1);
 		g_cfg.courseTours      = std::clamp(static_cast<int>(GetPrivateProfileIntA("course", "tours", 8, chemin)), 2, course::MAX_TOURS);
+		g_cfg.courseQualif     = GetPrivateProfileIntA("course", "qualif", 1, chemin) != 0;   // 3.1
+		g_cfg.courseDepart     = GetPrivateProfileIntA("course", "depart", 1, chemin) ? 1 : 0;
 		{
 			// Avant 1.4.1 : « réparation au stand » oui/non (non = touche seulement)
 			const int ancien = GetPrivateProfileIntA("general", "reparation_au_stand", 1, chemin) ? 0 : REPARATION_TOUCHE;
@@ -1620,13 +1633,14 @@ namespace
 		g_alerteCarb = 0;
 	}
 
-	int prixPiece(int i, int qualite)
+	int prixPieceBase(int i, int qualite)
 	{
 		if (qualite == QUALITE_RENFORCEE) return static_cast<int>(PRIX_PIECES[i] * SURCOUT_RENFORT + 0.5f);
 		if (qualite == QUALITE_OCCASION) return std::max(1, static_cast<int>(PRIX_PIECES[i] * PRIX_OCCASION + 0.5f));
 		if (qualite == QUALITE_COMPETITION) return static_cast<int>(PRIX_PIECES[i] * PRIX_COMPETITION + 0.5f);   // 3.1
 		return PRIX_PIECES[i];
 	}
+	int prixPiece(int i, int qualite) { return g_equipe.prix(prixPieceBase(i, qualite)); }   // 3.1 : remise de l'équipe
 	// Qualité appliquée à une pièce : celle du catalogue (3.1), sinon celle par défaut ;
 	// le liquide de refroidissement est toujours standard
 	int qualitePour(int bit)
@@ -1695,6 +1709,17 @@ namespace
 			WritePrivateProfileStringA("championnat_virtuel", "calendrier", g_cal.pistes ? "1" : "0", chemin);
 			snprintf(v, sizeof(v), "%d", g_budgetChoix); WritePrivateProfileStringA("championnat_virtuel", "budget", v, chemin);
 			WritePrivateProfileStringA("championnat_virtuel", "budget_verse", g_budgetVerse ? "1" : "0", chemin);
+			snprintf(v, sizeof(v), "%d", g_holeshots); WritePrivateProfileStringA("championnat_virtuel", "holeshots", v, chemin);   // 3.1
+			snprintf(v, sizeof(v), "%d", g_holeshotsChamp); WritePrivateProfileStringA("championnat_virtuel", "holeshots_champ", v, chemin);
+			snprintf(v, sizeof(v), "%d", g_equipe.etoiles); WritePrivateProfileStringA("equipe", "etoiles", v, chemin);
+			snprintf(v, sizeof(v), "%d", g_equipe.c.equipe); WritePrivateProfileStringA("equipe", "contrat", v, chemin);
+			snprintf(v, sizeof(v), "%d", g_palm.total); WritePrivateProfileStringA("palmares", "total", v, chemin);
+			snprintf(v, sizeof(v), "%d", g_palm.n); WritePrivateProfileStringA("palmares", "nombre", v, chemin);
+			for (int k = 0; k < g_palm.n; ++k) {
+				char cle[16], val[96]; snprintf(cle, sizeof(cle), "s%d", k + 1);
+				palmares::ecrire(g_palm.s[k], val, sizeof(val));
+				WritePrivateProfileStringA("palmares", cle, val, chemin);
+			}
 			for (int k = 0; k < calendrier::MAX_MANCHES; ++k) {
 				char cle[16]; snprintf(cle, sizeof(cle), "piste%d", k + 1);
 				WritePrivateProfileStringA("championnat_virtuel", cle, g_cal.piste[k], chemin);
@@ -2015,6 +2040,19 @@ namespace
 			g_cal.pistes = GetPrivateProfileIntA("championnat_virtuel", "calendrier", 0, chemin) != 0;
 			g_budgetChoix = std::clamp(static_cast<int>(GetPrivateProfileIntA("championnat_virtuel", "budget", 2, chemin)), 0, NB_BUDGETS - 1);
 			g_budgetVerse = GetPrivateProfileIntA("championnat_virtuel", "budget_verse", 0, chemin) != 0;
+			g_holeshots = std::clamp(static_cast<int>(GetPrivateProfileIntA("championnat_virtuel", "holeshots", 0, chemin)), 0, 100000);   // 3.1
+			g_holeshotsChamp = std::clamp(static_cast<int>(GetPrivateProfileIntA("championnat_virtuel", "holeshots_champ", 0, chemin)), 0, 40);
+			g_equipe.etoiles = std::clamp(static_cast<int>(GetPrivateProfileIntA("equipe", "etoiles", 0, chemin)), 0, equipes::MAX_ETOILES);
+			g_equipe.c.equipe = std::clamp(static_cast<int>(GetPrivateProfileIntA("equipe", "contrat", -1, chemin)), -1, equipes::NB_EQUIPES - 1);
+			g_palm = palmares::Palmares{};
+			g_palm.total = std::max(0, static_cast<int>(GetPrivateProfileIntA("palmares", "total", 0, chemin)));
+			const int np = std::clamp(static_cast<int>(GetPrivateProfileIntA("palmares", "nombre", 0, chemin)), 0, palmares::MAX);
+			for (int k = 0; k < np; ++k) {
+				char cle[16], val[96]; snprintf(cle, sizeof(cle), "s%d", k + 1);
+				GetPrivateProfileStringA("palmares", cle, "", val, sizeof(val), chemin);
+				if (palmares::lire(val, g_palm.s[g_palm.n])) ++g_palm.n;
+			}
+			g_palm.total = std::max(g_palm.total, g_palm.n);
 			for (int k = 0; k < calendrier::MAX_MANCHES; ++k) {
 				char cle[16]; snprintf(cle, sizeof(cle), "piste%d", k + 1);
 				GetPrivateProfileStringA("championnat_virtuel", cle, "", g_cal.piste[k], calendrier::TAILLE, chemin);
@@ -3138,9 +3176,11 @@ namespace
 		// Onglet OBJECTIFS
 		EL_A4_OBJECTIF, EL_A4_CIBLE, EL_A4_GAIN, EL_A4_BARRE, EL_A4_DETAILS, EL_A4_NOTIF,
 		// Onglet CHAMPIONNAT (3.1) : championnat virtuel, pilotes virtuels, manches en ligne
-		EL_CHAMP_VIRTUEL, EL_CHAMP_BUDGET, EL_CAL_MODE, EL_CAL_MANCHE, EL_CAL_PISTE, EL_CAL_HASARD, EL_COURSE_ACTIVE, EL_COURSE_PILOTES, EL_COURSE_NIVEAU, EL_COURSE_TOURS, EL_CHAMPIONNAT,
+		EL_CHAMP_VIRTUEL, EL_CHAMP_BUDGET, EL_CAL_MODE, EL_CAL_MANCHE, EL_CAL_PISTE, EL_CAL_HASARD, EL_COURSE_ACTIVE, EL_COURSE_PILOTES, EL_COURSE_NIVEAU, EL_COURSE_TOURS, EL_COURSE_QUALIF, EL_COURSE_DEPART, EL_CHAMPIONNAT,
 		// Onglet SAISON (ex-HISTORIQUE, 3.2)
 		EL_BUDGET, EL_MECANO, EL_CARNET, EL_SPONSOR_0, EL_SPONSOR_DERNIER = EL_SPONSOR_0 + sponsors::NB_OFFRES - 1, EL_NOUVELLE_SAISON,   /* 3.1 : mécanicien d'équipe */
+		// Onglets ÉQUIPE et PALMARÈS (3.1)
+		EL_EQUIPE_0, EL_EQUIPE_DERNIERE = EL_EQUIPE_0 + equipes::NB_EQUIPES - 1, EL_PALM_EXPORT,
 		// Onglet FAVORIS (3.1) : profil de jeu, puis les réglages épinglés avec la touche F
 		EL_PROFIL, EL_FAV_0, EL_FAV_DERNIER = EL_FAV_0 + 7,
 		// Onglet CASSE (ex-DIFFICULTÉ) ; 3.1 : les six pièces en tuiles, de EL_MOTEUR à EL_CHUTES
@@ -3160,11 +3200,11 @@ namespace
 	constexpr int NB_LIGNES = EL_REPARER;   // les deux derniers sont des boutons
 	// 3.1 : menu v2. Quatre familles en haut (MOTO, COURSE, CARRIÈRE, RÉGLAGES) et leurs sous-onglets.
 	// Les onglets sont numérotés dans l'ordre d'affichage ; Tab passe au suivant.
-	constexpr int NB_ONGLETS = 17,
+	constexpr int NB_ONGLETS = 19,
 		ONGLET_DASH = 0, ONGLET_ATELIER = 1, ONGLET_CARB = 2, ONGLET_PILOTE = 3, ONGLET_SUSP = 4,
 		ONGLET_CHAMP = 5, ONGLET_OBJECTIFS = 6, ONGLET_BILAN = 7,
-		ONGLET_CARRIERE = 8, ONGLET_TROPHEES = 9, ONGLET_HISTO = 10,
-		ONGLET_FAVORIS = 11, ONGLET_DIFFICULTE = 12, ONGLET_AFFICHAGE = 13, ONGLET_VOYANTS = 14, ONGLET_COMMANDES = 15, ONGLET_EFFETS = 16;
+		ONGLET_CARRIERE = 8, ONGLET_TROPHEES = 9, ONGLET_HISTO = 10, ONGLET_EQUIPE = 11, ONGLET_PALMARES = 12,   // 3.1 : équipe, palmarès
+		ONGLET_FAVORIS = 13, ONGLET_DIFFICULTE = 14, ONGLET_AFFICHAGE = 15, ONGLET_VOYANTS = 16, ONGLET_COMMANDES = 17, ONGLET_EFFETS = 18;
 	constexpr int NB_FAMILLES = 4;
 	struct FamilleOnglets { int premier; const char* fr; const char* en; };
 	const FamilleOnglets FAMILLES[NB_FAMILLES] = {{ONGLET_DASH, "MOTO", "BIKE"}, {ONGLET_CHAMP, "COURSE", "RACING"},
@@ -3173,7 +3213,7 @@ namespace
 	const PageMenu PAGES[NB_ONGLETS] = {
 		{EL_REPARER, EL_REPARER}, {EL_QUALITE, EL_CARB_ACTIF}, {EL_CARB_ACTIF, EL_PILOTE}, {EL_PILOTE, EL_SUSP_0}, {EL_SUSP_0, EL_A4_OBJECTIF},
 		{EL_CHAMP_VIRTUEL, EL_BUDGET}, {EL_A4_OBJECTIF, EL_CHAMP_VIRTUEL}, {EL_REPARER, EL_REPARER},
-		{EL_REPARER, EL_REPARER}, {EL_REPARER, EL_REPARER}, {EL_BUDGET, EL_PROFIL},
+		{EL_REPARER, EL_REPARER}, {EL_REPARER, EL_REPARER}, {EL_BUDGET, EL_EQUIPE_0}, {EL_EQUIPE_0, EL_PALM_EXPORT}, {EL_PALM_EXPORT, EL_PROFIL},
 		{EL_PROFIL, EL_PRESET}, {EL_PRESET, EL_WIDGET}, {EL_WIDGET, EL_VITESSE_VOYANTS}, {EL_VITESSE_VOYANTS, EL_TOUCHE_REPARATION},
 		{EL_TOUCHE_REPARATION, EL_VIBRATIONS}, {EL_VIBRATIONS, EL_REPARER}};
 	int familleDe(int onglet)
@@ -3227,7 +3267,7 @@ namespace
 
 	struct SectionNom { int premier; const char* fr; const char* en; };
 	// Sections de SetupPilot : ses lignes 0 (fiche), 3 (ressenti avant) et 7 (réglages _auto)
-	const SectionNom SECTIONS[27] = {{EL_CHAMP_VIRTUEL, "CHAMPIONNAT VIRTUEL", "VIRTUAL CHAMPIONSHIP"}, {EL_CHAMPIONNAT, "COURSES EN LIGNE", "ONLINE RACES"}, {EL_PROFIL, "PROFIL DE JEU", "GAME PROFILE"}, {EL_FAV_0, "MES FAVORIS", "MY FAVOURITES"}, {EL_MOTEUR, "CASSE PAR PIÈCE", "DAMAGE BY PART"}, {EL_TYPE, "MOTEUR ET PISTE", "ENGINE AND TRACK"},
+	const SectionNom SECTIONS[29] = {{EL_EQUIPE_0, "OFFRES D'ÉQUIPES", "TEAM OFFERS"}, {EL_PALM_EXPORT, "PALMARÈS", "HONOURS"},{EL_CHAMP_VIRTUEL, "CHAMPIONNAT VIRTUEL", "VIRTUAL CHAMPIONSHIP"}, {EL_CHAMPIONNAT, "COURSES EN LIGNE", "ONLINE RACES"}, {EL_PROFIL, "PROFIL DE JEU", "GAME PROFILE"}, {EL_FAV_0, "MES FAVORIS", "MY FAVOURITES"}, {EL_MOTEUR, "CASSE PAR PIÈCE", "DAMAGE BY PART"}, {EL_TYPE, "MOTEUR ET PISTE", "ENGINE AND TRACK"},
 	                                {EL_SPONSOR_0, "SPONSORS (CONTRATS)", "SPONSORS (CONTRACTS)"}, {EL_COURSE_ACTIVE, "PILOTES VIRTUELS (HORS LIGNE)", "VIRTUAL RIDERS (OFFLINE)"}, {EL_PILOTE, "PILOTE", "RIDER"}, {EL_RAPPORT_BUG, "AIDE", "HELP"}, {EL_CARB_ACTIF, "RAVITAILLEMENT", "REFUELLING"}, {EL_BUDGET, "SAISON", "SEASON"},{EL_PRESET, "CASSE", "DAMAGE"}, {EL_COURSE, "MODE RÉALISTE", "REALISM"},
 	                                {EL_TOUCHE_REPARATION, "COMMANDES", "CONTROLS"}, {EL_VIBRATIONS, "EFFETS", "EFFECTS"},
 	                                {EL_WIDGET, "DISPOSITION", "LAYOUT"}, {EL_RIDE_VISIBLE, "PILOTAGE", "RIDE DATA"}, {EL_ALERT_VISIBLE, "ALERTES", "ALERTS"},
@@ -3236,8 +3276,8 @@ namespace
 	                                {EL_SUSP_0 + 3, "RESSENTI DU TEST EN COURS", "RIDER FEEL (CURRENT TEST)"},
 	                                {EL_SUSP_0 + 7, "OPTIONS DE SETUPPILOT", "SETUPPILOT OPTIONS"}, {EL_PRESSION_AV, "PRESSION DES PNEUS", "TYRE PRESSURE"},
 	                                {EL_VITESSE_VOYANTS, "AFFICHAGE DES VOYANTS", "LIGHTS DISPLAY"}, {EL_VOY_0, "VOYANTS AFFICHÉS", "LIGHTS SHOWN"}};
-	const char* const NOMS_ONGLETS[2][NB_ONGLETS] = {{"TABLEAU DE BORD", "ATELIER", "CARBURANT", "PILOTE", "SUSPENSIONS", "CHAMPIONNAT", "OBJECTIFS", "BILAN", "CARRIÈRE", "TROPHÉES", "SAISON", "FAVORIS", "CASSE", "AFFICHAGE", "VOYANTS", "TOUCHES", "EFFETS"},
-	                                                {"DASHBOARD", "WORKSHOP", "FUEL", "RIDER", "SUSPENSION", "CHAMPIONSHIP", "GOALS", "SUMMARY", "CAREER", "TROPHIES", "SEASON", "FAVOURITES", "DAMAGE", "DISPLAY", "LIGHTS", "CONTROLS", "EFFECTS"}};
+	const char* const NOMS_ONGLETS[2][NB_ONGLETS] = {{"TABLEAU DE BORD", "ATELIER", "CARBURANT", "PILOTE", "SUSPENSIONS", "CHAMPIONNAT", "OBJECTIFS", "BILAN", "CARRIÈRE", "TROPHÉES", "SAISON", "ÉQUIPE", "PALMARÈS", "FAVORIS", "CASSE", "AFFICHAGE", "VOYANTS", "TOUCHES", "EFFETS"},
+	                                                {"DASHBOARD", "WORKSHOP", "FUEL", "RIDER", "SUSPENSION", "CHAMPIONSHIP", "GOALS", "SUMMARY", "CAREER", "TROPHIES", "SEASON", "TEAM", "HONOURS", "FAVOURITES", "DAMAGE", "DISPLAY", "LIGHTS", "CONTROLS", "EFFECTS"}};
 	const char* const NOMS_EMBRAYAGE[2][5] = {{"Fragile", "Normal", "Solide", "Très solide", "Désactivé"},
 	                                          {"Fragile", "Normal", "Strong", "Very strong", "Off"}};
 
@@ -3457,6 +3497,7 @@ namespace
 	void recommencerChampionnat()
 	{
 		if (!g_champ.actif()) return;
+		g_holeshotsChamp = 0;
 		const bool entame = g_champ.courue > 0;
 		g_champ.demarrer(g_champ.manches, g_cfg.coursePilotes, g_cfg.courseNiveau, static_cast<uint32_t>(GetTickCount64() & 0x7FFFFFFF));
 		sauverPortefeuille();
@@ -3545,7 +3586,7 @@ namespace
 			const int m = champ::MANCHES[(i + (sens < 0 ? champ::NB_CHOIX - 1 : 1)) % champ::NB_CHOIX];
 			if (m > 0) {
 				g_champ.demarrer(m, g_cfg.coursePilotes, g_cfg.courseNiveau, static_cast<uint32_t>(GetTickCount64() & 0x7FFFFFFF));
-				g_calManche = 0;
+				g_calManche = 0; g_holeshotsChamp = 0;
 				if (g_cfg.economie && !g_budgetVerse && BUDGETS[g_budgetChoix] > 0) {   // 3.1 : budget de départ, une fois par championnat
 					gagnerCredits(BUDGETS[g_budgetChoix]);
 					g_budgetVerse = true;
@@ -3574,6 +3615,16 @@ namespace
 		case EL_COURSE_TOURS:
 			g_cfg.courseTours = std::clamp(g_cfg.courseTours + (sens >= 0 ? 1 : -1), 2, course::MAX_TOURS);
 			ecrireIniInt("course", "tours", g_cfg.courseTours); break;
+		case EL_COURSE_QUALIF:   // 3.1
+			g_cfg.courseQualif = !g_cfg.courseQualif;
+			ecrireIniInt("course", "qualif", g_cfg.courseQualif);
+			if (g_course.etat() != course::Course::EN_COURSE) g_course.arreter();
+			break;
+		case EL_COURSE_DEPART:
+			g_cfg.courseDepart = !g_cfg.courseDepart;
+			ecrireIniInt("course", "depart", g_cfg.courseDepart);
+			if (g_course.etat() != course::Course::EN_COURSE) g_course.arreter();
+			break;
 		case EL_PRESET: {
 			const int actuel = prereglageActuel();
 			const int suivant = (actuel == NB_PREREGLAGES) ? (sens > 0 ? 0 : NB_PREREGLAGES - 1) : (actuel + sens + NB_PREREGLAGES) % NB_PREREGLAGES;
@@ -3793,6 +3844,26 @@ namespace
 			sauverPortefeuille();
 			break;
 		}
+		case EL_EQUIPE_0: case EL_EQUIPE_0 + 1: case EL_EQUIPE_0 + 2: case EL_EQUIPE_0 + 3: case EL_EQUIPE_0 + 4: {   // 3.1 : contrat d'équipe
+			const int i = e - EL_EQUIPE_0;
+			const equipes::Equipe& q = equipes::EQUIPES[i];
+			if (g_equipe.c.equipe == i) {
+				if (sens < 0 && !(g_champ.enCours() && g_champ.courue > 0)) { g_equipe.quitter(); afficherMessage(L("CONTRAT D'ÉQUIPE RÉSILIÉ", "TEAM CONTRACT ENDED"), ATTENTION, 3000); journal("Équipe : contrat %s résilié", q.nom); }
+				else if (sens < 0) afficherMessage(L("PAS EN PLEIN CHAMPIONNAT", "NOT IN THE MIDDLE OF A CHAMPIONSHIP"), ATTENTION, 3000);
+				else afficherMessage(L("C'EST TON ÉQUIPE (FLÈCHE GAUCHE = RÉSILIER)", "THIS IS YOUR TEAM (LEFT ARROW = LEAVE)"), SECONDAIRE, 3000);
+			} else if (sens < 0) break;
+			else if (g_champ.enCours() && g_champ.courue > 0) afficherMessage(L("ON CHANGE D'ÉQUIPE ENTRE DEUX CHAMPIONNATS", "TEAMS CHANGE BETWEEN CHAMPIONSHIPS"), ATTENTION, 3500);
+			else if (!g_equipe.accessible(i)) {
+				char m[80]; snprintf(m, sizeof(m), L("RÉPUTATION %d / 5 REQUISE", "REPUTATION %d / 5 NEEDED"), q.etoiles);
+				afficherMessage(m, ATTENTION, 3000);
+			} else if (g_equipe.signer(i)) {
+				char m[80]; snprintf(m, sizeof(m), L("SIGNÉ CHEZ %s !", "SIGNED WITH %s!"), q.nom);
+				afficherMessage(m, POSITIF, 3500); journal("Équipe : contrat signé avec %s", q.nom);
+			}
+			sauverPortefeuille();
+			break;
+		}
+		case EL_PALM_EXPORT: if (sens >= 0) exporterPalmares(); break;   // 3.1
 		case EL_QUALITE:   // 3.0 RC6 : + occasion ; 3.1 : + compétition, et toutes les pièces du catalogue reprennent ce choix
 			g_cfg.qualite = (g_cfg.qualite + sens + NB_QUALITES) % NB_QUALITES; ecrireIniInt("atelier", "pieces_renforcees", g_cfg.qualite);
 			for (int i = 0; i < NB_PIECES; ++i) {
@@ -4019,6 +4090,8 @@ namespace
 			libelle = L("Niveau", "Level"); snprintf(valeur, taille, "%s", N(NIV, g_cfg.courseNiveau)); break;
 		}
 		case EL_COURSE_TOURS: libelle = L("Tours de course", "Race laps"); snprintf(valeur, taille, "%d", g_cfg.courseTours); break;
+		case EL_COURSE_QUALIF: libelle = L("Qualifications (1 tour chrono)", "Qualifying (1 timed lap)"); snprintf(valeur, taille, "%s", ouiNon(g_cfg.courseQualif)); if (g_cfg.courseQualif) couleur = POSITIF; break;   // 3.1
+		case EL_COURSE_DEPART: libelle = L("Départ", "Start"); snprintf(valeur, taille, "%s", g_cfg.courseDepart ? L("Arrêté (15 / 5)", "Standing (15 / 5)") : L("Lancé", "Rolling")); break;
 		case EL_PRESET: {
 			libelle = L("Préréglage", "Preset");
 			const int p = prereglageActuel();
@@ -4201,6 +4274,16 @@ namespace
 			couleur = ecart < 0.026f ? POSITIF : ecart >= 0.2f ? ATTENTION : PRIMAIRE;
 			break;
 		}
+		case EL_EQUIPE_0: case EL_EQUIPE_0 + 1: case EL_EQUIPE_0 + 2: case EL_EQUIPE_0 + 3: case EL_EQUIPE_0 + 4: {   // 3.1
+			const int i = e - EL_EQUIPE_0;
+			const equipes::Equipe& q = equipes::EQUIPES[i];
+			libelle = q.nom;
+			if (g_equipe.c.equipe == i) { snprintf(valeur, taille, "%s", L("Ton équipe", "Your team")); couleur = ACCENT; }
+			else if (!g_equipe.accessible(i)) { snprintf(valeur, taille, L("Réputation %d / 5", "Reputation %d / 5"), q.etoiles); couleur = MUET; }
+			else { snprintf(valeur, taille, L("%d cr / manche", "%d cr / round"), q.salaire); couleur = g_equipe.c.actif() ? SECONDAIRE : POSITIF; }
+			break;
+		}
+		case EL_PALM_EXPORT: libelle = L("Exporter le palmarès (fichier texte)", "Export the honours (text file)"); snprintf(valeur, taille, "%s", L("Exporter", "Export")); couleur = ACCENT; break;   // 3.1
 		case EL_SPONSOR_0: case EL_SPONSOR_0 + 1: case EL_SPONSOR_0 + 2: {   // 3.1
 			int o[sponsors::NB_OFFRES]; sponsors::offres(g_saison.numero, o);
 			const int t = o[e - EL_SPONSOR_0];
@@ -5630,6 +5713,18 @@ namespace
 	// Bêta 3.2 : onglet HISTORIQUE (saison, chutes, atelier)
 	char g_libellesHisto[MAX_LIGNES_BILAN][72];
 	// 3.1 : classement général du championnat virtuel (onglet CHAMPIONNAT)
+	// 3.1 : rival au championnat = le pilote juste devant toi au général (le 2e si tu mènes).
+	// ecart > 0 : il a ce nombre de points de plus que toi.
+	int rivalChampionnat(int* ecart)
+	{
+		if (!g_champ.actif() || g_champ.courue == 0) return -1;
+		champ::Rang r[champ::MAX]; const int n = g_champ.classement(r);
+		int j = -1; for (int i = 0; i < n; ++i) if (r[i].indice == g_champ.nb) j = i;
+		if (j < 0 || n < 2) return -1;
+		const int k = j == 0 ? 1 : j - 1;
+		if (ecart) *ecart = r[k].points - r[j].points;
+		return r[k].indice;
+	}
 	int remplirChampionnat()
 	{
 		int n = 0;
@@ -5651,7 +5746,7 @@ namespace
 		const int nr = g_champ.classement(r);
 		const int rangJ = g_champ.rangJoueur();
 		static char noms[10][40];
-		const int lignes = g_cal.pistes ? 6 : 8;   // 3.1 : place pour le calendrier
+		const int lignes = g_cal.pistes ? 5 : 8;   // 3.1 : place pour le calendrier
 		int k = 0;
 		for (int i = 0; i < nr && k < 10; ++i) {
 			const bool joueur = r[i].indice == g_champ.nb;
@@ -5662,12 +5757,21 @@ namespace
 			++k;
 		}
 		snprintf(ligne(L("Victoires / podiums", "Wins / podiums"), PRIMAIRE), T, "%d / %d", g_champ.victoires, g_champ.podiums);
+		{   // 3.1 : rival
+			int ec = 0; const int rv = rivalChampionnat(&ec);
+			if (rv >= 0) {
+				static char lr[48]; snprintf(lr, sizeof(lr), L("Rival : %s", "Rival: %s"), g_champ.nom(rv));
+				char* v = ligne(lr, ec > 0 ? ATTENTION : POSITIF);
+				if (ec > 0) snprintf(v, T, L("%d pts devant toi", "%d pts ahead"), ec);
+				else snprintf(v, T, L("%d pts derrière toi", "%d pts behind"), -ec);
+			}
+		}
 		if (g_cal.pistes) {   // 3.1 : calendrier, autour de la prochaine manche
 			section(L("CALENDRIER", "CALENDAR"));
-			static char manches[5][56];
+			static char manches[4][56];
 			const int nm = std::min(g_champ.manches, calendrier::MAX_MANCHES);
-			const int debut = std::clamp(g_champ.courue - 1, 0, std::max(0, nm - 5));
-			for (int m = debut, j = 0; m < nm && j < 5; ++m, ++j) {
+			const int debut = std::clamp(g_champ.courue - 1, 0, std::max(0, nm - 4));
+			for (int m = debut, j = 0; m < nm && j < 4; ++m, ++j) {
 				const char* p = g_cal.pour(m);
 				snprintf(manches[j], sizeof(manches[j]), "%d. %.40s", m + 1, p[0] ? p : L("N'importe laquelle", "Any track"));
 				const bool prochaine = m == g_champ.courue;
@@ -5683,6 +5787,90 @@ namespace
 		return n;
 	}
 
+	// 3.1 : onglet ÉQUIPE (contrat en cours, réputation, détail de l'offre sélectionnée)
+	int remplirEquipe()
+	{
+		int n = 0;
+		auto section = [&](const char* t) { LigneBilan& l = g_lignesBilan[n++]; l.libelle = t; l.valeur[0] = '\0'; l.couleur = MUET; l.section = true; };
+		auto ligne = [&](const char* t, unsigned long c) -> char* { LigneBilan& l = g_lignesBilan[n++]; l.libelle = t; l.valeur[0] = '\0'; l.couleur = c; l.section = false; return l.valeur; };
+		constexpr size_t T = sizeof(LigneBilan::valeur);
+		section(L("TA SITUATION", "YOUR STATUS"));
+		snprintf(ligne(L("Équipe", "Team"), g_equipe.c.actif() ? ACCENT : SECONDAIRE), T, "%s", g_equipe.c.actif() ? g_equipe.c.e()->nom : L("Pilote privé", "Privateer"));
+		snprintf(ligne(L("Réputation", "Reputation"), PRIMAIRE), T, "%d / %d", g_equipe.etoiles, equipes::MAX_ETOILES);
+		int i = g_selection - EL_EQUIPE_0;
+		if (i < 0 || i >= equipes::NB_EQUIPES) i = g_equipe.c.actif() ? g_equipe.c.equipe : 0;
+		const equipes::Equipe& q = equipes::EQUIPES[i];
+		static char titre[64]; snprintf(titre, sizeof(titre), "%s", q.nom);
+		for (char* c = titre; *c; ++c) *c = static_cast<char>(toupper(static_cast<unsigned char>(*c)));
+		section(titre);
+		snprintf(ligne(L("Salaire à chaque manche", "Salary each round"), g_cfg.economie ? POSITIF : SECONDAIRE), T, "%d cr", q.salaire);
+		if (q.objectif == 1) snprintf(ligne(L("Objectif au général", "Championship goal"), PRIMAIRE), T, "%s", L("le titre", "the title"));
+		else snprintf(ligne(L("Objectif au général", "Championship goal"), PRIMAIRE), T, L("top %d", "top %d"), q.objectif);
+		snprintf(ligne(L("Prime si l'objectif est atteint", "Bonus if the goal is reached"), g_cfg.economie ? POSITIF : SECONDAIRE), T, "%d cr", q.prime);
+		snprintf(ligne(L("Remise sur les pièces", "Parts discount"), PRIMAIRE), T, "-%d %%", q.remise);
+		snprintf(ligne(L("Réputation requise", "Reputation needed"), g_equipe.accessible(i) ? POSITIF : ATTENTION), T, "%d / %d", q.etoiles, equipes::MAX_ETOILES);
+		section(L("COMMENT ÇA MARCHE", "HOW IT WORKS"));
+		snprintf(ligne(L("Signe avant la 1re manche, un contrat par championnat", "Sign before round 1, one contract per championship"), SECONDAIRE), T, "-");
+		snprintf(ligne(L("Bons résultats : plus de réputation", "Good results: more reputation"), SECONDAIRE), T, "-");
+		if (!g_cfg.economie) snprintf(ligne(L("Salaire et primes : active l'économie", "Salary and bonuses: turn on the economy"), ATTENTION), T, "-");
+		return n;
+	}
+	// 3.1 : onglet PALMARÈS
+	const char* nomNiveau(int n)
+	{
+		static const char* const NIV[2][course::NB_NIVEAUX] = {{"Amateur", "Pro", "Élite"}, {"Amateur", "Pro", "Elite"}};
+		return N(NIV, std::clamp(n, 0, course::NB_NIVEAUX - 1));
+	}
+	int remplirPalmares()
+	{
+		int n = 0;
+		auto section = [&](const char* t) { LigneBilan& l = g_lignesBilan[n++]; l.libelle = t; l.valeur[0] = '\0'; l.couleur = MUET; l.section = true; };
+		auto ligne = [&](const char* t, unsigned long c) -> char* { LigneBilan& l = g_lignesBilan[n++]; l.libelle = t; l.valeur[0] = '\0'; l.couleur = c; l.section = false; return l.valeur; };
+		constexpr size_t T = sizeof(LigneBilan::valeur);
+		section(L("CARRIÈRE", "CAREER"));
+		snprintf(ligne(L("Titres / podiums finaux", "Titles / final podiums"), g_palm.titres() ? ATTENTION : PRIMAIRE), T, "%d / %d", g_palm.titres(), g_palm.podiumsFinaux());
+		snprintf(ligne(L("Victoires de manche / holeshots", "Round wins / holeshots"), PRIMAIRE), T, "%d / %d", g_palm.victoires(), g_holeshots);
+		snprintf(ligne(L("Championnats finis", "Championships finished"), PRIMAIRE), T, "%d", g_palm.total);
+		section(L("SAISONS", "SEASONS"));
+		if (!g_palm.n) { snprintf(ligne(L("Finis un championnat virtuel (COURSE > CHAMPIONNAT)", "Finish a virtual championship (RACING > CHAMPIONSHIP)"), SECONDAIRE), T, "-"); return n; }
+		static char lib[10][72];
+		for (int k = 0; k < std::min(g_palm.n, 10); ++k) {
+			const palmares::Saison& x = g_palm.s[k];
+			const char* eq = x.equipe >= 0 && x.equipe < equipes::NB_EQUIPES ? equipes::EQUIPES[x.equipe].nom : L("Privé", "Privateer");
+			snprintf(lib[k], sizeof(lib[k]), L("S%d  %s %dm  %s", "S%d  %s %dr  %s"), x.numero, nomNiveau(x.niveau), x.manches, eq);
+			char* v = ligne(lib[k], x.rang == 1 ? ATTENTION : x.rang <= 3 ? POSITIF : PRIMAIRE);
+			if (x.rang == 1) snprintf(v, T, L("CHAMPION  %d pts", "CHAMPION  %d pts"), x.points);
+			else snprintf(v, T, L("%de  %d pts", "P%d  %d pts"), x.rang, x.points);
+		}
+		return n;
+	}
+	bool exporterPalmares()
+	{
+		if (!g_dossier[0]) return false;
+		char chemin[MAX_PATH];
+		snprintf(chemin, sizeof(chemin), "%s\\%s", g_dossier, L("MXB_Race_Team_palmares.txt", "MXB_Race_Team_honours.txt"));
+		FILE* f = fopen(chemin, "w");
+		if (!f) { afficherMessage(L("PALMARÈS : ÉCRITURE IMPOSSIBLE", "HONOURS: CANNOT WRITE"), NEGATIF, 3000); return false; }
+		char date[32]; dateCourte(date, sizeof(date));
+		fprintf(f, "%s - MXB Race Team %s - %s\n\n", L("PALMARÈS", "HONOURS"), VERSION_MOD, date);
+		fprintf(f, "%s : %d   %s : %d   %s : %d   %s : %d\n", L("Titres", "Titles"), g_palm.titres(), L("Podiums finaux", "Final podiums"), g_palm.podiumsFinaux(),
+		        L("Victoires", "Wins"), g_palm.victoires(), L("Holeshots", "Holeshots"), g_holeshots);
+		fprintf(f, "%s : %d / %d\n\n", L("Réputation", "Reputation"), g_equipe.etoiles, equipes::MAX_ETOILES);
+		for (int k = 0; k < g_palm.n; ++k) {
+			const palmares::Saison& x = g_palm.s[k];
+			const char* eq = x.equipe >= 0 && x.equipe < equipes::NB_EQUIPES ? equipes::EQUIPES[x.equipe].nom : L("Pilote privé", "Privateer");
+			if (x.rang == 1) fprintf(f, L("Saison %d : CHAMPION (%s, %d manches, %d pilotes) - %d pts, %d victoires, %d podiums, %d holeshots - %s\n",
+			                             "Season %d: CHAMPION (%s, %d rounds, %d riders) - %d pts, %d wins, %d podiums, %d holeshots - %s\n"),
+			                     x.numero, nomNiveau(x.niveau), x.manches, x.pilotes, x.points, x.victoires, x.podiums, x.holeshots, eq);
+			else fprintf(f, L("Saison %d : %de (%s, %d manches, %d pilotes) - %d pts, %d victoires, %d podiums, %d holeshots - %s\n",
+			                  "Season %d: P%d (%s, %d rounds, %d riders) - %d pts, %d wins, %d podiums, %d holeshots - %s\n"),
+			             x.numero, x.rang, nomNiveau(x.niveau), x.manches, x.pilotes, x.points, x.victoires, x.podiums, x.holeshots, eq);
+		}
+		fclose(f);
+		afficherMessage(L("PALMARÈS EXPORTÉ (DOSSIER MX BIKES)", "HONOURS EXPORTED (MX BIKES FOLDER)"), POSITIF, 3500);
+		journal("Palmarès exporté : %s", chemin);
+		return true;
+	}
 	int remplirHistorique()
 	{
 		int n = 0;
@@ -5976,7 +6164,9 @@ namespace
 		case EL_CAL_MODE: return L("Mes pistes : une piste par manche, à charger toi-même dans le jeu", "My tracks: one track per round, load it yourself in the game");
 		case EL_CAL_PISTE: return L("Pistes de ton dossier mods/tracks et celles où tu as déjà roulé", "Tracks in your mods/tracks folder and those you already rode");
 		case EL_CAL_HASARD: return L("Tire au hasard les pistes des manches pas encore courues", "Picks random tracks for the rounds not raced yet");
-		case EL_COURSE_ACTIVE: return L("Hors ligne : fais un tour chrono, puis départ lancé à la ligne", "Offline: do one timed lap, then a rolling start at the line");
+		case EL_COURSE_ACTIVE: return L("Hors ligne : qualifs, départ et course contre les pilotes virtuels", "Offline: qualifying, start and race against the virtual riders");
+		case EL_COURSE_QUALIF: return L("Ton 1er tour chrono après le tour de sortie fixe ta place sur la grille", "Your 1st timed lap after the out-lap sets your grid slot");
+		case EL_COURSE_DEPART: return L("Arrêté : arrête-toi, panneau 15, panneau 5, puis la grille tombe", "Standing: stop, 15 board, 5 board, then the gate drops");
 		case EL_CHAMPIONNAT: return L("Compte tes vraies courses du jeu (hors ligne ou en ligne)", "Counts your real game races (offline or online)");
 		default: return nullptr;
 		}
@@ -5995,7 +6185,7 @@ namespace
 	bool epinglable(int e)
 	{
 		return e >= 0 && e < NB_LIGNES && e != EL_PROFIL && !estFavoriLigne(e) && !estPiece(e) && !estSusp(e) &&
-		       !(e >= EL_SPONSOR_0 && e <= EL_SPONSOR_DERNIER) && e != EL_NOUVELLE_SAISON && e != EL_RAPPORT_BUG && e != EL_TEST;
+		       !(e >= EL_SPONSOR_0 && e <= EL_SPONSOR_DERNIER) && !(e >= EL_EQUIPE_0 && e <= EL_EQUIPE_DERNIERE) && e != EL_PALM_EXPORT && e != EL_NOUVELLE_SAISON && e != EL_RAPPORT_BUG && e != EL_TEST;
 	}
 	void sauverFavoris()
 	{
@@ -6203,7 +6393,7 @@ namespace
 				const float fl = std::min(fs, fs*(xc-xContenu()-0.010f)/(std::max<size_t>(1,strlen(libelle))*LARGEUR_CAR));
 				texte(libelle, xContenu(), y+(MENU_LIGNE-fl)/2.0f, fl, 0, choisi ? PRIMAIRE : SECONDAIRE);
 				// Contrôle « <  valeur  > » (les touches s'ouvrent en capture, sans flèches)
-				const bool capture = (ec == EL_TOUCHE_REPARATION || ec == EL_TOUCHE_MENU || ec == EL_TOUCHE_LUNETTES || ec == EL_TOUCHE_FICHE || ec == EL_TOUCHE_SOIN || ec == EL_NOUVELLE_SAISON || ec == EL_RAPPORT_BUG ||
+				const bool capture = (ec == EL_TOUCHE_REPARATION || ec == EL_TOUCHE_MENU || ec == EL_TOUCHE_LUNETTES || ec == EL_TOUCHE_FICHE || ec == EL_TOUCHE_SOIN || ec == EL_NOUVELLE_SAISON || ec == EL_RAPPORT_BUG || ec == EL_PALM_EXPORT ||
 				                       e == EL_CARB_ACHAT || ec == EL_HUILE_ACHAT || ec == EL_VIDANGE || ec == EL_MEDECIN || ec == EL_ENTRETIEN_CHAINE || ec == EL_CONDITION || (estSusp(ec) && suspBouton(ec)) ||   // CONDITION : lecture seule
 				                       (estPiece(ec) && (BITS_PIECES[ec - EL_PIECE_0] == P_LIQUIDE || ((g_commandes | g_piecesEnCours) & BITS_PIECES[ec - EL_PIECE_0]))));   // 3.1 : pas de choix de qualité
 				rectangle(xc, y + 0.004f, MENU_CONTROLE, MENU_LIGNE - 0.008f, avecAlpha(PRIMAIRE, choisi ? 0.10f : 0.05f));
@@ -6242,6 +6432,15 @@ namespace
 				int sections = 0;
 				for (int i = 0; i < n; ++i) if (g_lignesBilan[i].section) ++sections;
 				const float y0 = basElement(EL_CHAMPIONNAT) + 0.006f;
+				const float place = yBoutons() - 0.012f - y0 - sections * MENU_SECTION;
+				const float hl = std::min(0.85f * MENU_LIGNE, place / std::max(1, n - sections));
+				dessinerLignesBilan(n, xContenu(), MENU_X + MENU_L - MENU_PAD, y0, hl, fs * 0.92f);
+			}
+			if (g_onglet == ONGLET_EQUIPE || g_onglet == ONGLET_PALMARES) {   // 3.1
+				const int n = g_onglet == ONGLET_EQUIPE ? remplirEquipe() : remplirPalmares();
+				int sections = 0;
+				for (int i = 0; i < n; ++i) if (g_lignesBilan[i].section) ++sections;
+				const float y0 = yElement(g_onglet == ONGLET_EQUIPE ? EL_EQUIPE_DERNIERE : EL_PALM_EXPORT) + MENU_LIGNE + 0.006f;
 				const float place = yBoutons() - 0.012f - y0 - sections * MENU_SECTION;
 				const float hl = std::min(0.85f * MENU_LIGNE, place / std::max(1, n - sections));
 				dessinerLignesBilan(n, xContenu(), MENU_X + MENU_L - MENU_PAD, y0, hl, fs * 0.92f);
@@ -6682,17 +6881,52 @@ namespace
 	}
 
 	// À la sortie du stand : nouvelle grille si la course est activée (hors ligne seulement)
+	void tempsCourse(float s, char* buf, size_t n);
+	bool g_titreFinChamp = false;
+	// 3.1 : écran titre au centre (week-end de course : qualifications, grille, arrivée)
+	char g_titre[48] = "", g_sousTitre[112] = "";
+	unsigned long g_couleurTitre = 0;
+	ULONGLONG g_finTitre = 0;
+	void afficherTitre(const char* titre, const char* sous, unsigned long couleur, DWORD ms)
+	{
+		snprintf(g_titre, sizeof(g_titre), "%s", titre);
+		snprintf(g_sousTitre, sizeof(g_sousTitre), "%s", sous ? sous : "");
+		g_couleurTitre = couleur; g_finTitre = GetTickCount64() + ms;
+	}
+	// « MANCHE 2 / 8 · Calatayud » ou « COURSE · piste »
+	void enteteManche(char* b, size_t n)
+	{
+		char cle[64]; clePiste(cle, sizeof(cle));
+		if (g_champ.enCours() && g_courseCompte) snprintf(b, n, L("MANCHE %d / %d  ·  %.40s", "ROUND %d / %d  ·  %.40s"), g_champ.courue + 1, g_champ.manches, cle);
+		else snprintf(b, n, L("COURSE  ·  %.40s", "RACE  ·  %.40s"), cle);
+	}
+	void annoncerEtape()
+	{
+		char sous[112], ent[80]; enteteManche(ent, sizeof(ent));
+		const course::Course::Etat e = g_course.etat();
+		if (e == course::Course::QUALIF || (e == course::Course::REFERENCE && g_cfg.courseQualif)) {
+			snprintf(sous, sizeof(sous), L("%s  ·  1 tour chrono après le tour de sortie", "%s  ·  1 timed lap after the out-lap"), ent);
+			afficherTitre(L("QUALIFICATIONS", "QUALIFYING"), sous, ACCENT, 6000);
+		} else if (e == course::Course::REFERENCE) {
+			snprintf(sous, sizeof(sous), L("%s  ·  fais un tour chrono", "%s  ·  do one timed lap"), ent);
+			afficherTitre(L("TOUR CHRONO", "TIMED LAP"), sous, ACCENT, 6000);
+		} else if (e == course::Course::GRILLE) {
+			snprintf(sous, sizeof(sous), L("%s  ·  P%d  ·  arrête-toi pour le départ", "%s  ·  P%d  ·  stop for the start"), ent, g_course.grilleJoueur());
+			afficherTitre(L("GRILLE DE DÉPART", "STARTING GRID"), sous, ACCENT, 6000);
+		}
+	}
 	void preparerCourseVirtuelle()
 	{
 		g_toursDepuisDepart = 0;
 		if (!g_cfg.courseVirtuelle || !g_cfg.actif || enLigne()) { g_course.arreter(); return; }
 		if (g_course.etat() == course::Course::EN_COURSE) return;
+		if (g_course.etat() == course::Course::QUALIF || g_course.etat() == course::Course::GRILLE) { annoncerEtape(); return; }   // 3.1 : on reprend où on en était
 		g_courseCompte = true;
 		char cleP[128]; clePiste(cleP, sizeof(cleP));
 		if (g_champ.enCours() && !g_cal.accepte(g_champ.courue, cleP)) g_courseCompte = false;   // 3.1 : pas la piste de la manche
 		if (g_champ.enCours() && g_courseCompte)   // 3.1 : mêmes rivaux à chaque manche
-			g_course.preparer(g_champ.nb, g_champ.niveau, g_cfg.courseTours, g_meilleurTour, static_cast<uint32_t>(GetTickCount64()), g_champ.graine);
-		else g_course.preparer(g_cfg.coursePilotes, g_cfg.courseNiveau, g_cfg.courseTours, g_meilleurTour, static_cast<uint32_t>(GetTickCount64()));
+			g_course.preparer(g_champ.nb, g_champ.niveau, g_cfg.courseTours, g_meilleurTour, static_cast<uint32_t>(GetTickCount64()), g_champ.graine, g_cfg.courseQualif, g_cfg.courseDepart != 0);
+		else g_course.preparer(g_cfg.coursePilotes, g_cfg.courseNiveau, g_cfg.courseTours, g_meilleurTour, static_cast<uint32_t>(GetTickCount64()), 0, g_cfg.courseQualif, g_cfg.courseDepart != 0);
 		char msg[128];
 		if (g_course.etat() == course::Course::REFERENCE)
 			snprintf(msg, sizeof(msg), "%s", L("COURSE : FAIS UN TOUR CHRONO, LE DÉPART SERA LANCÉ À LA LIGNE", "RACE: DO ONE TIMED LAP, THE RACE STARTS AT THE LINE"));
@@ -6700,11 +6934,13 @@ namespace
 		if (!g_courseCompte) {
 			snprintf(msg, sizeof(msg), L("HORS CHAMPIONNAT : LA MANCHE %d SE COURT À %.40s", "NOT COUNTED: ROUND %d IS AT %.40s"), g_champ.courue + 1, g_cal.pour(g_champ.courue));
 			afficherMessage(msg, ATTENTION, 8000);
-		} else afficherMessage(msg, ACCENT, 6000);
+		} else if (g_course.etat() == course::Course::ATTENTE) afficherMessage(msg, ACCENT, 6000);
+		else annoncerEtape();   // 3.1 : qualifs, tour chrono ou grille
 		journal("Course virtuelle préparée : %d pilotes, niveau %d, %d tours, référence %.2f s", g_course.nbPilotes(), g_cfg.courseNiveau, g_course.nbTours(), g_course.reference());
 	}
 	void finCourseVirtuelle()
 	{
+		char entArrivee[80]; enteteManche(entArrivee, sizeof(entArrivee));   // 3.1 : avant de compter la manche
 		g_nbClassementCourse = g_course.classement(g_classementCourse, course::MAX_PILOTES + 1);
 		g_placeCourse = g_course.place();
 		for (int i = 0; i < g_nbClassementCourse; ++i) if (g_classementCourse[i].joueur) g_placeCourse = g_classementCourse[i].place;
@@ -6716,20 +6952,55 @@ namespace
 		snprintf(msg, sizeof(msg), L("ARRIVÉE : %de SUR %d", "FINISH: P%d OF %d"), g_placeCourse, g_course.nbPilotes() + 1);
 		if (g_champ.enCours() && !enLigne() && g_courseCompte) {   // 3.1 : la course compte comme une manche
 			const int pts = g_champ.compter(g_classementCourse, g_nbClassementCourse);
+			if (g_equipe.c.actif() && g_cfg.economie) {   // 3.1 : salaire de l'équipe à chaque manche
+				gagnerCredits(g_equipe.c.salaire());
+				journal("Équipe %s : salaire %d cr", g_equipe.c.e()->nom, g_equipe.c.salaire());
+			}
 			char suite[64]; snprintf(suite, sizeof(suite), L(" - +%d PTS (%de AU GÉNÉRAL)", " - +%d PTS (P%d OVERALL)"), pts, g_champ.rangJoueur());
 			strncat(msg, suite, sizeof(msg) - strlen(msg) - 1);
 			journal("Championnat virtuel : manche %d / %d, +%d pts, %de au général", g_champ.courue, g_champ.manches, pts, g_champ.rangJoueur());
+			{ int ec = 0; const int rv = rivalChampionnat(&ec); if (rv >= 0) journal("Championnat virtuel : rival %s (%+d pts)", g_champ.nom(rv), ec); }
 			if (g_champ.fini()) {
 				const int rang = g_champ.rangJoueur(), prime = g_cfg.economie ? g_champ.primeFin() : 0;
 				if (prime > 0) gagnerCredits(prime);
 				if (rang == 1) snprintf(msg, sizeof(msg), L("CHAMPION ! +%d CR", "CHAMPION! +%d CR"), prime);
 				else snprintf(msg, sizeof(msg), L("CHAMPIONNAT FINI : %de - +%d CR", "CHAMPIONSHIP OVER: P%d - +%d CR"), rang, prime);
 				journal("Championnat virtuel fini : %de, prime %d cr", rang, prime);
+				{   // 3.1 : palmarès, puis bilan de l'équipe (réputation)
+					palmares::Saison ps; ps.niveau = g_champ.niveau; ps.manches = g_champ.manches; ps.pilotes = g_champ.nb + 1;
+					ps.rang = rang; ps.points = g_champ.points[g_champ.nb]; ps.victoires = g_champ.victoires; ps.podiums = g_champ.podiums;
+					ps.holeshots = g_holeshotsChamp; ps.equipe = g_equipe.c.equipe;
+					g_palm.ajouter(ps);
+					const bool avecEquipe = g_equipe.c.actif();
+					const char* nomEq = avecEquipe ? g_equipe.c.e()->nom : "";
+					bool ok = false;
+					const int avant = g_equipe.etoiles;
+					const int primeEq = g_equipe.finChampionnat(rang, g_champ.niveau, &ok);
+					if (primeEq > 0 && g_cfg.economie) gagnerCredits(primeEq);
+					char sous[112];
+					if (avecEquipe && ok) snprintf(sous, sizeof(sous), L("%s : objectif atteint, +%d cr  ·  réputation %d / 5", "%s: goal reached, +%d cr  ·  reputation %d / 5"), nomEq, g_cfg.economie ? primeEq : 0, g_equipe.etoiles);
+					else if (avecEquipe) snprintf(sous, sizeof(sous), L("%s : objectif raté  ·  réputation %d / 5", "%s: goal missed  ·  reputation %d / 5"), nomEq, g_equipe.etoiles);
+					else snprintf(sous, sizeof(sous), L("Réputation %d / 5 : de nouvelles équipes peuvent te recruter", "Reputation %d / 5: new teams may hire you"), g_equipe.etoiles);
+					char t[48];
+					if (rang == 1) snprintf(t, sizeof(t), "%s", L("CHAMPION !", "CHAMPION!"));
+					else snprintf(t, sizeof(t), L("CHAMPIONNAT : %de", "CHAMPIONSHIP: P%d"), rang);
+					afficherTitre(t, sous, rang <= 3 ? POSITIF : ACCENT, 9000);
+					g_titreFinChamp = true;
+					journal("Équipe : %s, objectif %s, prime %d cr, réputation %d -> %d", avecEquipe ? nomEq : "privé", ok ? "atteint" : "raté", primeEq, avant, g_equipe.etoiles);
+				}
 				g_budgetVerse = false;   // 3.1 : le prochain championnat aura son budget
 			}
 			sauverPortefeuille();
 		}
 		afficherMessage(msg, g_placeCourse <= 3 ? POSITIF : ACCENT, 6000);
+		if (g_titreFinChamp) g_titreFinChamp = false;   // 3.1 : l'écran de fin de championnat reste
+		else {   // 3.1 : écran d'arrivée
+			char t[48]; const char* ent = entArrivee;
+			if (g_placeCourse == 1) snprintf(t, sizeof(t), "%s", L("VICTOIRE !", "WIN!"));
+			else if (g_placeCourse <= 3) snprintf(t, sizeof(t), L("PODIUM : %de", "PODIUM: P%d"), g_placeCourse);
+			else snprintf(t, sizeof(t), L("ARRIVÉE : %de", "FINISH: P%d"), g_placeCourse);
+			afficherTitre(t, ent, g_placeCourse <= 3 ? POSITIF : ACCENT, 5000);
+		}
 		journal("Course virtuelle : %de sur %d en %.1f s, prime %d cr", g_placeCourse, g_course.nbPilotes() + 1, g_course.horloge(), g_primeCourse);
 	}
 	// Ligne passée (RunLap)
@@ -6738,13 +7009,115 @@ namespace
 		++g_toursDepuisDepart;
 		const course::Course::Etat avant = g_course.etat();
 		if (avant == course::Course::ARRET || avant == course::Course::TERMINEE) return;
-		// Tour de référence : pas le tour de sortie du stand, et un tour valide
-		if (avant == course::Course::REFERENCE && (g_toursDepuisDepart < 2 || !valide)) return;
-		if (!g_course.ligne(ms / 1000.0f)) return;
-		if (g_course.etat() == course::Course::EN_COURSE) {
-			afficherMessage(L("COURSE LANCÉE !", "RACE STARTED!"), POSITIF, 3000);
-			journal("Course virtuelle lancée (référence %.2f s)", g_course.reference());
+		// Tour de référence ou de qualif : pas le tour de sortie du stand, et un tour valide
+		if ((avant == course::Course::REFERENCE || avant == course::Course::QUALIF) && (g_toursDepuisDepart < 2 || !valide)) {
+			if (avant == course::Course::QUALIF && g_toursDepuisDepart >= 2) afficherMessage(L("TOUR NON VALABLE : QUALIF AU TOUR SUIVANT", "LAP NOT VALID: QUALIFYING ON THE NEXT LAP"), ATTENTION, 3000);
+			return;
+		}
+		const bool change = g_course.ligne(ms / 1000.0f);
+		if (g_course.prendreHoleshot()) {   // 3.1 : premier à la ligne après un départ arrêté
+			++g_holeshots;
+			if (g_champ.enCours() && g_courseCompte) ++g_holeshotsChamp;
+			const int prime = g_cfg.economie ? PRIME_HOLESHOT : 0;
+			if (prime) gagnerCredits(prime);
+			char m[64];
+			if (prime) snprintf(m, sizeof(m), L("HOLESHOT ! +%d CR", "HOLESHOT! +%d CR"), prime);
+			else snprintf(m, sizeof(m), "%s", L("HOLESHOT !", "HOLESHOT!"));
+			afficherMessage(m, POSITIF, 3500);
+			journal("Course virtuelle : holeshot (%d dans la carrière)", g_holeshots);
+			sauverPortefeuille();
+		}
+		if (!change) return;
+		if (avant != course::Course::EN_COURSE && g_course.etat() == course::Course::GRILLE) {   // 3.1 : qualif faite, départ arrêté
+			char t[48], sous[112], tq[24], tp[24];
+			tempsCourse(g_course.qualifJoueur(), tq, sizeof(tq)); tempsCourse(g_course.pole(), tp, sizeof(tp));
+			snprintf(t, sizeof(t), L("QUALIF : P%d", "QUALIFYING: P%d"), g_course.grilleJoueur());
+			if (g_course.grilleJoueur() == 1) snprintf(sous, sizeof(sous), L("%s  ·  POLE !  ·  arrête-toi pour le départ", "%s  ·  POLE!  ·  stop for the start"), tq);
+			else snprintf(sous, sizeof(sous), L("%s (pole %s)  ·  arrête-toi pour le départ", "%s (pole %s)  ·  stop for the start"), tq, tp);
+			afficherTitre(t, sous, g_course.grilleJoueur() <= 3 ? POSITIF : ACCENT, 7000);
+			journal("Course virtuelle : qualif %.2f s, grille P%d", g_course.qualifJoueur(), g_course.grilleJoueur());
+		} else if (g_course.etat() == course::Course::EN_COURSE) {
+			char m[64];
+			if (g_course.grilleJoueur() > 0) snprintf(m, sizeof(m), L("COURSE LANCÉE ! (QUALIF P%d)", "RACE STARTED! (QUALIFIED P%d)"), g_course.grilleJoueur());
+			else snprintf(m, sizeof(m), "%s", L("COURSE LANCÉE !", "RACE STARTED!"));
+			afficherMessage(m, POSITIF, 3000);
+			journal("Course virtuelle lancée (référence %.2f s, grille P%d)", g_course.reference(), g_course.grilleJoueur());
 		} else if (g_course.etat() == course::Course::TERMINEE) finCourseVirtuelle();
+	}
+	// 3.1 : départ arrêté. Arrêté 1 s : panneau 15 (10 s), puis panneau 5 ; la grille tombe 1 à 4 s après.
+	// Bouger pendant le 15 : on recommence ; bouger pendant le 5 avant la chute : départ anticipé (+5 s).
+	int g_depPhase = 0;
+	ULONGLONG g_depT = 0, g_depChute = 0, g_depArret = 0, g_finGo = 0;
+	void lancerDepartArrete(float penalite)
+	{
+		float fraction = 0.5f;   // _fPos de la télémétrie : position sur le tour (0 à 1, la ligne à 0)
+		if (g_posPiste >= 0.0f && std::isfinite(g_posPiste)) fraction = 1.0f - (g_posPiste - std::floor(g_posPiste));
+		g_course.demarrerArrete(fraction, penalite);
+		g_depPhase = 0; g_finGo = GetTickCount64() + 1500;
+		if (penalite > 0.0f) afficherMessage(L("DÉPART ANTICIPÉ : +5 S", "JUMP START: +5 S"), NEGATIF, 3500);
+		journal("Course virtuelle : départ arrêté (%.0f %% du tour avant la ligne, pénalité %.0f s)", fraction * 100.0f, penalite);
+	}
+	void suivreDepart()
+	{
+		if (g_course.etat() != course::Course::GRILLE || !g_enPiste) { g_depPhase = 0; g_depArret = 0; return; }
+		const ULONGLONG t = GetTickCount64();
+		const bool arrete = g_vitesse < 0.3f, bouge = g_vitesse > 1.0f;
+		switch (g_depPhase) {
+		case 0:
+			if (!arrete) { g_depArret = 0; break; }
+			if (!g_depArret) g_depArret = t;
+			if (t - g_depArret >= 1000) { g_depPhase = 1; g_depT = t; }
+			break;
+		case 1:
+			if (bouge) { g_depPhase = 0; g_depArret = 0; afficherMessage(L("RESTE ARRÊTÉ : LE PANNEAU 15 REPART", "STAY STILL: THE 15 BOARD RESTARTS"), ATTENTION, 2500); break; }
+			if (t - g_depT >= 10000) { g_depPhase = 2; g_depT = t; g_depChute = t + 1000 + (t * 2654435761u >> 7) % 3000; }
+			break;
+		case 2:
+			if (t >= g_depChute) lancerDepartArrete(0.0f);
+			else if (bouge) lancerDepartArrete(5.0f);
+			break;
+		default: g_depPhase = 0;
+		}
+	}
+	void dessinerDepart()
+	{
+		const ULONGLONG t = GetTickCount64();
+		const float fs = TAILLE_POLICE;
+		if (t < g_finGo) {   // la grille vient de tomber
+			texte(L("GO !", "GO!"), 0.5f, 0.13f, 4.0f * fs, 1, POSITIF, POLICE_TITRE);
+			return;
+		}
+		if (g_course.etat() != course::Course::GRILLE) return;
+		char b[64];
+		if (g_depPhase == 0) {
+			const float l = 0.30f, h = 0.050f, x = 0.5f - l / 2.0f, y = 0.012f;
+			rectangle(x, y, l, h, avecAlpha(FOND_UI, 0.88f));
+			rectangle(x, y, l, 0.003f, ACCENT);
+			snprintf(b, sizeof(b), L("GRILLE  ·  P%d / %d", "GRID  ·  P%d / %d"), g_course.grilleJoueur(), g_course.nbPilotes() + 1);
+			texte(b, 0.5f, y + 0.008f, fs, 1, ACCENT, POLICE_GRASSE);
+			texte(L("Arrête-toi pour le départ", "Stop for the start"), 0.5f, y + 0.008f + 1.2f * fs, 0.85f * fs, 1, SECONDAIRE);
+			return;
+		}
+		// Panneau tenu par le starter : blanc, chiffre noir
+		const float h = 0.15f, l = h * CARRE * 1.1f, x = 0.5f - l / 2.0f, y = 0.03f;
+		rectangle(x - 0.004f, y - 0.006f, l + 0.008f, h + 0.012f, 0xFF202020);
+		rectangle(x, y, l, h, 0xFFF4F4F4);
+		const char* n = g_depPhase == 1 ? "15" : "5";
+		texte(n, 0.5f, y + h * 0.16f, h * 0.62f, 1, 0xFF101010, POLICE_TITRE);
+		rectangle(0.5f - 0.0025f, y + h + 0.006f, 0.005f, 0.05f, 0xFF606060);   // manche du panneau
+		snprintf(b, sizeof(b), L("GRILLE P%d", "GRID P%d"), g_course.grilleJoueur());
+		texte(b, 0.5f, y + h + 0.060f, fs, 1, PRIMAIRE, POLICE_GRASSE);
+	}
+	void dessinerTitre()
+	{
+		if (GetTickCount64() >= g_finTitre || !g_titre[0]) return;
+		const float fs = TAILLE_POLICE, l = 0.52f, h = 0.105f, x = 0.5f - l / 2.0f, y = 0.27f;
+		rectangle(x, y, l, h, avecAlpha(FOND_UI, 0.90f));
+		rectangle(x, y, 0.005f, h, g_couleurTitre);
+		rectangle(x, y + h - 0.003f, l, 0.003f, g_couleurTitre);
+		texte(g_titre, 0.5f, y + 0.012f, 2.4f * fs, 1, PRIMAIRE, POLICE_TITRE);
+		const float fsous = std::min(fs, fs * (l - 0.03f) / (std::max<size_t>(1, strlen(g_sousTitre)) * LARGEUR_CAR));
+		texte(g_sousTitre, 0.5f, y + 0.012f + 2.6f * fs, fsous, 1, SECONDAIRE);
 	}
 	// 3.1 : retour au stand pendant la course : elle continue sans toi (le chrono tourne), reprise à la sortie
 	bool g_coursePause = false;
@@ -6755,6 +7128,8 @@ namespace
 			g_coursePause = true;
 			g_debutPause = GetTickCount64();
 			journal("Course virtuelle : passage au stand au tour %d (le chrono tourne)", g_course.tourJoueur());
+		} else if (g_course.etat() == course::Course::QUALIF || g_course.etat() == course::Course::GRILLE) {
+			g_depPhase = 0;   // 3.1 : qualif ou grille gardées : on reprend à la sortie du stand
 		} else if (g_course.etat() != course::Course::TERMINEE) g_course.arreter();
 	}
 	bool reprendreCourseVirtuelle()
@@ -7317,6 +7692,8 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 		EntreeDegats e{};
 		e.dt = dt;
 		if (g_enMarche) g_course.avancer(dtCommandes);   // 3.1 : horloge de la course virtuelle (pas en pause)
+		g_vitesse = d.m_fSpeedometer;
+		if (g_enMarche) suivreDepart();   // 3.1 : départ arrêté (panneaux 15 et 5)
 		e.rpm = d.m_iRPM;
 		e.limiteur = g_event.m_iLimiter;
 		e.tempMoteur = d.m_fEngineTemperature;
@@ -7814,7 +8191,9 @@ void Draw(int _iState, int* _piNumQuads, void** _ppQuad, int* _piNumString, void
 			if (!g_cfg.hudUnique && g_cfg.alertVisible && !sousMenu(ga.x, ga.y, ga.w, ga.h)) dessinerCarteAlertes();
 		}
 		const bool panneauBilan = GetTickCount64() < g_finPanneauBilan && !g_menuOuvert;
-		if (!g_menuOuvert && g_enPiste && g_course.etat() == course::Course::EN_COURSE) dessinerCourseVirtuelle();   // 3.1
+		if (!g_menuOuvert && g_enPiste && g_course.etat() == course::Course::EN_COURSE && GetTickCount64() >= g_finGo) dessinerCourseVirtuelle();   // 3.1
+		if (!g_menuOuvert && g_enPiste) dessinerDepart();   // 3.1 : grille, panneaux 15 / 5, GO
+		if (!g_menuOuvert && !(GetTickCount64() < g_finClassementCourse)) dessinerTitre();   // 3.1 : écrans du week-end de course
 		if (!g_menuOuvert && g_enPiste && g_cfg.actif) dessinerZone();   // 3.1
 		if (!g_menuOuvert && !panneauBilan && GetTickCount64() < g_finClassementCourse) dessinerClassementCourse();
 		if (panneauBilan) dessinerPanneauBilan();

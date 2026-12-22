@@ -4,6 +4,9 @@
 // rythme propre à chacun selon le niveau, un peu de hasard, des fautes et parfois une chute.
 // Départ lancé : la course part la première fois que tu passes la ligne ; elle se termine
 // quand tu as bouclé le nombre de tours choisi.
+// 3.1 : qualifications (un tour chrono fixe la grille ; chaque place coûte DECALAGE_PLACE s au
+// départ) et départ arrêté (le joueur s'arrête, panneaux 15 et 5 dans le mod, puis la grille
+// tombe : le premier passage de la ligne ne compte pas comme un tour, c'est la fin du départ).
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -20,6 +23,8 @@ namespace course
 	constexpr float RYTHME_MIN[NB_NIVEAUX] = {1.02f, 0.99f, 0.96f};
 	constexpr float RYTHME_MAX[NB_NIVEAUX] = {1.15f, 1.09f, 1.04f};
 	constexpr float PRIME_NIVEAU[NB_NIVEAUX] = {1.0f, 1.5f, 2.0f};
+	constexpr float DECALAGE_PLACE = 0.25f;   // 3.1 : retard au départ par place sur la grille (s)
+	constexpr float LANCEMENT = 1.0f;         // 3.1 : temps perdu à démarrer arrêté (s)
 	constexpr int PRIME_PLACE[MAX_PILOTES + 1] = {300, 240, 200, 170, 150, 130, 110, 95, 80, 70, 60, 50, 45, 40, 35, 30, 25, 20, 15, 10, 5};
 
 	inline const char* nomPilote(int i)
@@ -49,10 +54,17 @@ namespace course
 		float tours[MAX_TOURS] = {};    // temps de chaque tour (s)
 		float cumul[MAX_TOURS + 1] = {};// temps au passage de la ligne après k tours
 		int incidents = 0;              // fautes et chutes (pour le classement final)
+		float debut = 0.0f;             // 3.1 : temps du départ au premier passage de la ligne (grille, départ arrêté)
+		float qualif = 0.0f;            // 3.1 : chrono de qualification (s)
+		int grille = 0;                 // 3.1 : place sur la grille (1 = pole), 0 = pas de grille
 		// Temps (depuis le départ) pour atteindre la progression p (en tours)
 		float tempsA(float p, int nbTours) const
 		{
-			if (p <= 0.0f) return 0.0f;
+			if (p <= 0.0f) return debut;
+			return debut + tempsTours(p, nbTours);
+		}
+		float tempsTours(float p, int nbTours) const
+		{
 			const int k = std::min(static_cast<int>(p), nbTours - 1);
 			const float f = std::min(p - static_cast<float>(k), p >= static_cast<float>(nbTours) ? 1.0f : 0.9999f);
 			return cumul[k] + f * tours[k] + (p > static_cast<float>(nbTours) ? (p - nbTours) * rythme : 0.0f);
@@ -72,12 +84,16 @@ namespace course
 	class Course
 	{
 	public:
-		enum Etat { ARRET = 0, REFERENCE, ATTENTE, EN_COURSE, TERMINEE };
+		enum Etat { ARRET = 0, REFERENCE, ATTENTE, EN_COURSE, TERMINEE, QUALIF, GRILLE };   // 3.1 : QUALIF, GRILLE
 
 		// Prépare la grille. refTour = meilleur tour du joueur sur la piste (s) ; 0 = à faire d'abord.
 		// graineGrille != 0 : noms et rythmes fixés par cette graine (championnat), seuls les tours changent.
-		void preparer(int nbPilotes, int niveau, int nbTours, float refTour, uint32_t graine, uint32_t graineGrille = 0)
+		// 3.1 : qualif = un tour chrono fixe la grille ; arrete = départ arrêté (demarrerArrete)
+		void preparer(int nbPilotes, int niveau, int nbTours, float refTour, uint32_t graine, uint32_t graineGrille = 0,
+		              bool qualif = false, bool arrete = false)
 		{
+			m_qualif = qualif; m_arrete = arrete; m_grilleJoueur = 0; m_qualifJoueur = 0.0f;
+			m_premierPassage = false; m_holeshot = false; m_annonceHoleshot = false; m_penalite = 0.0f;
 			m_graineGrille = graineGrille;
 			m_nb = std::clamp(nbPilotes, 1, MAX_PILOTES);
 			m_niveau = std::clamp(niveau, 0, NB_NIVEAUX - 1);
@@ -85,8 +101,9 @@ namespace course
 			m_graine = graine;
 			m_ref = refTour > 5.0f && std::isfinite(refTour) ? refTour : 0.0f;
 			m_horloge = 0.0f; m_toursJoueur = 0; m_tempsLigne = 0.0f;
-			m_etat = m_ref > 0.0f ? ATTENTE : REFERENCE;
+			m_etat = m_ref > 0.0f ? (m_qualif ? QUALIF : m_arrete ? GRILLE : ATTENTE) : REFERENCE;
 			if (m_ref > 0.0f) genererGrille();
+			if (m_ref > 0.0f && !m_qualif) grilleSansQualif();
 		}
 		void arreter() { m_etat = ARRET; }
 
@@ -98,16 +115,62 @@ namespace course
 			case REFERENCE:
 				if (tempsTour > 5.0f && std::isfinite(tempsTour)) { m_ref = tempsTour; genererGrille(); }
 				else return false;
-				[[fallthrough]];
+				if (m_qualif) qualifier(tempsTour); else grilleSansQualif();   // 3.1 : le tour de référence sert de qualif
+				if (m_arrete) { m_etat = GRILLE; return true; }
+				lancer(); return true;
+			case QUALIF:   // 3.1
+				if (!(tempsTour > 5.0f && std::isfinite(tempsTour))) return false;
+				qualifier(tempsTour);
+				if (m_arrete) { m_etat = GRILLE; return true; }
+				lancer(); return true;
 			case ATTENTE:
-				m_etat = EN_COURSE; m_horloge = 0.0f; m_toursJoueur = 0; m_tempsLigne = 0.0f;
+				lancer();
 				return true;
 			case EN_COURSE:
+				if (m_premierPassage) {   // 3.1 : départ arrêté : fin du départ, les tours commencent
+					m_premierPassage = false; m_tempsLigne = m_horloge;
+					int devant = 0;
+					for (int i = 0; i < m_nb; ++i) if (m_pilotes[i].debut < m_horloge) ++devant;
+					m_holeshot = devant == 0; m_annonceHoleshot = m_holeshot;
+					return false;
+				}
 				++m_toursJoueur; m_tempsLigne = m_horloge;
 				if (m_toursJoueur >= m_nbTours) { m_tempsFinal = m_horloge; m_etat = TERMINEE; return true; }
 				return false;
 			default: return false;
 			}
+		}
+		// 3.1 : départ arrêté. fraction = part du tour entre l'arrêt et la ligne (0..1),
+		// penalite = départ anticipé (s). Les pilotes virtuels partent en même temps.
+		void demarrerArrete(float fraction, float penalite)
+		{
+			if (m_etat != GRILLE) return;
+			const float f = std::isfinite(fraction) ? std::clamp(fraction, 0.0f, 1.0f) : 0.5f;
+			m_penalite = std::isfinite(penalite) ? std::clamp(penalite, 0.0f, 60.0f) : 0.0f;
+			for (int i = 0; i < m_nb; ++i) {
+				Pilote& p = m_pilotes[i];
+				p.debut = DECALAGE_PLACE * (p.grille - 1) + LANCEMENT + f * p.rythme * 1.02f;
+			}
+			m_etat = EN_COURSE; m_toursJoueur = 0; m_tempsLigne = 0.0f;
+			m_horloge = decalageJoueur() + m_penalite;
+			m_debutPrevu = m_horloge + LANCEMENT + f * m_ref * 1.02f;
+			m_premierPassage = true; m_holeshot = false; m_annonceHoleshot = false;
+		}
+		bool qualif() const { return m_qualif; }
+		bool arrete() const { return m_arrete; }
+		int grilleJoueur() const { return m_grilleJoueur; }
+		float qualifJoueur() const { return m_qualifJoueur; }
+		float penalite() const { return m_penalite; }
+		bool premierPassage() const { return m_premierPassage; }
+		bool holeshot() const { return m_holeshot; }
+		// Annonce du holeshot (une seule fois)
+		bool prendreHoleshot() { const bool h = m_annonceHoleshot; m_annonceHoleshot = false; return h; }
+		// Pole : chrono du premier de la grille (joueur compris)
+		float pole() const
+		{
+			float m = m_qualifJoueur > 0.0f ? m_qualifJoueur : 1e9f;
+			for (int i = 0; i < m_nb; ++i) if (m_pilotes[i].qualif > 0.0f) m = std::min(m, m_pilotes[i].qualif);
+			return m < 1e8f ? m : 0.0f;
 		}
 		// Horloge de la course (le jeu en pause ou au stand : on n'avance pas)
 		void avancer(float dt) { if (m_etat == EN_COURSE && dt > 0.0f && dt < 1.0f) m_horloge += dt; }
@@ -126,12 +189,19 @@ namespace course
 		float progression() const
 		{
 			if (m_etat == TERMINEE) return static_cast<float>(m_nbTours);
+			if (m_premierPassage) return 0.0f;
 			const float f = m_ref > 0.0f ? std::min(0.98f, (m_horloge - m_tempsLigne) / (m_ref * 1.03f)) : 0.0f;
 			return static_cast<float>(m_toursJoueur) + std::max(0.0f, f);
 		}
 		// Place du joueur (1 = premier) parmi nb+1
 		int place() const
 		{
+			if (m_etat == GRILLE || m_etat == QUALIF) return m_grilleJoueur > 0 ? m_grilleJoueur : m_nb + 1;   // 3.1
+			if (m_premierPassage) {   // 3.1 : pendant le départ, d'après l'heure prévue à la ligne
+				int devant = 0;
+				for (int i = 0; i < m_nb; ++i) if (m_pilotes[i].debut < m_debutPrevu) ++devant;
+				return devant + 1;
+			}
 			const float p = progression(), t = m_etat == TERMINEE ? m_tempsFinal : m_horloge;
 			int devant = 0;
 			for (int i = 0; i < m_nb; ++i) if (m_pilotes[i].tempsA(p, m_nbTours) < t) ++devant;
@@ -145,7 +215,7 @@ namespace course
 		int classement(Ligne* l, int max) const
 		{
 			int n = 0;
-			for (int i = 0; i < m_nb && n < max; ++i) l[n++] = Ligne{0, m_pilotes[i].nom, m_pilotes[i].cumul[m_nbTours], false, i};
+			for (int i = 0; i < m_nb && n < max; ++i) l[n++] = Ligne{0, m_pilotes[i].nom, m_pilotes[i].debut + m_pilotes[i].cumul[m_nbTours], false, i};
 			if (n < max) l[n++] = Ligne{0, nullptr, m_tempsFinal, true};
 			std::sort(l, l + n, [](const Ligne& a, const Ligne& b) { return a.temps < b.temps; });
 			for (int i = 0; i < n; ++i) l[i].place = i + 1;
@@ -160,7 +230,48 @@ namespace course
 			return static_cast<int>(std::lround(PRIME_PLACE[p] * PRIME_NIVEAU[m_niveau] * taille * longueur));
 		}
 
+		// 3.1 : grille de qualification triée (joueur compris) ; retourne le nombre de lignes
+		int grilleQualif(Ligne* l, int max) const
+		{
+			int n = 0;
+			for (int i = 0; i < m_nb && n < max; ++i) l[n++] = Ligne{m_pilotes[i].grille, m_pilotes[i].nom, m_pilotes[i].qualif, false, i};
+			if (n < max) l[n++] = Ligne{m_grilleJoueur, nullptr, m_qualifJoueur, true};
+			std::sort(l, l + n, [](const Ligne& a, const Ligne& b) { return a.place < b.place; });
+			return n;
+		}
+
 	private:
+		float decalageJoueur() const { return m_grilleJoueur > 0 ? DECALAGE_PLACE * (m_grilleJoueur - 1) : 0.0f; }
+		void lancer()
+		{
+			// Départ lancé : avec une grille (qualif), chacun garde son retard de grille
+			for (int i = 0; i < m_nb; ++i) m_pilotes[i].debut = m_qualif && m_pilotes[i].grille > 0 ? DECALAGE_PLACE * (m_pilotes[i].grille - 1) : 0.0f;
+			m_etat = EN_COURSE; m_toursJoueur = 0; m_premierPassage = false;
+			m_horloge = m_qualif ? decalageJoueur() : 0.0f; m_tempsLigne = m_horloge;
+		}
+		// Chronos de qualif des pilotes virtuels (un peu plus vite que leur rythme de course) et grille
+		void qualifier(float tempsJoueur)
+		{
+			Hasard h(m_graine * 2654435761u + 91u);
+			m_qualifJoueur = tempsJoueur;
+			for (int i = 0; i < m_nb; ++i) m_pilotes[i].qualif = m_pilotes[i].rythme * (0.975f + 0.008f * h.normal());
+			for (int i = 0; i < m_nb; ++i) {
+				int g = 1;
+				for (int j = 0; j < m_nb; ++j) if (j != i && (m_pilotes[j].qualif < m_pilotes[i].qualif || (m_pilotes[j].qualif == m_pilotes[i].qualif && j < i))) ++g;
+				if (tempsJoueur <= m_pilotes[i].qualif) ++g;
+				m_pilotes[i].grille = g;
+			}
+			int gj = 1;
+			for (int i = 0; i < m_nb; ++i) if (m_pilotes[i].qualif < tempsJoueur) ++gj;
+			m_grilleJoueur = gj;
+		}
+		// Sans qualif : départ arrêté au milieu de la grille ; pilotes dans l'ordre de leur rythme
+		void grilleSansQualif()
+		{
+			if (!m_arrete) { m_grilleJoueur = 0; for (int i = 0; i < m_nb; ++i) m_pilotes[i].grille = 0; return; }
+			m_grilleJoueur = (m_nb + 2) / 2;
+			for (int i = 0; i < m_nb; ++i) m_pilotes[i].grille = i + 1 >= m_grilleJoueur ? i + 2 : i + 1;
+		}
 		void genererGrille()
 		{
 			Hasard h(m_graine * 2654435761u + 17u);
@@ -178,10 +289,10 @@ namespace course
 				snprintf(p.nom, sizeof(p.nom), "%s", nomPilote(ordre[i]));
 				const float u = m_nb > 1 ? static_cast<float>(i) / (m_nb - 1) : 0.5f;
 				p.rythme = m_ref * (lo + (hi - lo) * u) * (1.0f + 0.005f * (m_graineGrille ? hg.normal() : h.normal()));
-				p.incidents = 0; p.cumul[0] = 0.0f;
+				p.incidents = 0; p.cumul[0] = 0.0f; p.debut = 0.0f; p.qualif = 0.0f; p.grille = 0;
 				for (int k = 0; k < m_nbTours; ++k) {
 					float t = p.rythme * (1.0f + 0.012f * h.normal());
-					if (k == 0) t += 1.5f + 2.0f * h();                 // départ lancé : premier tour un peu plus lent
+					if (k == 0) { const float lent = 1.5f + 2.0f * h(); if (!m_arrete) t += lent; }   // départ lancé : premier tour un peu plus lent
 					const float r = h();
 					if (r < 0.015f) { t += 10.0f + 8.0f * h(); ++p.incidents; }         // chute
 					else if (r < 0.065f) { t += 2.0f + 4.0f * h(); ++p.incidents; }     // faute
@@ -192,10 +303,10 @@ namespace course
 		}
 		int voisin(bool avant, float* ecart) const
 		{
-			const float p = progression(), t = m_horloge;
+			const float p = progression(), t = m_premierPassage ? m_debutPrevu : m_horloge;
 			int meilleur = -1; float e = 1e9f;
 			for (int i = 0; i < m_nb; ++i) {
-				const float d = t - m_pilotes[i].tempsA(p, m_nbTours);   // > 0 : il est passé ici avant toi
+				const float d = t - (m_premierPassage ? m_pilotes[i].debut : m_pilotes[i].tempsA(p, m_nbTours));   // > 0 : il est passé ici avant toi
 				if (avant ? (d > 0.0f && d < e) : (d <= 0.0f && -d < e)) { e = avant ? d : -d; meilleur = i; }
 			}
 			if (ecart) *ecart = meilleur >= 0 ? e : -1.0f;
@@ -207,5 +318,8 @@ namespace course
 		int m_nb = 12, m_niveau = 0, m_nbTours = 8, m_toursJoueur = 0;
 		uint32_t m_graine = 1, m_graineGrille = 0;
 		float m_ref = 0.0f, m_horloge = 0.0f, m_tempsLigne = 0.0f, m_tempsFinal = 0.0f;
+		bool m_qualif = false, m_arrete = false, m_premierPassage = false, m_holeshot = false, m_annonceHoleshot = false;   // 3.1
+		int m_grilleJoueur = 0;
+		float m_qualifJoueur = 0.0f, m_debutPrevu = 0.0f, m_penalite = 0.0f;
 	};
 }

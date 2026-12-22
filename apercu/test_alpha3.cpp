@@ -156,6 +156,7 @@ int main(){
     }
     {   // 3.1 : pilotes virtuels dans le mod : préparation à la sortie du stand, départ lancé, arrivée et prime
         g_cfg.actif = 1; g_cfg.economie = 1; g_cfg.courseVirtuelle = true; g_cfg.coursePilotes = 8; g_cfg.courseNiveau = 0; g_cfg.courseTours = 2;
+        g_cfg.courseQualif = false; g_cfg.courseDepart = 0;   // départ lancé sans qualif (le week-end complet est testé plus bas)
         g_meilleurTour = 100.0f; g_course.arreter();
         preparerCourseVirtuelle();
         assert(g_course.etat() == course::Course::ATTENTE && g_course.nbPilotes() == 8);
@@ -191,8 +192,42 @@ int main(){
         g_cfg.courseVirtuelle = false; g_course.arreter(); g_cfg.economie = 0; g_credits = 0; g_finClassementCourse = 0;
         std::cout << "OK: virtual riders race (rolling start, reference lap, finish, prize, abandon, best lap).\n";
     }
+    {   // 3.1 : week-end de course : qualif, grille gardée au stand, panneaux 15 et 5, holeshot ; départ anticipé
+        g_cfg.actif = 1; g_cfg.economie = 1; g_cfg.courseVirtuelle = true; g_cfg.coursePilotes = 8; g_cfg.courseNiveau = 0; g_cfg.courseTours = 2;
+        g_cfg.courseQualif = true; g_cfg.courseDepart = 1;
+        g_meilleurTour = 100.0f; g_course.arreter(); g_champ.arreter();
+        preparerCourseVirtuelle();
+        assert(g_course.etat() == course::Course::QUALIF && g_finTitre > GetTickCount64());
+        tourCourseVirtuelle(150000, true); assert(g_course.etat() == course::Course::QUALIF);   // tour de sortie
+        tourCourseVirtuelle(80000, false); assert(g_course.etat() == course::Course::QUALIF);   // tour non valable
+        tourCourseVirtuelle(80000, true);
+        assert(g_course.etat() == course::Course::GRILLE && g_course.grilleJoueur() == 1);
+        RunDeinit(); RunStart();                                   // passage au stand : la grille est gardée
+        assert(g_course.etat() == course::Course::GRILLE);
+        g_enPiste = true; g_vitesse = 0.0f; g_posPiste = 0.75f;
+        const int h0 = g_holeshots, c0 = g_credits;
+        g_fakeTick += 100; suivreDepart(); g_fakeTick += 1100; suivreDepart(); assert(g_depPhase == 1);   // panneau 15
+        g_vitesse = 3.0f; suivreDepart(); assert(g_depPhase == 0);                                         // bouger : on recommence
+        g_vitesse = 0.0f; suivreDepart(); g_fakeTick += 1100; suivreDepart(); assert(g_depPhase == 1);
+        g_fakeTick += 10100; suivreDepart(); assert(g_depPhase == 2 && g_depChute >= g_fakeTick + 1000 && g_depChute <= g_fakeTick + 4000);   // panneau 5
+        g_nq = g_ns = 0; dessinerDepart(); assert(g_nq > 0 && g_ns > 0);
+        g_fakeTick = g_depChute; suivreDepart();
+        assert(g_course.etat() == course::Course::EN_COURSE && g_course.premierPassage() && g_course.penalite() == 0.0f);
+        for (int k = 0; k < 200; ++k) g_course.avancer(0.1f);     // 20 s pour le quart de tour jusqu'à la ligne
+        tourCourseVirtuelle(20000, true);
+        assert(g_holeshots == h0 + 1 && g_credits == c0 + PRIME_HOLESHOT && g_course.tourJoueur() == 1);
+        // Départ anticipé : bouger pendant le panneau 5
+        g_course.arreter(); g_meilleurTour = 100.0f; preparerCourseVirtuelle();
+        tourCourseVirtuelle(150000, true); tourCourseVirtuelle(130000, true); assert(g_course.etat() == course::Course::GRILLE);
+        g_vitesse = 0.0f; g_fakeTick += 100; suivreDepart(); g_fakeTick += 1100; suivreDepart(); g_fakeTick += 10100; suivreDepart(); assert(g_depPhase == 2);
+        g_vitesse = 3.0f; suivreDepart();
+        assert(g_course.etat() == course::Course::EN_COURSE && g_course.penalite() == 5.0f);
+        g_course.arreter(); g_cfg.courseVirtuelle = false; g_cfg.economie = 0; g_credits = 0; g_enPiste = false; g_vitesse = 0.0f; g_posPiste = -1.0f;
+        std::cout << "OK: race weekend (qualifying, grid kept in the pits, 15 / 5 boards, holeshot, jump start).\n";
+    }
     {   // 3.1 : championnat virtuel dans le mod : une course = une manche, prime de fin
         g_cfg.actif = 1; g_cfg.economie = 1; g_cfg.courseVirtuelle = false; g_cfg.coursePilotes = 8; g_cfg.courseNiveau = 0; g_cfg.courseTours = 2;
+        g_cfg.courseQualif = false; g_cfg.courseDepart = 0;
         g_champ.arreter(); g_budgetVerse = false; g_budgetChoix = 2; const int c0 = g_credits;
         modifierElement(EL_CHAMP_VIRTUEL, 1);
         assert(g_champ.manches == 4 && g_champ.nb == 8 && g_cfg.courseVirtuelle);
@@ -202,6 +237,10 @@ int main(){
         modifierElement(EL_CHAMP_VIRTUEL, -1); modifierElement(EL_CHAMP_VIRTUEL, -1);
         assert(g_champ.manches == champ::MANCHES[champ::NB_CHOIX - 1]);
         g_champ.demarrer(1, 8, 0, 77);
+        g_equipe = equipes::Carriere{}; g_palm = palmares::Palmares{};
+        modifierElement(EL_EQUIPE_0 + 1, 1); assert(!g_equipe.c.actif());     // réputation insuffisante
+        modifierElement(EL_EQUIPE_0, 1); assert(g_equipe.c.equipe == 0);       // signé
+        assert(prixPiece(0, QUALITE_STANDARD) < prixPieceBase(0, QUALITE_STANDARD));
         g_meilleurTour = 100.0f; g_course.arreter(); preparerCourseVirtuelle();
         for (int i = 0; i < 8; ++i) assert(!strcmp(g_course.pilote(i).nom, g_champ.nom(i)));
         tourCourseVirtuelle(130000, true);
@@ -211,7 +250,19 @@ int main(){
         for (int k = 0; k < 950; ++k) g_course.avancer(0.1f);
         tourCourseVirtuelle(95000, true);   // arrivée : 1re manche et fin du championnat
         assert(g_champ.fini() && g_champ.courue == 1 && g_champ.points[8] == 25 && g_champ.rangJoueur() == 1);
-        assert(g_credits == credits + g_primeCourse + champ::PRIME_FIN[0]);
+        assert(g_credits == credits + g_primeCourse + champ::PRIME_FIN[0] + equipes::EQUIPES[0].salaire + equipes::EQUIPES[0].prime);
+        assert(g_palm.n == 1 && g_palm.s[0].rang == 1 && g_palm.s[0].equipe == 0 && g_palm.titres() == 1);
+        assert(!g_equipe.c.actif() && g_equipe.etoiles == 3 && g_finTitre > GetTickCount64());   // champion Amateur : 3 étoiles
+        changerOnglet(ONGLET_EQUIPE); g_nq = g_ns = 0; dessinerMenu(0, 0, false); assert(remplirEquipe() >= 8);
+        changerOnglet(ONGLET_PALMARES); g_nq = g_ns = 0; dessinerMenu(0, 0, false); assert(remplirPalmares() >= 5);
+        {
+            char dossierAvant[MAX_PATH]; snprintf(dossierAvant, sizeof dossierAvant, "%s", g_dossier); snprintf(g_dossier, sizeof g_dossier, ".");
+            const bool ok = exporterPalmares(); assert(ok);
+            char ch[MAX_PATH]; snprintf(ch, sizeof ch, "%s\\%s", g_dossier, L("MXB_Race_Team_palmares.txt", "MXB_Race_Team_honours.txt"));
+            FILE* f = fopen(ch, "r"); assert(f); char l1[256]; assert(fgets(l1, sizeof l1, f)); fclose(f); remove(ch);
+            snprintf(g_dossier, sizeof g_dossier, "%s", dossierAvant);
+        }
+        g_equipe = equipes::Carriere{}; g_palm = palmares::Palmares{};
         assert(!g_budgetVerse);   // championnat fini : le prochain aura son budget
         changerOnglet(ONGLET_CHAMP); g_nq = g_ns = 0; dessinerMenu(0, 0, false); geom(MENU_X, MENU_Y, MENU_L, hauteurMenu());
         assert(remplirChampionnat() >= 10);

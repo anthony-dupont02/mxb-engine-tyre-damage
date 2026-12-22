@@ -13,6 +13,8 @@
 #include "rodage.h"
 #include "pression.h"
 #include "course_virtuelle.h"
+#include "equipes.h"
+#include "palmares.h"
 #include "sponsors.h"
 #include "championnat.h"
 #include "zone_reparation.h"
@@ -388,6 +390,78 @@ int main()
 		Course a, b; a.preparer(10, NIVEAU_PRO, 5, 80.0f, 42); b.preparer(10, NIVEAU_PRO, 5, 80.0f, 42);
 		for (int i = 0; i < 10; ++i) VERIFIER(a.pilote(i).cumul[5] == b.pilote(i).cumul[5]);
 		printf("Course virtuelle : OK\n");
+	}
+	// 21j. 3.1 : qualifications, grille, départ arrêté, holeshot, départ anticipé
+	{
+		using namespace course;
+		// Qualif + départ lancé : la qualif fixe la grille, chaque place coûte DECALAGE_PLACE
+		Course q; q.preparer(8, NIVEAU_PRO, 3, 100.0f, 5, 0, true, false);
+		VERIFIER(q.etat() == Course::QUALIF && q.qualif() && !q.arrete());
+		VERIFIER(!q.ligne(1.0f) && q.etat() == Course::QUALIF);          // tour non valable
+		VERIFIER(q.ligne(200.0f) && q.etat() == Course::EN_COURSE);     // très lent : dernier sur la grille
+		VERIFIER(q.grilleJoueur() == 9 && std::fabs(q.horloge() - 8 * DECALAGE_PLACE) < 0.01f && q.qualifJoueur() == 200.0f);
+		bool vu[10] = {}; vu[q.grilleJoueur()] = true;
+		for (int i = 0; i < 8; ++i) { const int g = q.pilote(i).grille; VERIFIER(g >= 1 && g <= 9 && !vu[g]); vu[g] = true; VERIFIER(std::fabs(q.pilote(i).debut - DECALAGE_PLACE * (g - 1)) < 0.01f); }
+		Ligne gq[MAX_PILOTES + 1]; VERIFIER(q.grilleQualif(gq, MAX_PILOTES + 1) == 9 && gq[8].joueur && gq[0].place == 1 && q.pole() > 0.0f && q.pole() < 200.0f);
+		Course p; p.preparer(8, NIVEAU_PRO, 3, 100.0f, 5, 0, true, false);
+		VERIFIER(p.ligne(60.0f) && p.grilleJoueur() == 1 && p.horloge() == 0.0f);   // très rapide : pole
+		// Sans référence : le tour de référence sert de qualif
+		Course r; r.preparer(8, NIVEAU_PRO, 3, 0.0f, 5, 0, true, true);
+		VERIFIER(r.etat() == Course::REFERENCE && r.ligne(100.0f) && r.etat() == Course::GRILLE && r.grilleJoueur() >= 1);
+		// Départ arrêté : on attend sur la grille, le passage de la ligne ne lance rien
+		Course a; a.preparer(8, NIVEAU_AMATEUR, 2, 100.0f, 9, 0, true, true);
+		VERIFIER(a.ligne(80.0f) && a.etat() == Course::GRILLE && a.grilleJoueur() == 1);
+		VERIFIER(!a.ligne(80.0f) && a.etat() == Course::GRILLE && a.place() == 1);
+		a.demarrerArrete(0.25f, 0.0f);
+		VERIFIER(a.etat() == Course::EN_COURSE && a.premierPassage() && a.tourJoueur() == 1);
+		for (int i = 0; i < 8; ++i) VERIFIER(a.pilote(i).debut > LANCEMENT + 0.25f * 100.0f);
+		for (int k = 0; k < 200; ++k) a.avancer(0.1f);                    // 20 s jusqu'à la ligne : devant tout le monde
+		VERIFIER(!a.ligne(20.0f) && !a.premierPassage() && a.holeshot() && a.prendreHoleshot() && !a.prendreHoleshot());
+		VERIFIER(a.tourJoueur() == 1);                                    // le départ n'est pas un tour
+		for (int k = 0; k < 850; ++k) a.avancer(0.1f);
+		VERIFIER(!a.ligne(85.0f));
+		for (int k = 0; k < 850; ++k) a.avancer(0.1f);
+		VERIFIER(a.ligne(85.0f) && a.etat() == Course::TERMINEE);
+		Ligne l[MAX_PILOTES + 1]; const int n = a.classement(l, MAX_PILOTES + 1);
+		VERIFIER(n == 9 && l[0].joueur);
+		for (int i = 1; i < n; ++i) VERIFIER(l[i].temps >= l[i - 1].temps);
+		// Départ anticipé : +5 s ; dernier de la grille : pas de holeshot
+		Course b; b.preparer(8, NIVEAU_PRO, 2, 100.0f, 9, 0, true, true);
+		VERIFIER(b.ligne(130.0f) && b.grilleJoueur() == 9);
+		b.demarrerArrete(0.5f, 5.0f);
+		VERIFIER(std::fabs(b.horloge() - (8 * DECALAGE_PLACE + 5.0f)) < 0.01f && b.penalite() == 5.0f && b.place() == 9);
+		for (int k = 0; k < 520; ++k) b.avancer(0.1f);
+		VERIFIER(!b.ligne(52.0f) && !b.holeshot());
+		// Rien à démarrer hors de la grille
+		Course c; c.preparer(8, NIVEAU_PRO, 2, 100.0f, 9); c.demarrerArrete(0.5f, 0.0f);
+		VERIFIER(c.etat() == Course::ATTENTE && c.grilleJoueur() == 0);
+		printf("Qualifs et départ arrêté : OK\n");
+	}
+	// 21k. 3.1 : contrats d'équipe (réputation, remise, objectif) et palmarès
+	{
+		using namespace equipes;
+		Carriere c;
+		VERIFIER(c.etoiles == 0 && c.accessible(0) && !c.accessible(1) && !c.signer(4) && c.prix(100) == 100);
+		VERIFIER(c.signer(0) && c.c.actif() && c.c.salaire() == EQUIPES[0].salaire && c.prix(100) == 90 && c.prix(1) >= 1);
+		// Objectif top 10 atteint (5e en Pro) : prime, réputation 1 + 1 = 2, contrat fini
+		bool ok = false;
+		VERIFIER(c.finChampionnat(5, 1, &ok) == EQUIPES[0].prime && ok && c.etoiles == 2 && !c.c.actif());
+		VERIFIER(c.accessible(2) && !c.accessible(3) && c.signer(2));
+		// Objectif top 3 raté (8e) : pas de prime, une étoile de moins
+		VERIFIER(c.finChampionnat(8, 2, &ok) == 0 && !ok && c.etoiles == 1);
+		// Champion Élite sans équipe : 5 étoiles
+		VERIFIER(c.finChampionnat(1, 2) == 0 && c.etoiles == 5 && c.accessible(NB_EQUIPES - 1));
+		VERIFIER(etoilesResultat(20, 2) == 0 && etoilesResultat(1, 0) == 3);
+		using namespace palmares;
+		Palmares p;
+		for (int i = 0; i < 25; ++i) { palmares::Saison x; x.manches = 6; x.rang = i % 3 == 0 ? 1 : 4; x.victoires = 2; p.ajouter(x); }
+		VERIFIER(p.n == MAX && p.total == 25 && p.s[0].numero == 25 && p.s[MAX - 1].numero == 6);
+		VERIFIER(p.titres() == 7 && p.victoires() == 40 && p.meilleurRang() == 1);
+		char b[96]; palmares::Saison y; y.numero = 3; y.niveau = 2; y.manches = 8; y.pilotes = 13; y.rang = 2; y.points = 150; y.victoires = 3; y.podiums = 5; y.holeshots = 2; y.equipe = 1;
+		palmares::ecrire(y, b, sizeof(b)); palmares::Saison z;
+		VERIFIER(palmares::lire(b, z) && z.numero == 3 && z.niveau == 2 && z.rang == 2 && z.points == 150 && z.holeshots == 2 && z.equipe == 1);
+		VERIFIER(!palmares::lire("1|2|3", z) && !palmares::lire("", z));
+		printf("Equipes et palmares : OK\n");
 	}
 	// 21i. 3.1 : calendrier du championnat (une piste par manche)
 	{
