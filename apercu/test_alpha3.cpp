@@ -258,8 +258,8 @@ int main(){
             ecrireResumeMenu();
             char ch[MAX_PATH], v[200]; snprintf(ch, sizeof ch, "%s\\mxb_race_team_menu.ini", g_dossier);
             GetPrivateProfileStringA("fr", "l0", "", v, sizeof v, ch); assert(strstr(v, "Championnat fini"));
-            GetPrivateProfileStringA("en", "l4", "", v, sizeof v, ch); assert(strstr(v, "1 title"));
-            GetPrivateProfileStringA("fr", "l3", "", v, sizeof v, ch); assert(strstr(v, "Reputation 3 / 5"));
+            GetPrivateProfileStringA("en", "l2", "", v, sizeof v, ch); assert(strstr(v, "Team: privateer"));
+            GetPrivateProfileStringA("fr", "l3", "", v, sizeof v, ch); assert(strstr(v, "proposee en arrivant"));
             remove(ch); snprintf(g_dossier, sizeof g_dossier, "%s", da);
         }
         changerOnglet(ONGLET_EQUIPE); g_nq = g_ns = 0; dessinerMenu(0, 0, false); assert(remplirEquipe() >= 8);
@@ -339,30 +339,26 @@ int main(){
         g_cfg.actif = 1; g_cfg.economie = 0; g_cfg.coursePilotes = 6; g_cfg.courseNiveau = 0; g_cfg.courseTours = 2;
         g_champ.arreter(); g_cal = calendrier::Calendrier{};
         modifierElement(EL_CHAMP_VIRTUEL, 1);                    // 4 manches
-        assert(ligneVisible(EL_CAL_MODE) && !ligneVisible(EL_CAL_PISTE));
-        modifierElement(EL_CAL_MODE, 1);                          // mes pistes : rempli au hasard
-        assert(g_cal.pistes && ligneVisible(EL_CAL_PISTE) && g_cal.pour(0)[0] && g_cal.pour(3)[0]);
-        g_cal.fixer(0, "Sable");
-        g_meilleurTour = 100.0f; g_course.arreter(); preparerCourseVirtuelle();   // sur Widowmaker : ne compte pas
-        assert(!g_courseCompte);
-        tourCourseVirtuelle(130000, true);
-        for (int t = 0; t < 2; ++t) { for (int k = 0; k < 950; ++k) g_course.avancer(0.1f); tourCourseVirtuelle(95000, true); }
-        assert(g_champ.courue == 0);
-        snprintf(g_event.m_szTrackID, sizeof g_event.m_szTrackID, "sable");   // la bonne piste (casse indifférente)
-        g_course.arreter(); preparerCourseVirtuelle(); assert(g_courseCompte);
+        assert(!ligneVisible(EL_CAL_MODE) && !ligneVisible(EL_CAL_PISTE) && !g_cal.pistes);   // calendrier retiré
+        // Arrivée sur la piste : « Commencer la course ? » (championnat en cours, option course coupée)
+        g_cfg.courseVirtuelle = false; g_cfg.courseQualif = false; g_cfg.courseDepart = 0; g_meilleurTour = 100.0f;
+        g_course.arreter(); g_enPiste = true; RunStart();
+        assert(g_question && g_course.etat() == course::Course::ARRET);
+        g_nq = g_ns = 0; dessinerQuestion(0.5f, 0.5f, true); assert(g_nq > 0 && g_ns >= 4);
+        repondreQuestion(false); assert(!g_question && g_course.etat() == course::Course::ARRET);   // non : roulage libre
+        RunDeinit(); RunStart(); assert(g_question);                                            // reposée à la sortie suivante
+        repondreQuestion(true); assert(!g_question && g_course.etat() == course::Course::ATTENTE && g_courseCompte);   // oui : n'importe quelle piste compte
         tourCourseVirtuelle(130000, true);
         for (int t = 0; t < 2; ++t) { for (int k = 0; k < 950; ++k) g_course.avancer(0.1f); tourCourseVirtuelle(95000, true); }
         assert(g_champ.courue == 1 && g_champ.placeManche[0] >= 1);
-        g_calManche = 0; const std::string avant = g_cal.pour(0);
-        modifierElement(EL_CAL_PISTE, 1); assert(g_cal.pour(0) == avant);   // manche courue : figée
-        modifierElement(EL_CAL_HASARD, 1); assert(g_cal.pour(0) == avant);
-        sauverPortefeuille(); calendrier::Calendrier c0 = g_cal; g_cal = calendrier::Calendrier{};
-        chargerPortefeuille(); assert(g_cal.pistes && !strcmp(g_cal.pour(1), c0.pour(1)) && g_champ.placeManche[0] >= 1);
-        changerOnglet(ONGLET_CHAMP); assert(remplirChampionnat() >= 12);
+        g_enMarche = false; g_enPiste = false;
+        sauverPortefeuille(); g_champ.courue = 0;
+        chargerPortefeuille(); assert(g_champ.courue == 1 && !g_cal.pistes);
+        changerOnglet(ONGLET_CHAMP); assert(remplirChampionnat() >= 9);
         for (int lang = 0; lang < NB_LANGUES; ++lang) { g_langue = lang; g_nq = g_ns = 0; dessinerMenu(0, 0, false); geom(MENU_X, MENU_Y, MENU_L, hauteurMenu()); }
         g_langue = 0; g_champ.arreter(); g_cal = calendrier::Calendrier{}; g_cfg.courseVirtuelle = false; g_course.arreter(); g_finClassementCourse = 0; g_cfg.coursePilotes = 12;
         g_event.m_szTrackID[0] = 0; snprintf(g_dossier, sizeof g_dossier, "%s", dossierAvant);
-        std::cout << "OK: championship calendar (tracks from mods/tracks, wrong track not counted, saved).\n";
+        std::cout << "OK: tracks listed, start-the-race question on arrival, any track counts.\n";
     }
     {   // 3.1 : menu v2 : familles, favoris (F), profils, tuiles
         for (int o = 0; o < NB_ONGLETS; ++o) assert(familleDe(o) == (o < ONGLET_CHAMP ? 0 : o < ONGLET_CARRIERE ? 1 : o < ONGLET_FAVORIS ? 2 : 3));

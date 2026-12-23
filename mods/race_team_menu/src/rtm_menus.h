@@ -13,11 +13,11 @@
 
 namespace rtm
 {
-	// Lignes du panneau : 0..6 textes, 10..12 cases (week-end de course, qualifications, départ arrêté)
+	// Lignes du panneau : 0..3 textes, 10..11 cases (qualifications, départ arrêté)
 	constexpr int NB_LIGNES = 20;
-	constexpr int NB_TEXTES = 7, L_CASE0 = 10, NB_CASES = 3;
+	constexpr int NB_TEXTES = 4, L_CASE0 = 10, NB_CASES = 2;
 	constexpr int LARGEUR_MARQUE = 84;     // place réservée dans le texte de chaque ligne
-	constexpr const char* PREFIXE_CASE = "ID_RTM_C";   // cases : ID_RTM_C0 .. ID_RTM_C2
+	constexpr const char* PREFIXE_CASE = "ID_RTM_C";   // cases : ID_RTM_C0 .. ID_RTM_C1
 	inline bool ligneUtilisee(int l) { return (l >= 0 && l < NB_TEXTES) || (l >= L_CASE0 && l < L_CASE0 + NB_CASES); }
 
 	// Marqueur « ~RTM07F~...... » (F = fichier français, E = autres langues)

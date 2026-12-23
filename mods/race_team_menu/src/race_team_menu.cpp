@@ -1,7 +1,7 @@
 // MXB Race Team Menu - plugin MX Bikes séparé (optionnel) - cross6200 - GPL-3.0
 // Ajoute à l'écran SINGLEPLAYER du jeu (choix de la piste avant de rouler) un panneau
 // « RACE TEAM - CHAMPIONNAT » : manche, piste prévue, classement, rival, équipe, palmarès,
-// et trois cases (week-end de course, qualifications, départ arrêté) lues par MXB Race Team.
+// et deux cases (qualifications, départ arrêté) lues par MXB Race Team.
 //
 // Comment (hors de l'API PiBoSo, choix assumé du joueur ; méthode de MXB Garage Info 0.6) :
 //  1. Au lancement, copies des menus du jeu (testsetup.mnu, fichiers de langue .str, ui.pkz) avec
@@ -10,8 +10,8 @@
 //  2. Quand le jeu ouvre ces fichiers (CreateFileA / fopen de mxbikes.exe), il reçoit nos copies.
 //  3. Les lignes contiennent un repère (~RTM03F~....). Un fil séparé le retrouve dans la mémoire
 //     du jeu (hors piste seulement, jamais pendant un chargement) et écrit le vrai texte à sa place.
-//  4. Les cases : quand leur valeur change sous la souris, on change [course] active / qualif /
-//     depart dans mxb_engine_damage.ini (relu par MXB Race Team à chaque épreuve).
+//  4. Les cases : quand leur valeur change sous la souris, on change [course] qualif / depart
+//     dans mxb_engine_damage.ini (relu par MXB Race Team à chaque épreuve).
 // Toute lecture / écriture de la mémoire passe par Read/WriteProcessMemory : une zone libérée
 // entre-temps fait échouer l'appel au lieu de planter le jeu.
 // Pour l'enlever : supprimer plugins\mxb_race_team_menu.dlo.
@@ -308,8 +308,8 @@ namespace
 	HANDLE g_fil = nullptr;
 
 	std::string chemin(const char* nom) { return std::string(g_dossier) + "\\" + nom; }
-	const char* const CLES_CASES[rtm::NB_CASES] = {"active", "qualif", "depart"};
-	const int DEFAUT_CASES[rtm::NB_CASES] = {0, 1, 1};
+	const char* const CLES_CASES[rtm::NB_CASES] = {"qualif", "depart"};
+	const int DEFAUT_CASES[rtm::NB_CASES] = {1, 1};
 	bool caseCochee(int k)
 	{
 		const std::string ini = chemin("mxb_engine_damage.ini");
@@ -329,8 +329,8 @@ namespace
 		}
 		if (t[0].empty()) t[0] = lg ? "Ride once with MXB Race Team to see your championship here" : "Roule une fois avec MXB Race Team pour voir ton championnat ici";
 		static const char* const NOMS[2][rtm::NB_CASES] = {
-			{"Week-end de course (pilotes virtuels, hors ligne)", "Qualifications (1 tour chrono)", "Depart arrete (panneaux 15 et 5)"},
-			{"Race weekend (virtual riders, offline)", "Qualifying (1 timed lap)", "Standing start (15 and 5 boards)"}};
+			{"Qualifications (1 tour chrono)", "Depart arrete (panneaux 15 et 5)"},
+			{"Qualifying (1 timed lap)", "Standing start (15 and 5 boards)"}};
 		for (int k = 0; k < rtm::NB_CASES; ++k)
 			t[static_cast<size_t>(rtm::L_CASE0 + k)] = std::string(caseCochee(k) ? "[X] " : "[ ] ") + NOMS[lg][k];
 		return t;
@@ -351,7 +351,7 @@ namespace
 		return -2;
 	}
 	std::vector<Case> g_cases;
-	uint32_t g_valeurs[rtm::NB_CASES + 1] = {2, 2, 2, 2};   // dernière valeur vue par case (2 = jamais)
+	uint32_t g_valeurs[rtm::NB_CASES + 1] = {2, 2, 2};   // dernière valeur vue par case (2 = jamais)
 	constexpr size_t DECALAGE_VALEUR = 64;  // valeur d'une case du jeu : 64 octets après son nom
 
 	bool copier(void* dst, uintptr_t src, size_t n)

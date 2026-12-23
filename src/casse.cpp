@@ -269,6 +269,18 @@ namespace
 	int g_budgetChoix = 2;
 	bool g_budgetVerse = false;        // versé pour le championnat en cours : pas de nouveau budget avant d'en finir un
 	bool g_courseCompte = true;        // 3.1 : la course en cours compte pour le championnat
+	// 3.1 : calendrier des pistes retiré (le joueur choisit sa piste dans le jeu, chaque manche compte
+	// où qu'il roule). Le code reste, coupé : les anciennes sauvegardes de calendrier sont ignorées.
+	constexpr bool CALENDRIER = false;
+	// 3.1 : question « Commencer la course ? » en arrivant sur la piste
+	bool g_question = false;
+	ULONGLONG g_finQuestion = 0;
+	void repondreQuestion(bool oui);
+	// Boutons de la question (Oui à gauche, Non à droite)
+	constexpr float Q_L = 0.40f, Q_H = 0.165f, Q_X = 0.5f - Q_L / 2.0f, Q_Y = 0.24f, Q_BL = 0.15f, Q_BH = 0.040f;
+	float xBoutonQuestion(bool oui) { return oui ? Q_X + 0.03f : Q_X + Q_L - 0.03f - Q_BL; }
+	float yBoutonsQuestion() { return Q_Y + Q_H - Q_BH - 0.018f; }
+
 	int g_holeshots = 0;               // 3.1 : holeshots de la carrière (départs arrêtés)
 	int g_holeshotsChamp = 0;          // 3.1 : holeshots du championnat en cours
 	equipes::Carriere g_equipe;        // 3.1 : réputation et contrat d'équipe
@@ -2039,7 +2051,7 @@ namespace
 				if (!q) break;
 				++q;
 			}
-			g_cal.pistes = GetPrivateProfileIntA("championnat_virtuel", "calendrier", 0, chemin) != 0;
+			g_cal.pistes = CALENDRIER && GetPrivateProfileIntA("championnat_virtuel", "calendrier", 0, chemin) != 0;
 			g_budgetChoix = std::clamp(static_cast<int>(GetPrivateProfileIntA("championnat_virtuel", "budget", 2, chemin)), 0, NB_BUDGETS - 1);
 			g_budgetVerse = GetPrivateProfileIntA("championnat_virtuel", "budget_verse", 0, chemin) != 0;
 			g_holeshots = std::clamp(static_cast<int>(GetPrivateProfileIntA("championnat_virtuel", "holeshots", 0, chemin)), 0, 100000);   // 3.1
@@ -3250,8 +3262,8 @@ namespace
 	bool ligneVisible(int e)
 	{
 		if (estFavoriLigne(e)) return e - EL_FAV_0 < g_nbFavoris;   // 3.1
-		if (e == EL_CAL_MODE) return g_champ.actif();                // 3.1 : calendrier du championnat
-		if (e == EL_CAL_MANCHE || e == EL_CAL_PISTE || e == EL_CAL_HASARD) return g_champ.actif() && g_cal.pistes;
+		if (e == EL_CAL_MODE) return CALENDRIER && g_champ.actif();   // 3.1 : calendrier du championnat (retiré)
+		if (e == EL_CAL_MANCHE || e == EL_CAL_PISTE || e == EL_CAL_HASARD) return CALENDRIER && g_champ.actif() && g_cal.pistes;
 		if (e >= EL_RIDE_VISIBLE && e <= EL_ALERT_OPACITY) return g_cfg.hudUnique == 0;
 		if (e == EL_DETAILS_MECA) return g_cfg.hudUnique != 3;
 		return true;
@@ -5733,38 +5745,32 @@ namespace
 	{
 		if (!g_dossier[0]) return;
 		char chemin[MAX_PATH]; snprintf(chemin, sizeof(chemin), "%s\\mxb_race_team_menu.ini", g_dossier);
-		static const char* const NIV[2][course::NB_NIVEAUX] = {{"Amateur", "Pro", "Elite"}, {"Amateur", "Pro", "Elite"}};
+		static const char* const NIV[course::NB_NIVEAUX] = {"Amateur", "Pro", "Elite"};
 		for (int lg = 0; lg < 2; ++lg) {
 			const bool fr = lg == 0;
-			char l[7][160] = {};
+			char l[4][160] = {};
 			if (g_champ.enCours()) {
 				snprintf(l[0], sizeof(l[0]), fr ? "Manche %d / %d  -  %s, %d pilotes, %d tours" : "Round %d / %d  -  %s, %d riders, %d laps",
-				         g_champ.courue + 1, g_champ.manches, NIV[lg][std::clamp(g_champ.niveau, 0, course::NB_NIVEAUX - 1)], g_champ.nb + 1, g_cfg.courseTours);
-				const char* piste = g_cal.pistes ? g_cal.pour(g_champ.courue) : "";
-				if (piste[0]) snprintf(l[1], sizeof(l[1]), fr ? "Piste prevue : %.60s" : "Planned track: %.60s", piste);
-				else snprintf(l[1], sizeof(l[1]), "%s", fr ? "Piste : au choix" : "Track: any");
+				         g_champ.courue + 1, g_champ.manches, NIV[std::clamp(g_champ.niveau, 0, course::NB_NIVEAUX - 1)], g_champ.nb + 1, g_cfg.courseTours);
 				if (g_champ.courue > 0) {
 					int ec = 0; const int rv = rivalChampionnat(&ec);
 					const int rang = g_champ.rangJoueur();
-					if (rv >= 0) snprintf(l[2], sizeof(l[2]), fr ? "Au general : %de (%d pts)  -  Rival : %s (%+d pts)" : "Standings: P%d (%d pts)  -  Rival: %s (%+d pts)",
+					if (rv >= 0) snprintf(l[1], sizeof(l[1]), fr ? "Au general : %de (%d pts)  -  Rival : %s (%+d pts)" : "Standings: P%d (%d pts)  -  Rival: %s (%+d pts)",
 					                      rang, g_champ.points[g_champ.nb], g_champ.nom(rv), ec);
-					else snprintf(l[2], sizeof(l[2]), fr ? "Au general : %de (%d pts)" : "Standings: P%d (%d pts)", rang, g_champ.points[g_champ.nb]);
-				} else snprintf(l[2], sizeof(l[2]), "%s", fr ? "Au general : premiere manche a courir" : "Standings: first round to race");
+					else snprintf(l[1], sizeof(l[1]), fr ? "Au general : %de (%d pts)" : "Standings: P%d (%d pts)", rang, g_champ.points[g_champ.nb]);
+				} else snprintf(l[1], sizeof(l[1]), "%s", fr ? "Au general : premiere manche a courir" : "Standings: first round to race");
 			} else if (g_champ.fini()) {
-				snprintf(l[0], sizeof(l[0]), fr ? "Championnat fini : %de  -  lance le suivant en piste (Ctrl+F8 > COURSE)" : "Championship over: P%d  -  start the next one on track (Ctrl+F8 > RACING)", g_champ.rangJoueur());
-			} else snprintf(l[0], sizeof(l[0]), "%s", fr ? "Pas de championnat : lance-le en piste (Ctrl+F8 > COURSE > CHAMPIONNAT)" : "No championship: start it on track (Ctrl+F8 > RACING > CHAMPIONSHIP)");
-			if (g_equipe.c.actif()) {
-				const equipes::Equipe& q = *g_equipe.c.e();
-				if (q.objectif == 1) snprintf(l[3], sizeof(l[3]), fr ? "Equipe : %s (objectif le titre)  -  Reputation %d / 5" : "Team: %s (goal: the title)  -  Reputation %d / 5", q.nom, g_equipe.etoiles);
-				else snprintf(l[3], sizeof(l[3]), fr ? "Equipe : %s (objectif top %d)  -  Reputation %d / 5" : "Team: %s (goal: top %d)  -  Reputation %d / 5", q.nom, q.objectif, g_equipe.etoiles);
-			} else snprintf(l[3], sizeof(l[3]), fr ? "Equipe : pilote prive  -  Reputation %d / 5" : "Team: privateer  -  Reputation %d / 5", g_equipe.etoiles);
-			snprintf(l[4], sizeof(l[4]), fr ? "Palmares : %d titre(s), %d championnat(s) fini(s), %d holeshot(s)" : "Honours: %d title(s), %d championship(s) finished, %d holeshot(s)",
-			         g_palm.titres(), g_palm.total, g_holeshots);
-			if (g_cfg.economie) snprintf(l[5], sizeof(l[5]), fr ? "Credits : %d" : "Credits: %d", g_credits);
-			else snprintf(l[5], sizeof(l[5]), "%s", fr ? "Economie coupee (pas de credits)" : "Economy off (no credits)");
-			if (g_champ.enCours() && g_cal.pistes && g_cal.pour(g_champ.courue)[0]) snprintf(l[6], sizeof(l[6]), "%s", fr ? "Choisis la piste prevue dans la liste, puis Start" : "Pick the planned track in the list, then Start");
-			else snprintf(l[6], sizeof(l[6]), "%s", fr ? "Choisis une piste dans la liste, puis Start" : "Pick a track in the list, then Start");
-			for (int i = 0; i < 7; ++i) {
+				snprintf(l[0], sizeof(l[0]), fr ? "Championnat fini : %de" : "Championship over: P%d", g_champ.rangJoueur());
+				snprintf(l[1], sizeof(l[1]), "%s", fr ? "Nouveau championnat : en piste, Ctrl+F8 > COURSE" : "New championship: on track, Ctrl+F8 > RACING");
+			} else {
+				snprintf(l[0], sizeof(l[0]), "%s", fr ? "Pas de championnat en cours" : "No championship in progress");
+				snprintf(l[1], sizeof(l[1]), "%s", fr ? "Pour en lancer un : en piste, Ctrl+F8 > COURSE" : "To start one: on track, Ctrl+F8 > RACING");
+			}
+			const char* eq = g_equipe.c.actif() ? g_equipe.c.e()->nom : (fr ? "pilote prive" : "privateer");
+			if (g_cfg.economie) snprintf(l[2], sizeof(l[2]), fr ? "Equipe : %s  -  Credits : %d" : "Team: %s  -  Credits: %d", eq, g_credits);
+			else snprintf(l[2], sizeof(l[2]), fr ? "Equipe : %s" : "Team: %s", eq);
+			snprintf(l[3], sizeof(l[3]), "%s", fr ? "Choisis ta piste et Lancer : la course te sera proposee en arrivant" : "Pick your track and Start: the race will be offered when you arrive");
+			for (int i = 0; i < 4; ++i) {
 				char cle[8]; snprintf(cle, sizeof(cle), "l%d", i);
 				WritePrivateProfileStringA(fr ? "fr" : "en", cle, l[i], chemin);
 			}
@@ -6687,6 +6693,19 @@ namespace
 			else afficherMessage(L("FATIGUE PILOTE DÉSACTIVÉE", "RIDER FATIGUE OFF"), ATTENTION, 2000);
 			return;
 		}
+		if (g_question) {   // 3.1 : « Commencer la course ? »
+			if (GetTickCount64() >= g_finQuestion) { repondreQuestion(false); return; }
+			if (vientDetreAppuyee(VK_RETURN) || vientDetreAppuyee('O') || vientDetreAppuyee('Y')) { repondreQuestion(true); return; }
+			if (vientDetreAppuyee(VK_BACK) || vientDetreAppuyee('N')) { repondreQuestion(false); return; }
+			float mx = 0.0f, my = 0.0f;
+			if (vientDetreAppuyee(VK_LBUTTON) && sourisNormalisee(mx, my)) {
+				const float yb = yBoutonsQuestion();
+				for (int k = 0; k < 2; ++k) {
+					const float xb = xBoutonQuestion(k == 0);
+					if (mx >= xb && mx <= xb + Q_BL && my >= yb && my <= yb + Q_BH) { repondreQuestion(k == 0); return; }
+				}
+			}
+		}
 		if (raccourciDeclenche(g_cfg.toucheMenu)) {
 			g_menuOuvert = !g_menuOuvert;
 			g_finPanneauBilan = 0;
@@ -6960,15 +6979,16 @@ namespace
 			afficherTitre(L("GRILLE DE DÉPART", "STARTING GRID"), sous, ACCENT, 6000);
 		}
 	}
-	void preparerCourseVirtuelle()
+	// 3.1 : force = le joueur a répondu Oui à « Commencer la course ? »
+	void preparerCourseVirtuelle(bool force = false)
 	{
 		g_toursDepuisDepart = 0;
-		if (!g_cfg.courseVirtuelle || !g_cfg.actif || enLigne()) { g_course.arreter(); return; }
+		if ((!g_cfg.courseVirtuelle && !force) || !g_cfg.actif || enLigne()) { g_course.arreter(); return; }
 		if (g_course.etat() == course::Course::EN_COURSE) return;
 		if (g_course.etat() == course::Course::QUALIF || g_course.etat() == course::Course::GRILLE) { annoncerEtape(); return; }   // 3.1 : on reprend où on en était
 		g_courseCompte = true;
 		char cleP[128]; clePiste(cleP, sizeof(cleP));
-		if (g_champ.enCours() && !g_cal.accepte(g_champ.courue, cleP)) g_courseCompte = false;   // 3.1 : pas la piste de la manche
+		if (CALENDRIER && g_champ.enCours() && !g_cal.accepte(g_champ.courue, cleP)) g_courseCompte = false;   // 3.1 : pas la piste de la manche
 		if (g_champ.enCours() && g_courseCompte)   // 3.1 : mêmes rivaux à chaque manche
 			g_course.preparer(g_champ.nb, g_champ.niveau, g_cfg.courseTours, g_meilleurTour, static_cast<uint32_t>(GetTickCount64()), g_champ.graine, g_cfg.courseQualif, g_cfg.courseDepart != 0);
 		else g_course.preparer(g_cfg.coursePilotes, g_cfg.courseNiveau, g_cfg.courseTours, g_meilleurTour, static_cast<uint32_t>(GetTickCount64()), 0, g_cfg.courseQualif, g_cfg.courseDepart != 0);
@@ -6982,6 +7002,58 @@ namespace
 		} else if (g_course.etat() == course::Course::ATTENTE) afficherMessage(msg, ACCENT, 6000);
 		else annoncerEtape();   // 3.1 : qualifs, tour chrono ou grille
 		journal("Course virtuelle préparée : %d pilotes, niveau %d, %d tours, référence %.2f s", g_course.nbPilotes(), g_cfg.courseNiveau, g_course.nbTours(), g_course.reference());
+	}
+	// 3.1 : en arrivant sur la piste (chaque sortie du stand), le mod demande s'il faut commencer la course
+	// contre les pilotes virtuels (manche du championnat si un championnat est en cours). Oui : qualifs,
+	// départ, course. Non : roulage libre, la question revient à la prochaine sortie du stand.
+	bool courseProposee()
+	{
+		return g_cfg.actif && !enLigne() && (g_cfg.courseVirtuelle || g_champ.enCours());
+	}
+	void poserQuestionCourse()
+	{
+		g_toursDepuisDepart = 0;
+		const course::Course::Etat e = g_course.etat();
+		if (e == course::Course::QUALIF || e == course::Course::GRILLE) { preparerCourseVirtuelle(true); return; }   // déjà commencée
+		g_course.arreter();
+		if (!courseProposee()) { g_question = false; return; }
+		g_question = true; g_finQuestion = GetTickCount64() + 30000;
+		journal("Question : commencer la course ?");
+	}
+	void repondreQuestion(bool oui)
+	{
+		if (!g_question) return;
+		g_question = false;
+		if (oui) { journal("Question : oui"); preparerCourseVirtuelle(true); }
+		else {
+			journal("Question : non (roulage libre)");
+			afficherMessage(L("ROULAGE LIBRE : LA COURSE SERA PROPOSÉE À TA PROCHAINE SORTIE DU STAND", "FREE RIDING: THE RACE WILL BE OFFERED AT YOUR NEXT PIT EXIT"), SECONDAIRE, 5000);
+		}
+	}
+	void dessinerQuestion(float mx, float my, bool souris)
+	{
+		const float fs = TAILLE_POLICE;
+		rectangle(Q_X, Q_Y, Q_L, Q_H, avecAlpha(FOND_UI, 0.94f));
+		rectangle(Q_X, Q_Y, Q_L, 0.004f, ACCENT);
+		char ent[80];
+		if (g_champ.enCours()) enteteManche(ent, sizeof(ent));
+		else snprintf(ent, sizeof(ent), "%s", L("COURSE CONTRE LES PILOTES VIRTUELS", "RACE AGAINST THE VIRTUAL RIDERS"));
+		texte(ent, 0.5f, Q_Y + 0.014f, 0.9f * fs, 1, SECONDAIRE, POLICE_GRASSE);
+		texte(L("Commencer la course ?", "Start the race?"), 0.5f, Q_Y + 0.014f + 1.3f * fs, 2.0f * fs, 1, PRIMAIRE, POLICE_TITRE);
+		char d[112];
+		const int pilotes = (g_champ.enCours() ? g_champ.nb : g_cfg.coursePilotes) + 1;
+		snprintf(d, sizeof(d), L("%s  ·  départ %s  ·  %d tours  ·  %d pilotes", "%s  ·  %s start  ·  %d laps  ·  %d riders"),
+		         g_cfg.courseQualif ? L("Qualifs", "Qualifying") : L("Sans qualifs", "No qualifying"),
+		         g_cfg.courseDepart ? L("arrêté", "standing") : L("lancé", "rolling"), g_cfg.courseTours, pilotes);
+		texte(d, 0.5f, Q_Y + 0.014f + 3.6f * fs, 0.85f * fs, 1, SECONDAIRE);
+		const float yb = yBoutonsQuestion();
+		for (int k = 0; k < 2; ++k) {
+			const bool oui = k == 0;
+			const float xb = xBoutonQuestion(oui);
+			const bool survol = souris && mx >= xb && mx <= xb + Q_BL && my >= yb && my <= yb + Q_BH;
+			rectangle(xb, yb, Q_BL, Q_BH, oui ? avecAlpha(ACCENT, survol ? 0.95f : 0.75f) : avecAlpha(PRIMAIRE, survol ? 0.25f : 0.12f));
+			texte(oui ? L("OUI  (Entrée)", "YES  (Enter)") : L("NON  (Retour)", "NO  (Backspace)"), xb + Q_BL / 2.0f, yb + (Q_BH - fs) / 2.0f, fs, 1, PRIMAIRE, POLICE_GRASSE);
+		}
 	}
 	void finCourseVirtuelle()
 	{
@@ -7169,6 +7241,7 @@ namespace
 	unsigned long long g_debutPause = 0;
 	void pauseCourseVirtuelle()
 	{
+		g_question = false;   // 3.1 : la question reviendra à la sortie du stand
 		if (g_course.etat() == course::Course::EN_COURSE) {
 			g_coursePause = true;
 			g_debutPause = GetTickCount64();
@@ -7540,7 +7613,7 @@ void RunStart()
 			if (const char* c = conseilTerrain(g_terrain)) { afficherMessage(c, SECONDAIRE, 5000); journal("Terrain : %s", c); }
 		}
 	} catch (...) {}
-	try { if (!reprendreCourseVirtuelle()) preparerCourseVirtuelle(); } catch (...) {}   // 3.1
+	try { if (!reprendreCourseVirtuelle()) poserQuestionCourse(); } catch (...) {}   // 3.1 : « Commencer la course ? »
 	g_tempsPrecedent = -1.0f;
 	g_tempsCarriere = -1.0f;
 }
@@ -8252,11 +8325,12 @@ void Draw(int _iState, int* _piNumQuads, void** _ppQuad, int* _piNumString, void
 		else if (g_cfg.actif && g_modele.moteurCasse() && !g_menuOuvert) dessinerAlerteCentre();
 		float mx = 0.0f, my = 0.0f;
 		const bool ok = sourisNormalisee(mx, my);
+		if (g_question && !g_menuOuvert && g_enPiste) dessinerQuestion(mx, my, ok);   // 3.1
 		if (g_menuOuvert) dessinerMenu(mx, my, ok);
 		// Pointeur : menu ouvert ou souris qui vient de bouger. Si MXBMRP3 est chargé, il dessine le sien
 		// hors de notre menu ; menu ouvert, on dessine toujours le nôtre (3.1 : son pointeur peut être caché).
-		const bool souris = g_menuOuvert || g_glisse || g_glisseModule >= 0 || GetTickCount64() - g_dernierMouvement < 2000;
-		if (ok && souris && (g_menuOuvert || !GetModuleHandleA("mxbmrp3.dlo")) && mx >= 0.0f && mx <= 1.0f && my >= 0.0f && my <= 1.0f)
+		const bool souris = g_menuOuvert || g_question || g_glisse || g_glisseModule >= 0 || GetTickCount64() - g_dernierMouvement < 2000;
+		if (ok && souris && (g_menuOuvert || g_question || !GetModuleHandleA("mxbmrp3.dlo")) && mx >= 0.0f && mx <= 1.0f && my >= 0.0f && my <= 1.0f)
 			icone(SPR_POINTEUR, mx, my, 0.032f, PRIMAIRE);
 
 		*_piNumQuads = g_nq;

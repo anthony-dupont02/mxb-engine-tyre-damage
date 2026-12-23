@@ -4,6 +4,13 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Plus simple : plus de calendrier a regler. La manche du championnat se
+  court sur la piste que tu choisis dans le jeu. En arrivant sur la piste,
+  le mod demande "Commencer la course ?" (Oui = Entree ou clic, Non =
+  Retour arriere). Non : roulage libre, la question revient a la prochaine
+  sortie du stand.
+- MXB Race Team Menu : panneau simplifie (4 lignes, 2 cases : qualifications
+  et depart arrete).
 - Plugin separe et optionnel MXB Race Team Menu 0.1 (test) : un panneau
   "RACE TEAM - CHAMPIONNAT" dans l'ecran SINGLEPLAYER du jeu (manche, piste
   prevue, classement, rival, equipe, palmares, credits) et trois cases
@@ -168,6 +175,12 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Simpler: no track calendar to set any more. The championship round is
+  raced on the track you pick in the game. When you arrive on track, the mod
+  asks "Start the race?" (Yes = Enter or click, No = Backspace). No: free
+  riding, the question comes back at your next pit exit.
+- MXB Race Team Menu: simpler panel (4 lines, 2 boxes: qualifying and
+  standing start).
 - Separate, optional plugin MXB Race Team Menu 0.1 (test): a "RACE TEAM -
   CHAMPIONSHIP" panel in the game's SINGLEPLAYER screen (round, planned
   track, standings, rival, team, honours, credits) and three boxes (race
