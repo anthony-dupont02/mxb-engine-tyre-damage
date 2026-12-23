@@ -1481,7 +1481,7 @@ int main(){
         std::cout << "OK: engine wear graph (30 s bars, crash colour, merges when full).\n";
     }
     {   // 3.1 : fantômes : trajectoire apprise sur 2 tours, puis pilotes dessinés devant, radar, alerte
-        g_trajet.vider(); g_debutTourTel = -1.0f; g_capConnu = false; g_precOk = false;
+        g_trajet.vider(); g_enreg.vider(); g_tours.vider(); g_debutTourTel = -1.0f; g_capConnu = false; g_precOk = false;
         g_cfg.actif = 1; g_cfg.fantomes = 1; g_cfg.radar = 1; g_cfg.fantomesVue = 0; g_cfg.fantomesDist = 60;
         const float R = 60.0f, T = 40.0f; g_vitesse = 15.0f; float temps = 100.0f;
         auto rouler = [&](float f) { g_posPiste = f - std::floor(f); g_posX = R * std::sin(6.2831853f * f); g_posZ = R * std::cos(6.2831853f * f);
@@ -1491,6 +1491,7 @@ int main(){
             temps += T / 4000.0f; g_posPiste = 0.0f; ligneTrajet(static_cast<int>(T * 1000), true);
         }
         assert(g_trajet.pret() && std::fabs(g_trajet.tourRef() - T) < 0.01f && std::fabs(g_trajet.longueur() - 6.2831853f * R) < 2.0f);
+        assert(g_tours.nombre() == 2);   // 2 tours complets gardés (le 1er passage apprend la ligne)
         assert(g_capConnu);
         // Course lancée : le joueur à 0.02 du tour, les pilotes partis avec lui
         course::Course c0; (void)c0;

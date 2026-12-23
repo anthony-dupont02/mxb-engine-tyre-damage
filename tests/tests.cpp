@@ -505,6 +505,27 @@ int main()
 		std::remove("test_trajet.txt");
 		// La ligne change (autre tracé) : on recommence
 		VERIFIER(!tr2.ligneFranchie(0.9f, T, true) && !tr2.pret());
+		// Bibliothèque : 5 tours au plus, le meilleur n'est jamais remplacé, choix selon le niveau
+		{
+			static Bibliotheque bib; static Trajet tt;
+			const float temps[7] = {42.0f, 40.0f, 45.0f, 41.0f, 44.0f, 43.0f, 46.0f};
+			for (int k = 0; k < 7; ++k) {
+				tt.vider(); VERIFIER(!tt.ligneFranchie(LIGNE, 0.0f, false));
+				const float Tk = temps[k];
+				for (int i = 0; i < 3000; ++i) { const float f = (i + 0.5f) / 3000.0f, b = std::fmod(f + LIGNE, 1.0f), a = PI2 * f; tt.enregistrer(b, R * std::sin(a), 2.0f, R * std::cos(a), f * Tk); }
+				VERIFIER(tt.ligneFranchie(LIGNE, Tk, true, 60.0f));
+				bib.ajouter(tt);
+			}
+			VERIFIER(bib.nombre() == 5);
+			VERIFIER(std::fabs(bib.tour(bib.meilleur()).tourRef() - 40.0f) < 0.01f);   // le meilleur est gardé
+			VERIFIER(std::fabs(bib.tour(bib.pourNiveau(0.0f)).tourRef() - 40.0f) < 0.01f);
+			float tmax = 0.0f; for (int k = 0; k < 5; ++k) tmax = std::max(tmax, bib.tour(k).tourRef());
+			VERIFIER(std::fabs(bib.tour(bib.pourNiveau(1.0f)).tourRef() - tmax) < 0.01f);
+			// un tour trop lent (tempsMax) n'est pas gardé
+			tt.vider(); tt.ligneFranchie(LIGNE, 0.0f, false);
+			for (int i = 0; i < 3000; ++i) { const float f = (i + 0.5f) / 3000.0f, b = std::fmod(f + LIGNE, 1.0f), a = PI2 * f; tt.enregistrer(b, R * std::sin(a), 2.0f, R * std::cos(a), f * 70.0f); }
+			VERIFIER(!tt.ligneFranchie(LIGNE, 70.0f, true, 52.0f));
+		}
 		printf("Fantômes : OK\n");
 	}
 	// 21k. 3.1 : contrats d'équipe (réputation, remise, objectif) et palmarès

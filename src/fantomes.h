@@ -33,7 +33,8 @@ public:
 		p = {x, y, z, t, true};
 	}
 	// Ligne franchie à la position brute : la première fois, on apprend où est la ligne
-	bool ligneFranchie(float brute, float tempsTour, bool valide)
+	// tempsMax > 0 : un tour plus lent n'est pas gardé (tour avec une chute)
+	bool ligneFranchie(float brute, float tempsTour, bool valide, float tempsMax = 0.0f)
 	{
 		if (!std::isfinite(brute)) return false;
 		float d = std::fabs(brute - m_ligne); d = std::min(d, 1.0f - d);
@@ -41,16 +42,17 @@ public:
 			if (m_ligne >= 0.0f) m_pret = false;   // la ligne a changé : trajectoire à refaire
 			m_ligne = brute; oublierTour(); return false;
 		}
-		return finTour(tempsTour, valide);
+		return finTour(tempsTour, valide, tempsMax);
 	}
 	float ligne() const { return m_ligne; }
+	void fixerLigne(float l) { m_ligne = l; oublierTour(); }
 	// Fraction comptée depuis la ligne (pour une position brute du jeu)
 	float depuisLigne(float brute) const { float f = brute - std::max(0.0f, m_ligne); return f - std::floor(f); }
 	// Le tour qui finit devient la référence s'il est complet et valide
-	bool finTour(float tempsTour, bool valide)
+	bool finTour(float tempsTour, bool valide, float tempsMax = 0.0f)
 	{
 		const bool garde = valide && tempsTour > 10.0f && tempsTour < 1800.0f && m_vus >= static_cast<int>(NB * COUVERTURE_MIN)
-			&& (!m_pret || tempsTour <= m_tourRef * 1.15f);   // garde un tour propre (pas un tour avec chute)
+			&& (tempsMax > 0.0f ? tempsTour <= tempsMax : (!m_pret || tempsTour <= m_tourRef * 1.15f));   // garde un tour propre (pas un tour avec chute)
 		if (garde) {
 			for (int i = 0; i < NB; ++i) m_p[i] = m_tour[i];
 			boucher(m_p, tempsTour);
@@ -184,6 +186,53 @@ private:
 	int m_vus = 0;
 	float m_tourRef = 0.0f, m_longueur = 0.0f, m_ligne = -1.0f;
 	bool m_pret = false, m_modifie = false;
+};
+
+// Plusieurs tours du joueur sur la même piste : chaque pilote virtuel en rejoue un, selon son niveau
+// (les plus rapides rejouent ton meilleur tour, les plus lents tes tours plus lents).
+class Bibliotheque
+{
+public:
+	static constexpr int MAX = 5;
+	int nombre() const { return m_n; }
+	Trajet& tour(int i) { return m_t[i]; }
+	const Trajet& tour(int i) const { return m_t[i]; }
+	void vider() { m_n = 0; m_horloge = 0; }
+	// Ajoute une copie du tour. Plein : remplace le plus ancien, jamais le meilleur.
+	int ajouter(const Trajet& tr)
+	{
+		int i = m_n;
+		if (m_n < MAX) ++m_n;
+		else {
+			const int best = meilleur(); i = -1;
+			for (int k = 0; k < m_n; ++k) if (k != best && (i < 0 || m_age[k] < m_age[i])) i = k;
+		}
+		m_t[i] = tr; m_age[i] = ++m_horloge;
+		return i;
+	}
+	// Ajout d'un tour lu sur le disque (déjà prêt)
+	Trajet* place() { if (m_n >= MAX) return nullptr; m_age[m_n] = ++m_horloge; return &m_t[m_n++]; }
+	void retirerDernier() { if (m_n > 0) --m_n; }
+	int meilleur() const
+	{
+		int b = -1;
+		for (int k = 0; k < m_n; ++k) if (m_t[k].pret() && (b < 0 || m_t[k].tourRef() < m_t[b].tourRef())) b = k;
+		return b;
+	}
+	// u = 0 : pilote le plus rapide, 1 : le plus lent -> tour à rejouer
+	int pourNiveau(float u) const
+	{
+		if (m_n <= 0) return -1;
+		int o[MAX]; for (int k = 0; k < m_n; ++k) o[k] = k;
+		std::sort(o, o + m_n, [&](int a, int b) { return m_t[a].tourRef() < m_t[b].tourRef(); });
+		const int r = static_cast<int>(std::lround(std::clamp(u, 0.0f, 1.0f) * static_cast<float>(m_n - 1)));
+		return o[std::clamp(r, 0, m_n - 1)];
+	}
+private:
+	Trajet m_t[MAX];
+	unsigned m_age[MAX] = {};
+	int m_n = 0;
+	unsigned m_horloge = 0;
 };
 
 // Caméra estimée. cap = direction de la moto (radians, 0 = +Z, positif vers +X).

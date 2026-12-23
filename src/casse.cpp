@@ -2528,7 +2528,9 @@ namespace
 	zone::Zone g_zone;
 	zone::Zone g_pointDepart;   // 3.1 : point de départ arrêté choisi par le joueur (un par piste)
 	float g_posPiste = -1.0f, g_posX = 0.0f, g_posZ = 0.0f;   // dernière position connue (télémétrie)
-	fantomes::Trajet g_trajet;   // 3.1 : fantômes (trajectoire de la piste)
+	fantomes::Trajet g_trajet;   // 3.1 : fantômes : ton meilleur tour sur la piste (référence)
+	fantomes::Trajet g_enreg;    // 3.1 : le tour en cours d'enregistrement
+	fantomes::Bibliotheque g_tours;   // 3.1 : tes derniers tours propres (un par niveau de pilote)
 	float g_fracDepart = 0.0f;   // 3.1 : grille du départ arrêté (fraction depuis la ligne)
 	bool g_zoneArret = false;        // l'arrêt dans la zone a déjà été traité (on attend d'en sortir)
 	bool g_reparationZone = false;   // la réparation en cours a été lancée dans la zone
@@ -4156,7 +4158,8 @@ namespace
 		case EL_FANTOMES:   // 3.1
 			libelle = L("Fantômes des pilotes", "Rider ghosts");
 			if (!g_trajet.pret()) { snprintf(valeur, taille, "%s", g_cfg.fantomes ? L("Oui (1 tour à faire)", "Yes (ride 1 lap)") : L("Non", "No")); couleur = g_cfg.fantomes ? ATTENTION : MUET; }
-			else { snprintf(valeur, taille, "%s", ouiNon(g_cfg.fantomes)); if (g_cfg.fantomes) couleur = POSITIF; }
+			else if (!g_cfg.fantomes) snprintf(valeur, taille, "%s", ouiNon(false));
+			else { snprintf(valeur, taille, L("Oui (%d tour(s) sur %d)", "Yes (%d lap(s) of %d)"), g_tours.nombre(), fantomes::Bibliotheque::MAX); couleur = POSITIF; }
 			break;
 		case EL_FANTOMES_DIST:
 			libelle = L("Distance d'affichage", "View distance");
@@ -6311,7 +6314,7 @@ namespace
 		case EL_ACTIF: return L("Coupe ou remet toute la casse du mod", "Turns all of the mod's damage off or on");
 		case EL_STAND: return L("Comment on répare : touche rapide, stand, ou les deux", "How you repair: quick key, pits, or both");
 		case EL_POINT_DEPART: return L("Arrêté où tu veux partir : droite = poser ici, gauche = retirer (départ arrêté)", "Stopped where you want to start: right = place here, left = remove (standing start)");
-		case EL_FANTOMES: return L("Les pilotes virtuels dessinés sur la piste. Leur trajectoire est la tienne : roule 1 tour complet sur la piste pour l'enregistrer", "Virtual riders drawn on the track. They follow your line: ride 1 full lap on the track to record it");
+		case EL_FANTOMES: return L("Les pilotes virtuels dessinés sur la piste. Ils rejouent tes 5 derniers tours propres : les plus rapides ton meilleur, les plus lents tes tours plus lents", "Virtual riders drawn on the track. They replay your last 5 clean laps: the fastest your best one, the slowest your slower ones");
 		case EL_FANTOMES_DIST: return L("Au-delà, les fantômes ne sont pas dessinés (le jeu ne peut pas les cacher derrière les bosses)", "Beyond this, ghosts are not drawn (the game cannot hide them behind jumps)");
 		case EL_FANTOMES_VUE: return L("Choisis la caméra que tu utilises en roulant, pour que les fantômes soient à la bonne place", "Pick the camera you ride with, so the ghosts are in the right place");
 		case EL_FANTOMES_HAUT: return L("Si les pilotes flottent ou s'enfoncent dans la piste : monte (+) ou descends (-)", "If riders float or sink into the track: move them up (+) or down (-)");
@@ -7430,20 +7433,46 @@ namespace
 		for (char* q = cle; *q; ++q) if (*q == '\\' || *q == '/' || *q == ':' || *q == '*' || *q == '?' || *q == '"' || *q == '<' || *q == '>' || *q == '|') *q = '_';
 		snprintf(buf, taille, "%s\\mxb_race_team_trajets\\%s.txt", g_dossier, cle);
 	}
+	void cheminTour(char* buf, size_t taille, int k)
+	{
+		char c[MAX_PATH]; cheminTrajet(c, sizeof(c));
+		if (k == 0) { snprintf(buf, taille, "%s", c); return; }
+		const size_t n = strlen(c);
+		snprintf(buf, taille, "%.*s_%d.txt", static_cast<int>(n > 4 ? n - 4 : n), c, k + 1);
+	}
+	void choisirReference()   // la référence = ton meilleur tour gardé
+	{
+		const int b = g_tours.meilleur();
+		if (b >= 0) g_trajet = g_tours.tour(b); else g_trajet.vider();
+	}
 	void chargerTrajet()
 	{
-		g_trajet.vider();
+		g_tours.vider(); g_trajet.vider(); g_enreg.vider();
 		if (!g_dossier[0]) return;
-		char c[MAX_PATH]; cheminTrajet(c, sizeof(c));
-		if (g_trajet.lire(c)) journal("Fantômes : trajectoire chargée (%.0f m, tour %.1f s)", g_trajet.longueur(), g_trajet.tourRef());
+		for (int k = 0; k < fantomes::Bibliotheque::MAX; ++k) {
+			char c[MAX_PATH]; cheminTour(c, sizeof(c), k);
+			fantomes::Trajet* tr = g_tours.place();
+			if (!tr || !tr->lire(c)) { g_tours.retirerDernier(); continue; }
+			if (g_tours.nombre() > 1 && std::fabs(tr->ligne() - g_tours.tour(0).ligne()) > 0.03f) g_tours.retirerDernier();   // autre tracé
+		}
+		choisirReference();
+		if (g_trajet.pret()) {
+			g_enreg.fixerLigne(g_trajet.ligne());
+			journal("Fantômes : %d tour(s) chargé(s), meilleur %.1f s (%.0f m)", g_tours.nombre(), g_trajet.tourRef(), g_trajet.longueur());
+		}
 	}
 	void sauverTrajet()
 	{
-		if (!g_trajet.modifie() || !g_dossier[0]) return;
-		char d[MAX_PATH]; snprintf(d, sizeof(d), "%s\\mxb_race_team_trajets", g_dossier);
-		CreateDirectoryA(d, nullptr);
-		char c[MAX_PATH]; cheminTrajet(c, sizeof(c));
-		if (g_trajet.ecrire(c)) { g_trajet.sauve(); journal("Fantômes : trajectoire enregistrée (%.0f m)", g_trajet.longueur()); }
+		if (!g_dossier[0]) return;
+		bool dossier = false; int n = 0;
+		for (int k = 0; k < g_tours.nombre(); ++k) {
+			fantomes::Trajet& tr = g_tours.tour(k);
+			if (!tr.modifie()) continue;
+			if (!dossier) { char d[MAX_PATH]; snprintf(d, sizeof(d), "%s\\mxb_race_team_trajets", g_dossier); CreateDirectoryA(d, nullptr); dossier = true; }
+			char c[MAX_PATH]; cheminTour(c, sizeof(c), k);
+			if (tr.ecrire(c)) { tr.sauve(); ++n; }
+		}
+		if (n) journal("Fantômes : %d tour(s) enregistré(s) sur %d", n, g_tours.nombre());
 	}
 	// Télémétrie : direction de la moto et échantillon de trajectoire
 	void suivreTrajet(float x, float y, float z, float lacet, float temps, float posBrute)
@@ -7458,14 +7487,22 @@ namespace
 				g_xPrec = x; g_zPrec = z;
 			}
 		} else { g_xPrec = x; g_zPrec = z; g_precOk = true; }
-		if (g_debutTourTel >= 0.0f && g_vitesse > 2.0f) g_trajet.enregistrer(posBrute, x, y, z, temps - g_debutTourTel);
+		if (g_debutTourTel >= 0.0f && g_vitesse > 2.0f) g_enreg.enregistrer(posBrute, x, y, z, temps - g_debutTourTel);
 	}
 	void ligneTrajet(int tempsMs, bool valide)
 	{
 		if (g_posPiste < 0.0f) return;
 		const bool premiere = g_debutTourTel < 0.0f;
-		if (g_trajet.ligneFranchie(g_posPiste, tempsMs / 1000.0f, valide && !premiere))
-			journal("Fantômes : nouvelle trajectoire de référence (tour %.1f s, %.0f m)", g_trajet.tourRef(), g_trajet.longueur());
+		const float ligneAvant = g_enreg.ligne();
+		const float tempsMax = g_trajet.pret() ? g_trajet.tourRef() * 1.3f : 0.0f;   // un tour 30 % plus lent (chute) n'est pas gardé
+		if (g_enreg.ligneFranchie(g_posPiste, tempsMs / 1000.0f, valide && !premiere, tempsMax > 0.0f ? tempsMax : 1800.0f)) {
+			const int k = g_tours.ajouter(g_enreg);
+			choisirReference();
+			journal("Fantômes : tour %.1f s gardé (n°%d, %d tour(s), meilleur %.1f s)", g_enreg.tourRef(), k + 1, g_tours.nombre(), g_trajet.tourRef());
+		} else if (ligneAvant >= 0.0f && g_enreg.ligne() != ligneAvant && g_tours.nombre() > 0) {
+			g_tours.vider(); g_trajet.vider();   // la ligne d'arrivée a changé : autre tracé
+			journal("Fantômes : la ligne a changé, tours oubliés");
+		}
 		g_debutTourTel = g_tempsTel;
 	}
 	unsigned long couleurPilote(int i)   // couleurs d'équipe inventées (ABGR)
@@ -7503,20 +7540,25 @@ namespace
 		const float fj = g_trajet.depuisLigne(g_posPiste);
 		const float progJ = e == course::Course::GRILLE || g_course.premierPassage() ? fj - 1.0f : static_cast<float>(g_course.tourJoueur() - 1) + fj;
 		int n = 0;
+		float rmin = 1e9f, rmax = 0.0f;
+		for (int i = 0; i < g_course.nbPilotes(); ++i) { rmin = std::min(rmin, g_course.pilote(i).rythme); rmax = std::max(rmax, g_course.pilote(i).rythme); }
 		for (int i = 0; i < g_course.nbPilotes() && n < max; ++i) {
 			const course::Pilote& p = g_course.pilote(i);
+			// Le tour qu'il rejoue : les plus rapides ton meilleur, les plus lents tes tours plus lents
+			const int nt = g_tours.pourNiveau(rmax > rmin ? (p.rythme - rmin) / (rmax - rmin) : 0.0f);
+			const fantomes::Trajet& tr = nt >= 0 && g_tours.tour(nt).pret() ? g_tours.tour(nt) : g_trajet;
 			float fr = 0.0f, prog = 0.0f;
 			bool grille = false; int etat = 0;
 			if (e == course::Course::GRILLE) { fr = g_trajet.depuisLigne(g_pointDepart.posee ? g_pointDepart.pos : g_posPiste); prog = fr - 1.0f; grille = true; }
 			else {
 				const float attente = course::DECALAGE_PLACE * std::max(0, p.grille - 1) + course::LANCEMENT;
-				if (!fantomes::localiser(g_trajet, t, p.debut, attente, p.cumul, p.tours, g_course.nbTours(), g_course.arrete(), g_fracDepart, fr, prog, p.rythme, i, &etat)) continue;
+				if (!fantomes::localiser(tr, t, p.debut, attente, p.cumul, p.tours, g_course.nbTours(), g_course.arrete(), g_fracDepart, fr, prog, p.rythme, i, &etat)) continue;
 				grille = g_course.arrete() && t <= attente;
 			}
-			float x, y, z, dx, dz; g_trajet.position(fr, x, y, z, dx, dz);
+			float x, y, z, dx, dz; tr.position(fr, x, y, z, dx, dz);
 			// Sur la grille : côte à côte ; en course : chacun son couloir
 			// Sur la grille : côte à côte. En course : chacun sa trajectoire ; arrêté (faute, chute) : sur le côté
-			float off = grille || prog < -0.02f ? 1.1f * static_cast<float>((p.grille > 0 ? p.grille : i + 1) - gj) : 0.3f * fantomes::couloir(i) + 0.6f * fantomes::ecartLigne(i, fr);
+			float off = grille || prog < -0.02f ? 1.1f * static_cast<float>((p.grille > 0 ? p.grille : i + 1) - gj) : 0.3f * fantomes::couloir(i) + (g_tours.nombre() > 2 ? 0.35f : 0.6f) * fantomes::ecartLigne(i, fr);
 			if (etat != 0) off = (i % 2 ? 2.8f : -2.8f);
 			x += dz * off; z -= dx * off;
 			if (grille && e == course::Course::GRILLE) {   // la grille : alignée sur la moto du joueur
@@ -7537,7 +7579,7 @@ namespace
 				o.prof = pr; o.sx = sxb; o.sy = syb - 0.008f * g_cfg.fantomesHaut; o.h = (syb - syt) * g_cfg.fantomesTaille / 100.0f * (0.96f + 0.02f * static_cast<float>(i % 5));
 				// penché dans les virages
 				float x1, y1, z1, dx1, dz1, x2, y2, z2, dx2, dz2;
-				g_trajet.position(fr - 0.004f, x1, y1, z1, dx1, dz1); g_trajet.position(fr + 0.004f, x2, y2, z2, dx2, dz2);
+				tr.position(fr - 0.004f, x1, y1, z1, dx1, dz1); tr.position(fr + 0.004f, x2, y2, z2, dx2, dz2);
 				float vire = dx2 * dz1 - dz2 * dx1; if (g_cfg.fantomesMiroir) vire = -vire;
 				o.lean = std::clamp(vire * 2.5f, -0.45f, 0.45f);
 			}
@@ -7880,7 +7922,7 @@ void EventDeinit()
 void RunInit(void* _pData, int _iDataSize)
 {
 	g_sortieStand = true;   // 3.1 : le prochain RunStart est une sortie du stand, pas une reprise de pause
-	g_debutTourTel = -1.0f; g_trajet.oublierTour(); g_precOk = false;   // 3.1 : fantômes, tour de sortie non enregistré
+	g_debutTourTel = -1.0f; g_enreg.oublierTour(); g_precOk = false;   // 3.1 : fantômes, tour de sortie non enregistré
 	Lab_RunInit(_pData, _iDataSize);   // nom du réglage, nouveau test de suspensions
 	try {
 		// 3.1 (pilote 0.3) : température de l'air de la session -> hydratation
