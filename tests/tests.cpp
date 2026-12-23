@@ -24,6 +24,7 @@
 #include "entretien.h"
 #include "mecanique.h"
 #include "carburant.h"
+#include "fantomes.h"
 #include <cstddef>
 
 static int g_echecs = 0;
@@ -436,6 +437,58 @@ int main()
 		Course c; c.preparer(8, NIVEAU_PRO, 2, 100.0f, 9); c.demarrerArrete(0.5f, 0.0f);
 		VERIFIER(c.etat() == Course::ATTENTE && c.grilleJoueur() == 0);
 		printf("Qualifs et départ arrêté : OK\n");
+	}
+	// 21l. 3.1 : fantômes (trajectoire, temps, projection, position des pilotes virtuels)
+	{
+		using namespace fantomes;
+		static Trajet tr;
+		const float R = 50.0f, PI2 = 6.2831853f, LIGNE = 0.3f;   // cercle ; la ligne est à 0.3 de la position brute du jeu
+		// Un tour : moitié rapide (10 m/s), moitié lente (5 m/s) -> temps du tour
+		auto tempsDe = [&](float f) { return f < 0.5f ? f * PI2 * R / 10.0f : 0.5f * PI2 * R / 10.0f + (f - 0.5f) * PI2 * R / 5.0f; };
+		const float T = tempsDe(1.0f);
+		auto tour = [&](bool complet) {
+			for (int i = 0; i < 3000; ++i) {
+				const float f = (i + 0.5f) / 3000.0f;   // depuis la ligne
+				if (!complet && f > 0.5f && f < 0.7f) continue;
+				const float b = std::fmod(f + LIGNE, 1.0f), a = PI2 * f;
+				tr.enregistrer(b, R * std::sin(a), 2.0f, R * std::cos(a), tempsDe(f));
+			}
+		};
+		VERIFIER(!tr.ligneFranchie(LIGNE, 0.0f, false) && tr.ligne() == LIGNE);   // 1er passage : on apprend la ligne
+		tour(false); VERIFIER(!tr.ligneFranchie(LIGNE + 0.001f, T, true) && !tr.pret());   // 20 % manquant : refusé
+		tour(true); VERIFIER(tr.ligneFranchie(LIGNE, T, true) && tr.pret());
+		VERIFIER(std::fabs(tr.tourRef() - T) < 1e-3f && std::fabs(tr.longueur() - PI2 * R) < 1.0f);
+		// temps <-> fraction
+		VERIFIER(std::fabs(tr.tempsA(0.5f) - tempsDe(0.5f) / T) < 0.01f);
+		for (float e = 0.05f; e < 1.0f; e += 0.1f) VERIFIER(std::fabs(tr.tempsA(tr.fractionPourTemps(e)) - e) < 0.01f);
+		VERIFIER(std::fabs(tr.fractionPourTemps(1.0f / 3.0f) - 0.5f) < 0.01f);   // 1/3 du temps = moitié du tour
+		float x, y, z, dx, dz; tr.position(0.25f, x, y, z, dx, dz);
+		VERIFIER(std::fabs(x - R) < 0.5f && std::fabs(z) < 0.5f && dz < -0.9f);
+		VERIFIER(std::fabs(tr.depuisLigne(0.35f) - 0.05f) < 1e-4f && std::fabs(tr.depuisLigne(0.1f) - 0.8f) < 1e-4f);
+		// Projection : droit devant = centre ; à droite = x > 0,5 ; plus loin = plus petit
+		Camera c = cameraDerriere(0.0f, 0.0f, 0.0f, 0.0f);
+		float sx, sy, pr, sx2, sy2, pr2;
+		VERIFIER(projeter(c, 0.0f, 0.0f, 10.0f, sx, sy, pr) && std::fabs(sx - 0.5f) < 1e-4f && sy > c.horizon && std::fabs(pr - 13.5f) < 1e-3f);
+		VERIFIER(projeter(c, 2.0f, 0.0f, 10.0f, sx2, sy2, pr2) && sx2 > 0.5f);
+		VERIFIER(!projeter(c, 0.0f, 0.0f, -10.0f, sx, sy, pr));   // derrière
+		c.miroir = true; VERIFIER(projeter(c, 2.0f, 0.0f, 10.0f, sx2, sy2, pr2) && sx2 < 0.5f);
+		Camera c2 = cameraDerriere(0.0f, 0.0f, 0.0f, 1.5707963f);   // cap vers +X
+		VERIFIER(projeter(c2, 10.0f, 0.0f, 0.0f, sx, sy, pr) && std::fabs(sx - 0.5f) < 1e-3f);
+		// Pilote virtuel : 3 tours de 30 s, départ arrêté à 0.8 du tour, attente 1 s, ligne à 7 s
+		float cumul[4] = {0, 30, 60, 90}, tours[3] = {30, 30, 30}, fr, prog;
+		VERIFIER(localiser(tr, 0.5f, 7.0f, 1.0f, cumul, tours, 3, true, 0.8f, fr, prog) && fr == 0.8f && prog < 0.0f);   // sur la grille
+		VERIFIER(localiser(tr, 4.0f, 7.0f, 1.0f, cumul, tours, 3, true, 0.8f, fr, prog) && fr > 0.8f && fr < 1.0f);    // vers la ligne
+		VERIFIER(localiser(tr, 7.0f + 10.0f, 7.0f, 1.0f, cumul, tours, 3, true, 0.8f, fr, prog) && std::fabs(fr - 0.5f) < 0.01f && prog > 0.0f && prog < 1.0f);
+		VERIFIER(localiser(tr, 7.0f + 45.0f, 7.0f, 1.0f, cumul, tours, 3, true, 0.8f, fr, prog) && prog > 1.0f && prog < 2.0f);
+		VERIFIER(!localiser(tr, 7.0f + 95.0f, 7.0f, 1.0f, cumul, tours, 3, true, 0.8f, fr, prog));   // course finie
+		// Sauvegarde / lecture
+		VERIFIER(tr.ecrire("test_trajet.txt"));
+		static Trajet tr2; VERIFIER(tr2.lire("test_trajet.txt") && tr2.pret() && std::fabs(tr2.tourRef() - T) < 1e-2f && std::fabs(tr2.ligne() - LIGNE) < 1e-4f);
+		tr2.position(0.25f, x, y, z, dx, dz); VERIFIER(std::fabs(x - R) < 0.5f);
+		std::remove("test_trajet.txt");
+		// La ligne change (autre tracé) : on recommence
+		VERIFIER(!tr2.ligneFranchie(0.9f, T, true) && !tr2.pret());
+		printf("Fantômes : OK\n");
 	}
 	// 21k. 3.1 : contrats d'équipe (réputation, remise, objectif) et palmarès
 	{

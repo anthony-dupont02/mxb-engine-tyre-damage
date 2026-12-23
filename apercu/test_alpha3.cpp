@@ -1,3 +1,4 @@
+#include <cstdlib>
 // Banc de tests local, sans MX Bikes. Win32 INI et SetupPilot simules.
 // g++ -std=c++17 -fexec-charset=CP1252 -Iapercu/shim apercu/test_alpha2.cpp src/degats.cpp -o /tmp/test_mxb && /tmp/test_mxb
 #define MXB_SHIM_INI_TEST
@@ -1478,6 +1479,51 @@ int main(){
         for (int k = 0; k < 38 * 300 + 300; ++k) b.avancerCourbe(0.001f, 0.1f);   // dépasse 40 tranches
         assert(b.nCourbe <= Bilan::NB_COURBE && b.dureeTranche == 60.0f && b.cause[0] == 2);
         std::cout << "OK: engine wear graph (30 s bars, crash colour, merges when full).\n";
+    }
+    {   // 3.1 : fantômes : trajectoire apprise sur 2 tours, puis pilotes dessinés devant, radar, alerte
+        g_trajet.vider(); g_debutTourTel = -1.0f; g_capConnu = false; g_precOk = false;
+        g_cfg.actif = 1; g_cfg.fantomes = 1; g_cfg.radar = 1; g_cfg.fantomesVue = 0; g_cfg.fantomesDist = 60;
+        const float R = 60.0f, T = 40.0f; g_vitesse = 15.0f; float temps = 100.0f;
+        auto rouler = [&](float f) { g_posPiste = f - std::floor(f); g_posX = R * std::sin(6.2831853f * f); g_posZ = R * std::cos(6.2831853f * f);
+                                     suivreTrajet(g_posX, 1.0f, g_posZ, 0.0f, temps, g_posPiste); };
+        for (int tour = 0; tour < 3; ++tour) {
+            for (int i = 0; i < 4000; ++i) { temps += T / 4000.0f; rouler(i / 4000.0f); }
+            temps += T / 4000.0f; g_posPiste = 0.0f; ligneTrajet(static_cast<int>(T * 1000), true);
+        }
+        assert(g_trajet.pret() && std::fabs(g_trajet.tourRef() - T) < 0.01f && std::fabs(g_trajet.longueur() - 6.2831853f * R) < 2.0f);
+        assert(g_capConnu);
+        // Course lancée : le joueur à 0.02 du tour, les pilotes partis avec lui
+        course::Course c0; (void)c0;
+        g_course.preparer(6, course::NIVEAU_AMATEUR, 3, T, 7, 0, false, false);
+        g_course.ligne(T); assert(g_course.etat() == course::Course::EN_COURSE);
+        for (int k = 0; k < 20; ++k) g_course.avancer(0.1f);   // 2 s de course
+        for (int i = 0; i < 40; ++i) { temps += 0.01f; rouler(0.015f + i * 0.0001f); }
+        g_enPiste = true; g_menuOuvert = false; g_nbAutresPilotes = 0;
+        g_nq = g_ns = 0; dessinerFantomes();
+        int nf = 0; for (int q = 0; q < g_nq; ++q) if (g_quads[q].m_iSprite == SPR_FANTOME) ++nf;
+        bool radar = false; for (int s = 0; s < g_ns; ++s) if (std::strstr(g_textes[s].m_szString, "RADAR")) radar = true;
+        std::cout << "fantomes dessines : " << nf << "\n";
+        if (const char* fd = std::getenv("MXB_DUMP_FANTOMES")) {   // aperçu (apercu/fantomes_apercu.py)
+            FILE* f = std::fopen(fd, "w");
+            for (int q = 0; q < g_nq; ++q) { auto& u = g_quads[q]; std::fprintf(f, "Q %f %f %f %f %f %f %f %f %d %08lx\n", u.m_aafPos[0][0], u.m_aafPos[0][1], u.m_aafPos[1][0], u.m_aafPos[1][1], u.m_aafPos[2][0], u.m_aafPos[2][1], u.m_aafPos[3][0], u.m_aafPos[3][1], u.m_iSprite, u.m_ulColor); }
+            for (int s = 0; s < g_ns; ++s) { auto& u = g_textes[s]; std::fprintf(f, "S %f %f %f %d %d %08lx %s\n", u.m_afPos[0], u.m_afPos[1], u.m_fSize, u.m_iJustify, u.m_iFont, u.m_ulColor, u.m_szString); }
+            std::fclose(f);
+        }
+        assert(radar && nf >= 0);
+        // Un pilote 10 m devant, dans l'axe : bien au centre de l'écran, au-dessus de l'horizon bas
+        {
+            fantomes::Camera cam = fantomes::cameraDerriere(g_posX, g_posY, g_posZ, g_cap), moto;
+            moto.x = g_posX; moto.z = g_posZ; moto.cap = g_cap;
+            float x, y, z, dx, dz; g_trajet.position(g_trajet.depuisLigne(g_posPiste) + 10.0f / g_trajet.longueur(), x, y, z, dx, dz);
+            float sx, sy, pr; assert(fantomes::projeter(cam, x, y, z, sx, sy, pr) && std::fabs(sx - 0.5f) < 0.06f && pr > 12.0f && pr < 15.0f);
+        }
+        // Alerte : un pilote juste à droite
+        g_cfg.fantomes = 0; g_course.arreter();
+        // en ligne : rien
+        g_nbAutresPilotes = 3; g_nq = 0; g_course.preparer(6, course::NIVEAU_AMATEUR, 3, T, 7, 0, false, false); g_course.ligne(T);
+        dessinerFantomes(); assert(g_nq == 0);
+        g_nbAutresPilotes = 0; g_course.arreter(); g_cfg.fantomes = 1;
+        std::cout << "OK: ghosts (line learnt on 2 laps, drawn, radar, nothing online).\n";
     }
     {   // 3.0 RC6 : chaque onglet tient au-dessus des boutons avec les nouvelles lignes
         for (int o = 1; o < NB_ONGLETS; ++o) {

@@ -4,6 +4,11 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Nouveau (test) : fantomes des pilotes virtuels. Le jeu ne permet pas
+  d'ajouter des motos : le mod dessine une image de pilote la ou il
+  serait, d'apres ta trajectoire (1 tour complet a faire sur chaque
+  piste). Radar des pilotes autour de toi et alerte "pilote a gauche /
+  a droite". Reglages dans CHAMPIONNAT > FANTOMES ET RADAR.
 - Correction : apres une pause (Echap), la reprise ne repose plus
   "Commencer la course ?" et la course continue.
 - L'onglet CASSE (zone de reparation, casse par piece) passe dans MOTO.
@@ -192,6 +197,11 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- New (test): virtual rider ghosts. The game does not allow adding bikes,
+  so the mod draws a rider image where each rider would be, following
+  your line (ride 1 full lap on each track first). Radar of the riders
+  around you and a "rider on your left / right" alert. Settings in
+  CHAMPIONSHIP > GHOSTS AND RADAR.
 - Fix: resuming after a pause (Esc) no longer asks "Start the race?"
   again; the race goes on.
 - The DAMAGE tab (repair zone, damage per part) moves to BIKE.

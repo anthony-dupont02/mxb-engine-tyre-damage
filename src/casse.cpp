@@ -47,6 +47,7 @@
 #include "zone_reparation.h"    // 3.1 : zone de réparation au bord de la piste
 #include "calendrier.h"         // 3.1 : calendrier du championnat virtuel
 #include "sponsors.h"          // 3.1 : contrats de sponsors
+#include "fantomes.h"          // 3.1 : fantômes des pilotes virtuels
 #include "equipes.h"           // 3.1 : contrats d'équipe
 #include "palmares.h"          // 3.1 : palmarès des championnats
 #include "setuppilot/lab.h"   // SetupPilot MX (analyse des suspensions), intégré (2.0)
@@ -113,7 +114,7 @@ namespace
 		"mxb_engine_damage_data\\fonts\\RobotoMono-Regular.fnt\0"
 		"mxb_engine_damage_data\\fonts\\RobotoMono-Bold.fnt\0";
 	enum { SPR_JAUGE = 1, SPR_POINTEUR = 2, SPR_FERMER = 3, SPR_CLE = 4, SPR_FUMEE = 5, SPR_BOUE = 6, SPR_FISSURE = 7,
-	       SPR_V_MOTEUR = 8, SPR_V_PNEUS, SPR_V_FREINS, SPR_V_CHAINE, SPR_V_TEMP, SPR_V_ESSENCE, SPR_V_LIQUIDE, SPR_V_PILOTE, SPR_V_EMBRAYAGE, SPR_V_FILTRE, SPR_V_JANTES, SPR_V_JOINTS, NB_SPRITES = 19 };   // 3.1 : voyants (Tabler Icons, MIT)
+	       SPR_V_MOTEUR = 8, SPR_V_PNEUS, SPR_V_FREINS, SPR_V_CHAINE, SPR_V_TEMP, SPR_V_ESSENCE, SPR_V_LIQUIDE, SPR_V_PILOTE, SPR_V_EMBRAYAGE, SPR_V_FILTRE, SPR_V_JANTES, SPR_V_JOINTS, SPR_FANTOME, NB_SPRITES = 20 };   // 3.1 : voyants (Tabler Icons, MIT)
 	char g_sprites[] =
 		"mxb_engine_damage_data\\icons\\hud-gauge.tga\0"
 		"mxb_engine_damage_data\\icons\\pointer.tga\0"
@@ -133,7 +134,8 @@ namespace
 		"mxb_engine_damage_data\\icons\\v-clutch.tga\0"
 		"mxb_engine_damage_data\\icons\\v-filter.tga\0"
 		"mxb_engine_damage_data\\icons\\v-rim.tga\0"
-		"mxb_engine_damage_data\\icons\\v-seals.tga\0";
+		"mxb_engine_damage_data\\icons\\v-seals.tga\0"
+		"mxb_engine_damage_data\\icons\\rider-ghost.tga\0";   // 3.1 : fantômes
 
 	// Le jeu dessine dans une zone 16:9 : un carré fait h * 9/16 de large.
 	constexpr float CARRE = 9.0f / 16.0f;
@@ -152,6 +154,7 @@ namespace
 		int actif = 1;
 		bool effetsCommandes = true, pontActif = false;
 		bool courseVirtuelle = false; int coursePilotes = 12, courseNiveau = 0, courseTours = 8;   // 3.1
+		int fantomes = 1, fantomesDist = 60, fantomesVue = 0, radar = 1; bool fantomesMiroir = false;   // 3.1 : fantômes (vue 0 = derrière la moto, 1 = casque)
 		bool courseQualif = true; int courseDepart = 1;   // 3.1 : qualifications ; départ 0 = lancé, 1 = arrêté (panneaux 15 et 5)
 		bool effetsEnLigne = false;   // 3.0 : avec d'autres pilotes (en ligne), la casse est seulement affichée, sauf si le joueur dit Oui
 		int niveauEntretien = 1;     // Bêta 3.1 : filtre à air et joints de fourche
@@ -836,6 +839,11 @@ namespace
 		g_cfg.courseNiveau     = std::clamp(static_cast<int>(GetPrivateProfileIntA("course", "niveau", 0, chemin)), 0, course::NB_NIVEAUX - 1);
 		g_cfg.courseTours      = std::clamp(static_cast<int>(GetPrivateProfileIntA("course", "tours", 8, chemin)), 2, course::MAX_TOURS);
 		g_cfg.courseQualif     = GetPrivateProfileIntA("course", "qualif", 1, chemin) != 0;   // 3.1
+		g_cfg.fantomes       = std::clamp(static_cast<int>(GetPrivateProfileIntA("fantomes", "actif", 1, chemin)), 0, 1);   // 3.1
+		g_cfg.fantomesDist   = std::clamp(static_cast<int>(GetPrivateProfileIntA("fantomes", "distance", 60, chemin)), 20, 150);
+		g_cfg.fantomesVue    = std::clamp(static_cast<int>(GetPrivateProfileIntA("fantomes", "vue", 0, chemin)), 0, 1);
+		g_cfg.radar          = std::clamp(static_cast<int>(GetPrivateProfileIntA("fantomes", "radar", 1, chemin)), 0, 1);
+		g_cfg.fantomesMiroir = GetPrivateProfileIntA("fantomes", "miroir", 0, chemin) != 0;
 		g_cfg.courseDepart     = GetPrivateProfileIntA("course", "depart", 1, chemin) ? 1 : 0;
 		{
 			// Avant 1.4.1 : « réparation au stand » oui/non (non = touche seulement)
@@ -2518,6 +2526,8 @@ namespace
 	zone::Zone g_zone;
 	zone::Zone g_pointDepart;   // 3.1 : point de départ arrêté choisi par le joueur (un par piste)
 	float g_posPiste = -1.0f, g_posX = 0.0f, g_posZ = 0.0f;   // dernière position connue (télémétrie)
+	fantomes::Trajet g_trajet;   // 3.1 : fantômes (trajectoire de la piste)
+	float g_fracDepart = 0.0f;   // 3.1 : grille du départ arrêté (fraction depuis la ligne)
 	bool g_zoneArret = false;        // l'arrêt dans la zone a déjà été traité (on attend d'en sortir)
 	bool g_reparationZone = false;   // la réparation en cours a été lancée dans la zone
 	void chargerZone()
@@ -3214,7 +3224,7 @@ namespace
 		// Onglet OBJECTIFS
 		EL_A4_OBJECTIF, EL_A4_CIBLE, EL_A4_GAIN, EL_A4_BARRE, EL_A4_DETAILS, EL_A4_NOTIF,
 		// Onglet CHAMPIONNAT (3.1) : championnat virtuel, pilotes virtuels, manches en ligne
-		EL_CHAMP_VIRTUEL, EL_CHAMP_BUDGET, EL_CAL_MODE, EL_CAL_MANCHE, EL_CAL_PISTE, EL_CAL_HASARD, EL_COURSE_ACTIVE, EL_COURSE_PILOTES, EL_COURSE_NIVEAU, EL_COURSE_TOURS, EL_COURSE_QUALIF, EL_COURSE_DEPART, EL_POINT_DEPART, EL_RECOMMENCER, EL_CHAMPIONNAT,
+		EL_CHAMP_VIRTUEL, EL_CHAMP_BUDGET, EL_CAL_MODE, EL_CAL_MANCHE, EL_CAL_PISTE, EL_CAL_HASARD, EL_COURSE_ACTIVE, EL_COURSE_PILOTES, EL_COURSE_NIVEAU, EL_COURSE_TOURS, EL_COURSE_QUALIF, EL_COURSE_DEPART, EL_POINT_DEPART, EL_RECOMMENCER, EL_FANTOMES, EL_FANTOMES_DIST, EL_FANTOMES_VUE, EL_RADAR, EL_CHAMPIONNAT,
 		// Onglet SAISON (ex-HISTORIQUE, 3.2)
 		EL_BUDGET, EL_MECANO, EL_CARNET, EL_SPONSOR_0, EL_SPONSOR_DERNIER = EL_SPONSOR_0 + sponsors::NB_OFFRES - 1, EL_NOUVELLE_SAISON,   /* 3.1 : mécanicien d'équipe */
 		// Onglets ÉQUIPE et PALMARÈS (3.1)
@@ -3308,7 +3318,7 @@ namespace
 
 	struct SectionNom { int premier; const char* fr; const char* en; };
 	// Sections de SetupPilot : ses lignes 0 (fiche), 3 (ressenti avant) et 7 (réglages _auto)
-	const SectionNom SECTIONS[29] = {{EL_EQUIPE_0, "OFFRES D'ÉQUIPES", "TEAM OFFERS"}, {EL_PALM_EXPORT, "PALMARÈS", "HONOURS"},{EL_CHAMP_VIRTUEL, "CHAMPIONNAT VIRTUEL", "VIRTUAL CHAMPIONSHIP"}, {EL_CHAMPIONNAT, "COURSES EN LIGNE", "ONLINE RACES"}, {EL_PROFIL, "PROFIL DE JEU", "GAME PROFILE"}, {EL_FAV_0, "MES FAVORIS", "MY FAVOURITES"}, {EL_MOTEUR, "CASSE PAR PIÈCE", "DAMAGE BY PART"}, {EL_TYPE, "MOTEUR ET PISTE", "ENGINE AND TRACK"},
+	const SectionNom SECTIONS[30] = {{EL_FANTOMES, "FANTÔMES ET RADAR", "GHOSTS AND RADAR"}, {EL_EQUIPE_0, "OFFRES D'ÉQUIPES", "TEAM OFFERS"}, {EL_PALM_EXPORT, "PALMARÈS", "HONOURS"},{EL_CHAMP_VIRTUEL, "CHAMPIONNAT VIRTUEL", "VIRTUAL CHAMPIONSHIP"}, {EL_CHAMPIONNAT, "COURSES EN LIGNE", "ONLINE RACES"}, {EL_PROFIL, "PROFIL DE JEU", "GAME PROFILE"}, {EL_FAV_0, "MES FAVORIS", "MY FAVOURITES"}, {EL_MOTEUR, "CASSE PAR PIÈCE", "DAMAGE BY PART"}, {EL_TYPE, "MOTEUR ET PISTE", "ENGINE AND TRACK"},
 	                                {EL_SPONSOR_0, "SPONSORS (CONTRATS)", "SPONSORS (CONTRACTS)"}, {EL_COURSE_ACTIVE, "PILOTES VIRTUELS (HORS LIGNE)", "VIRTUAL RIDERS (OFFLINE)"}, {EL_PILOTE, "PILOTE", "RIDER"}, {EL_RAPPORT_BUG, "AIDE", "HELP"}, {EL_CARB_ACTIF, "RAVITAILLEMENT", "REFUELLING"}, {EL_BUDGET, "SAISON", "SEASON"},{EL_PRESET, "CASSE", "DAMAGE"}, {EL_COURSE, "MODE RÉALISTE", "REALISM"},
 	                                {EL_TOUCHE_REPARATION, "COMMANDES", "CONTROLS"}, {EL_VIBRATIONS, "EFFETS", "EFFECTS"},
 	                                {EL_WIDGET, "DISPOSITION", "LAYOUT"}, {EL_RIDE_VISIBLE, "PILOTAGE", "RIDE DATA"}, {EL_ALERT_VISIBLE, "ALERTES", "ALERTS"},
@@ -3626,6 +3636,22 @@ namespace
 			break;
 		case EL_RECOMMENCER:   // 3.1 : recommencer (ou lancer) la course contre les pilotes virtuels
 			recommencerCourse();
+			break;
+		case EL_FANTOMES:   // 3.1 : fantômes
+			g_cfg.fantomes = !g_cfg.fantomes; ecrireIniInt("fantomes", "actif", g_cfg.fantomes);
+			break;
+		case EL_FANTOMES_DIST: {
+			static const int D[5] = {30, 45, 60, 90, 120};
+			int k = 0; while (k < 4 && D[k] < g_cfg.fantomesDist) ++k;
+			k = std::clamp(k + (sens < 0 ? -1 : 1), 0, 4);
+			g_cfg.fantomesDist = D[k]; ecrireIniInt("fantomes", "distance", g_cfg.fantomesDist);
+			break;
+		}
+		case EL_FANTOMES_VUE:
+			g_cfg.fantomesVue = !g_cfg.fantomesVue; ecrireIniInt("fantomes", "vue", g_cfg.fantomesVue);
+			break;
+		case EL_RADAR:
+			g_cfg.radar = !g_cfg.radar; ecrireIniInt("fantomes", "radar", g_cfg.radar);
 			break;
 		case EL_CHAMP_VIRTUEL: {   // 3.1 : nombre de manches ; le changer recommence le championnat
 			int i = 0; while (i < champ::NB_CHOIX - 1 && champ::MANCHES[i] != g_champ.manches) ++i;
@@ -4119,6 +4145,23 @@ namespace
 			} else { snprintf(valeur, taille, "%s", L("Posé", "Placed")); couleur = POSITIF; }
 			break;
 		}
+		case EL_FANTOMES:   // 3.1
+			libelle = L("Fantômes des pilotes", "Rider ghosts");
+			if (!g_trajet.pret()) { snprintf(valeur, taille, "%s", g_cfg.fantomes ? L("Oui (1 tour à faire)", "Yes (ride 1 lap)") : L("Non", "No")); couleur = g_cfg.fantomes ? ATTENTION : MUET; }
+			else { snprintf(valeur, taille, "%s", ouiNon(g_cfg.fantomes)); if (g_cfg.fantomes) couleur = POSITIF; }
+			break;
+		case EL_FANTOMES_DIST:
+			libelle = L("Distance d'affichage", "View distance");
+			snprintf(valeur, taille, "%d m", g_cfg.fantomesDist);
+			break;
+		case EL_FANTOMES_VUE:
+			libelle = L("Ta caméra", "Your camera");
+			snprintf(valeur, taille, "%s", g_cfg.fantomesVue ? L("Casque", "Helmet") : L("Derrière la moto", "Behind the bike"));
+			break;
+		case EL_RADAR:
+			libelle = L("Radar et alertes", "Radar and alerts");
+			snprintf(valeur, taille, "%s", ouiNon(g_cfg.radar)); if (g_cfg.radar) couleur = POSITIF;
+			break;
 		case EL_RECOMMENCER: {   // 3.1
 			const course::Course::Etat e = g_course.etat();
 			const bool enCours = e == course::Course::QUALIF || e == course::Course::GRILLE || e == course::Course::EN_COURSE || e == course::Course::REFERENCE;
@@ -6252,6 +6295,10 @@ namespace
 		case EL_ACTIF: return L("Coupe ou remet toute la casse du mod", "Turns all of the mod's damage off or on");
 		case EL_STAND: return L("Comment on répare : touche rapide, stand, ou les deux", "How you repair: quick key, pits, or both");
 		case EL_POINT_DEPART: return L("Arrêté où tu veux partir : droite = poser ici, gauche = retirer (départ arrêté)", "Stopped where you want to start: right = place here, left = remove (standing start)");
+		case EL_FANTOMES: return L("Les pilotes virtuels dessinés sur la piste. Leur trajectoire est la tienne : roule 1 tour complet sur la piste pour l'enregistrer", "Virtual riders drawn on the track. They follow your line: ride 1 full lap on the track to record it");
+		case EL_FANTOMES_DIST: return L("Au-delà, les fantômes ne sont pas dessinés (le jeu ne peut pas les cacher derrière les bosses)", "Beyond this, ghosts are not drawn (the game cannot hide them behind jumps)");
+		case EL_FANTOMES_VUE: return L("Choisis la caméra que tu utilises en roulant, pour que les fantômes soient à la bonne place", "Pick the camera you ride with, so the ghosts are in the right place");
+		case EL_RADAR: return L("Radar des pilotes autour de toi (50 m) et alerte quand un pilote est à côté", "Radar of the riders around you (50 m) and an alert when one is beside you");
 		case EL_RECOMMENCER: return L("En piste : abandonne la course en cours (non comptée) et la reprend depuis le début", "On track: drops the current race (not counted) and starts it again from the beginning");
 		case EL_ZONE: return L("Arrêté au bord de la piste : droite = poser ici, gauche = retirer. Compte comme le stand", "Stopped by the track: right = place here, left = remove. Counts as the pits");
 		case EL_COURSE: return L("Mode course : réparation au stand seulement, avec un temps d'arrêt", "Race mode: repairs in the pits only, with a stop time");
@@ -7224,6 +7271,7 @@ namespace
 		if (g_pointDepart.posee) fraction = 1.0f - g_pointDepart.pos;   // 3.1 : point de départ choisi
 		else if (g_posPiste >= 0.0f && std::isfinite(g_posPiste)) fraction = 1.0f - (g_posPiste - std::floor(g_posPiste));
 		g_course.demarrerArrete(fraction, penalite);
+		g_fracDepart = g_trajet.depuisLigne(g_pointDepart.posee ? g_pointDepart.pos : g_posPiste);   // 3.1 : fantômes
 		g_depPhase = 0; g_finGo = GetTickCount64() + 1500;
 		if (penalite > 0.0f) afficherMessage(L("DÉPART ANTICIPÉ : +5 S", "JUMP START: +5 S"), NEGATIF, 3500);
 		journal("Course virtuelle : départ arrêté (%.0f %% du tour avant la ligne, pénalité %.0f s)", fraction * 100.0f, penalite);
@@ -7350,6 +7398,208 @@ namespace
 		snprintf(buf, n, "%d:%04.1f", m, s - 60.0f * m);
 	}
 	// Panneau en course, en haut au centre
+	// --- 3.1 : fantômes des pilotes virtuels, radar et alertes ----------------------------------
+	// Le jeu ne permet pas d'ajouter des motos : on dessine une image de pilote là où il serait,
+	// d'après la trajectoire enregistrée du joueur (fantomes.h) et une caméra estimée.
+	float g_posY = 0.0f, g_cap = 0.0f, g_lacet = 0.0f;   // cap = direction de la moto (radians, d'après le mouvement)
+	bool g_capConnu = false;
+	float g_xPrec = 0.0f, g_zPrec = 0.0f; bool g_precOk = false;
+	float g_tempsTel = 0.0f, g_debutTourTel = -1.0f;      // temps de la télémétrie, et au dernier passage de la ligne
+	bool g_alerteGauche = false, g_alerteDroite = false;
+	void cheminTrajet(char* buf, size_t taille)
+	{
+		char cle[128]; clePiste(cle, sizeof(cle));
+		for (char* q = cle; *q; ++q) if (*q == '\\' || *q == '/' || *q == ':' || *q == '*' || *q == '?' || *q == '"' || *q == '<' || *q == '>' || *q == '|') *q = '_';
+		snprintf(buf, taille, "%s\\mxb_race_team_trajets\\%s.txt", g_dossier, cle);
+	}
+	void chargerTrajet()
+	{
+		g_trajet.vider();
+		if (!g_dossier[0]) return;
+		char c[MAX_PATH]; cheminTrajet(c, sizeof(c));
+		if (g_trajet.lire(c)) journal("Fantômes : trajectoire chargée (%.0f m, tour %.1f s)", g_trajet.longueur(), g_trajet.tourRef());
+	}
+	void sauverTrajet()
+	{
+		if (!g_trajet.modifie() || !g_dossier[0]) return;
+		char d[MAX_PATH]; snprintf(d, sizeof(d), "%s\\mxb_race_team_trajets", g_dossier);
+		CreateDirectoryA(d, nullptr);
+		char c[MAX_PATH]; cheminTrajet(c, sizeof(c));
+		if (g_trajet.ecrire(c)) { g_trajet.sauve(); journal("Fantômes : trajectoire enregistrée (%.0f m)", g_trajet.longueur()); }
+	}
+	// Télémétrie : direction de la moto et échantillon de trajectoire
+	void suivreTrajet(float x, float y, float z, float lacet, float temps, float posBrute)
+	{
+		g_posY = y; g_lacet = lacet; g_tempsTel = temps;
+		if (g_precOk) {
+			const float dx = x - g_xPrec, dz = z - g_zPrec, d2 = dx * dx + dz * dz;
+			if (d2 > 0.04f) {   // 20 cm parcourus : nouveau cap, lissé
+				const float c = std::atan2(dx, dz);
+				if (!g_capConnu) { g_cap = c; g_capConnu = true; }
+				else { float e = c - g_cap; while (e > 3.14159265f) e -= 6.2831853f; while (e < -3.14159265f) e += 6.2831853f; g_cap += 0.35f * e; }
+				g_xPrec = x; g_zPrec = z;
+			}
+		} else { g_xPrec = x; g_zPrec = z; g_precOk = true; }
+		if (g_debutTourTel >= 0.0f && g_vitesse > 2.0f) g_trajet.enregistrer(posBrute, x, y, z, temps - g_debutTourTel);
+	}
+	void ligneTrajet(int tempsMs, bool valide)
+	{
+		if (g_posPiste < 0.0f) return;
+		const bool premiere = g_debutTourTel < 0.0f;
+		if (g_trajet.ligneFranchie(g_posPiste, tempsMs / 1000.0f, valide && !premiere))
+			journal("Fantômes : nouvelle trajectoire de référence (tour %.1f s, %.0f m)", g_trajet.tourRef(), g_trajet.longueur());
+		g_debutTourTel = g_tempsTel;
+	}
+	unsigned long couleurPilote(int i)   // couleurs d'équipe inventées (ABGR)
+	{
+		static const unsigned long C[10] = {0xFF2828D8, 0xFFD06028, 0xFF1890F0, 0xFF40B040, 0xFF20D0E8, 0xFFB04898, 0xFFF0F0F0, 0xFF808080, 0xFF9090FF, 0xFFE0C060};
+		return C[i % 10];
+	}
+	int numeroPilote(int i) { return 2 + (i * 37 + 11) % 97; }
+
+	struct Fantome { float prof, sx, sy, h, lean, alpha; int i; float lat, profMoto, ecart; };
+	void quadFantome(float bx, float by, float h, float lean, unsigned long c)
+	{
+		if (g_nq >= MAX_QUADS) return;
+		const float a = 16.0f / 9.0f, w = 0.5f * h;   // l'image fait 1 de large pour 2 de haut
+		const float ux = std::sin(lean) * h, uy = -std::cos(lean) * h, rx = std::cos(lean) * w / 2.0f, ry = std::sin(lean) * w / 2.0f;
+		SPluginQuad_t& q = g_quads[g_nq++];
+		const float px[4] = {bx * a - rx + ux, bx * a - rx, bx * a + rx, bx * a + rx + ux};
+		const float py[4] = {by - ry + uy, by - ry, by + ry, by + ry + uy};
+		for (int k = 0; k < 4; ++k) { q.m_aafPos[k][0] = px[k] / a; q.m_aafPos[k][1] = py[k]; }
+		q.m_iSprite = SPR_FANTOME; q.m_ulColor = c;
+	}
+	bool fantomesActifs()
+	{
+		if (!g_cfg.actif || enLigne() || !g_enPiste || !g_trajet.pret() || !g_capConnu) return false;
+		const course::Course::Etat e = g_course.etat();
+		return e == course::Course::EN_COURSE || e == course::Course::GRILLE;
+	}
+	// Positions des pilotes virtuels (monde), écart en temps avec le joueur (s, > 0 = devant)
+	int placerFantomes(Fantome* f, int max, const fantomes::Camera& cam, const fantomes::Camera& moto)
+	{
+		const course::Course::Etat e = g_course.etat();
+		const float t = g_course.horloge();
+		const int gj = std::max(1, g_course.grilleJoueur());
+		// Progression du joueur (tours) d'après sa position réelle sur la piste
+		const float fj = g_trajet.depuisLigne(g_posPiste);
+		const float progJ = e == course::Course::GRILLE || g_course.premierPassage() ? fj - 1.0f : static_cast<float>(g_course.tourJoueur() - 1) + fj;
+		int n = 0;
+		for (int i = 0; i < g_course.nbPilotes() && n < max; ++i) {
+			const course::Pilote& p = g_course.pilote(i);
+			float fr = 0.0f, prog = 0.0f;
+			bool grille = false;
+			if (e == course::Course::GRILLE) { fr = g_trajet.depuisLigne(g_pointDepart.posee ? g_pointDepart.pos : g_posPiste); prog = fr - 1.0f; grille = true; }
+			else {
+				const float attente = course::DECALAGE_PLACE * std::max(0, p.grille - 1) + course::LANCEMENT;
+				if (!fantomes::localiser(g_trajet, t, p.debut, attente, p.cumul, p.tours, g_course.nbTours(), g_course.arrete(), g_fracDepart, fr, prog)) continue;
+				grille = g_course.arrete() && t <= attente;
+			}
+			float x, y, z, dx, dz; g_trajet.position(fr, x, y, z, dx, dz);
+			// Sur la grille : côte à côte ; en course : chacun son couloir
+			const float off = grille || prog < -0.02f ? 1.1f * static_cast<float>((p.grille > 0 ? p.grille : i + 1) - gj) : fantomes::couloir(i);
+			x += dz * off; z -= dx * off;
+			if (grille && e == course::Course::GRILLE) {   // la grille : alignée sur la moto du joueur
+				const float s = std::sin(g_cap), c = std::cos(g_cap);
+				x = g_posX + c * off; z = g_posZ - s * off; y = g_posY;
+			}
+			Fantome& o = f[n];
+			o.i = i;
+			float sxb, syb, pr, sxt, syt, pr2;
+			float latM, profM, hM; fantomes::versCamera(moto, x, y, z, latM, profM, hM);
+			o.lat = latM; o.profMoto = profM;
+			// écart en temps : progression (tours) convertie avec le tour de référence
+			const float dp = (std::floor(prog) + g_trajet.tempsA(prog - std::floor(prog))) - (std::floor(progJ) + g_trajet.tempsA(progJ - std::floor(progJ)));
+			o.ecart = dp * g_trajet.tourRef();
+			o.prof = -1.0f;
+			if (fantomes::projeter(cam, x, y - 0.55f, z, sxb, syb, pr) && fantomes::projeter(cam, x, y + 1.2f, z, sxt, syt, pr2)) {
+				o.prof = pr; o.sx = sxb; o.sy = syb; o.h = syb - syt;
+				// penché dans les virages
+				float x1, y1, z1, dx1, dz1, x2, y2, z2, dx2, dz2;
+				g_trajet.position(fr - 0.004f, x1, y1, z1, dx1, dz1); g_trajet.position(fr + 0.004f, x2, y2, z2, dx2, dz2);
+				float vire = dx2 * dz1 - dz2 * dx1; if (g_cfg.fantomesMiroir) vire = -vire;
+				o.lean = std::clamp(vire * 2.5f, -0.45f, 0.45f);
+			}
+			++n;
+		}
+		return n;
+	}
+	void dessinerFantomes()
+	{
+		g_alerteGauche = g_alerteDroite = false;
+		if (!fantomesActifs()) return;
+		const bool casque = g_cfg.fantomesVue == 1;
+		fantomes::Camera cam = casque ? fantomes::cameraCasque(g_posX, g_posY, g_posZ, g_cap) : fantomes::cameraDerriere(g_posX, g_posY, g_posZ, g_cap);
+		fantomes::Camera moto; moto.x = g_posX; moto.y = g_posY; moto.z = g_posZ; moto.cap = g_cap;
+		cam.miroir = moto.miroir = g_cfg.fantomesMiroir;
+		static Fantome f[course::MAX_PILOTES];
+		const int n = placerFantomes(f, course::MAX_PILOTES, cam, moto);
+		// Alertes : un pilote à moins de 3 m devant / derrière et sur le côté
+		for (int k = 0; k < n; ++k)
+			if (std::fabs(f[k].profMoto) < 3.0f && std::fabs(f[k].lat) < 4.0f && std::fabs(f[k].lat) > 0.3f) (f[k].lat < 0.0f ? g_alerteGauche : g_alerteDroite) = true;
+		if (g_cfg.fantomes) {
+			const float dmax = static_cast<float>(g_cfg.fantomesDist), dmin = casque ? 1.5f : 4.6f;
+			int ordre[course::MAX_PILOTES], m = 0;
+			for (int k = 0; k < n; ++k) if (f[k].prof > dmin && f[k].prof < dmax && f[k].h > 0.004f && f[k].sx > -0.2f && f[k].sx < 1.2f) ordre[m++] = k;
+			std::sort(ordre, ordre + m, [&](int a, int b) { return f[a].prof > f[b].prof; });   // du plus loin au plus près
+			float etiq[course::MAX_PILOTES][4]; int ne = 0;   // étiquettes déjà placées (pas de chevauchement)
+			for (int j = m - 1; j >= 0; --j) {   // du plus près au plus loin : les plus proches gardent leur étiquette
+				Fantome& o = f[ordre[j]];
+				o.alpha = 0.0f;
+				if (o.h <= 0.03f || o.prof >= dmax * 0.8f) continue;
+				const float fs = std::clamp(0.35f * o.h, 0.012f, 0.018f), l = 0.0105f * fs / TAILLE_POLICE * 14.0f, y0 = o.sy - o.h * 1.04f - 1.3f * fs;
+				bool libre = true;
+				for (int k = 0; k < ne && libre; ++k) libre = o.sx + l / 2 < etiq[k][0] || o.sx - l / 2 > etiq[k][1] || y0 + fs < etiq[k][2] || y0 > etiq[k][3];
+				if (libre && ne < course::MAX_PILOTES) { etiq[ne][0] = o.sx - l / 2; etiq[ne][1] = o.sx + l / 2; etiq[ne][2] = y0; etiq[ne][3] = y0 + fs; ++ne; o.alpha = 1.0f; }
+			}
+			for (int j = 0; j < m; ++j) {
+				const Fantome& o = f[ordre[j]];
+				float a = 0.85f * std::clamp((dmax - o.prof) / 12.0f, 0.0f, 1.0f);
+				// Derrière ton pilote (vue derrière la moto) : presque effacé, il serait caché
+				if (!casque && o.prof > 4.6f && std::fabs(o.sx - 0.5f) < 0.06f + 0.25f * o.h && o.sy > 0.45f) a *= 0.3f;
+				if (a < 0.02f) continue;
+				// ombre au sol
+				const float lo = 0.32f * o.h, ho = 0.05f * o.h;
+				rectangle(o.sx - lo / 2.0f * 9.0f / 16.0f, o.sy - ho / 2.0f, lo * 9.0f / 16.0f, ho, avecAlpha(0xFF000000, 0.35f * a), SPR_FUMEE);
+				quadFantome(o.sx, o.sy + 0.02f * o.h, o.h * 1.04f, o.lean, avecAlpha(couleurPilote(o.i), a));
+				if (o.alpha > 0.5f) {   // étiquette gardée (pas de chevauchement)
+					char b[64];
+					snprintf(b, sizeof(b), "#%d %s  %+.1f s", numeroPilote(o.i), g_course.pilote(o.i).nom, o.ecart);
+					const float fs = std::clamp(0.35f * o.h, 0.012f, 0.018f);
+					texte(b, o.sx, o.sy - o.h * 1.04f - 1.3f * fs, fs, 1, avecAlpha(0xFFFFFFFF, std::min(1.0f, a + 0.1f)), POLICE_GRASSE);
+				}
+			}
+		}
+		if (g_cfg.radar && !g_menuOuvert) {   // radar : vu de dessus, devant = en haut
+			const float r = 0.085f, cx = 0.012f + r * 9.0f / 16.0f + 0.006f, cy = 0.33f, portee = 50.0f;
+			rectangle(cx - (r + 0.008f) * 9.0f / 16.0f, cy - r - 0.032f, 2.0f * (r + 0.008f) * 9.0f / 16.0f, 2.0f * r + 0.06f, avecAlpha(FOND_UI, 0.78f));
+			rectangle(cx - (r + 0.008f) * 9.0f / 16.0f, cy - r - 0.032f, 2.0f * (r + 0.008f) * 9.0f / 16.0f, 0.003f, ACCENT);
+			char b[48]; snprintf(b, sizeof(b), "RADAR  P%d / %d", g_course.place(), g_course.nbPilotes() + 1);
+			texte(b, cx, cy - r - 0.026f, TAILLE_POLICE * 0.8f, 1, PRIMAIRE, POLICE_GRASSE);
+			rectangle(cx - 0.0005f, cy - r, 0.001f, 2.0f * r, avecAlpha(0xFFFFFFFF, 0.15f));
+			rectangle(cx - r * 9.0f / 16.0f, cy - 0.0005f, 2.0f * r * 9.0f / 16.0f, 0.001f, avecAlpha(0xFFFFFFFF, 0.15f));
+			int devant = 0, derriere = 0;
+			for (int k = 0; k < n; ++k) {
+				(f[k].ecart > 0.0f ? devant : derriere)++;
+				const float d = std::sqrt(f[k].lat * f[k].lat + f[k].profMoto * f[k].profMoto);
+				if (d > portee) continue;
+				const float px = cx + f[k].lat / portee * r * 9.0f / 16.0f, py = cy - f[k].profMoto / portee * r, s = 0.011f;
+				rectangle(px - s * 9.0f / 32.0f, py - s / 2.0f, s * 9.0f / 16.0f, s, f[k].profMoto > 0.0f ? 0xFFFFD080 : 0xFFE0E0E0, SPR_FUMEE);
+				char nb[8]; snprintf(nb, sizeof(nb), "%d", numeroPilote(f[k].i));
+				texte(nb, px + 0.006f, py - 0.008f, TAILLE_POLICE * 0.6f, 0, avecAlpha(0xFFFFFFFF, 0.8f));
+			}
+			rectangle(cx - 0.007f * 9.0f / 16.0f, cy - 0.007f, 0.014f * 9.0f / 16.0f, 0.014f, ACCENT, SPR_FUMEE);
+			snprintf(b, sizeof(b), L("devant %d  derrière %d", "ahead %d  behind %d"), devant, derriere);
+			texte(b, cx, cy + r + 0.006f, TAILLE_POLICE * 0.7f, 1, SECONDAIRE);
+		}
+		if ((g_alerteGauche || g_alerteDroite) && !g_menuOuvert) {
+			const char* m = g_alerteGauche && g_alerteDroite ? L("PILOTES DES DEUX CÔTÉS", "RIDERS ON BOTH SIDES") : g_alerteGauche ? L("PILOTE À GAUCHE", "RIDER ON YOUR LEFT") : L("PILOTE À DROITE", "RIDER ON YOUR RIGHT");
+			const float l = 0.16f, x = g_alerteGauche && !g_alerteDroite ? 0.30f - l / 2.0f : g_alerteDroite && !g_alerteGauche ? 0.70f - l / 2.0f : 0.5f - l / 2.0f;
+			rectangle(x, 0.20f, l, 0.034f, avecAlpha(FOND_UI, 0.85f));
+			rectangle(x, 0.231f, l, 0.003f, ATTENTION);
+			texte(m, x + l / 2.0f, 0.206f, TAILLE_POLICE, 1, ATTENTION, POLICE_GRASSE);
+		}
+	}
 	void dessinerCourseVirtuelle()
 	{
 		const float fs = TAILLE_POLICE, hl = 0.92f * MENU_LIGNE, l = 0.25f;
@@ -7565,6 +7815,7 @@ void EventInit(void* _pData, int _iDataSize)
 			}
 			chargerMeilleurTour();   // 3.1 : pilotes virtuels
 			chargerZone();           // 3.1 : zone de réparation
+			chargerTrajet();         // 3.1 : fantômes
 			listerPistes();          // 3.1 : calendrier du championnat
 		}
 		chargerMoto();
@@ -7579,12 +7830,13 @@ void EventInit(void* _pData, int _iDataSize)
 void EventDeinit()
 {
 	Lab_EventDeinit();
-	try { sauverMoto(); ecrireEtatGarage(); sauverPilote(); g_motoConnue = false; } catch (...) {}
+	try { sauverMoto(); ecrireEtatGarage(); sauverPilote(); sauverTrajet(); g_motoConnue = false; } catch (...) {}
 }
 
 void RunInit(void* _pData, int _iDataSize)
 {
 	g_sortieStand = true;   // 3.1 : le prochain RunStart est une sortie du stand, pas une reprise de pause
+	g_debutTourTel = -1.0f; g_trajet.oublierTour(); g_precOk = false;   // 3.1 : fantômes, tour de sortie non enregistré
 	Lab_RunInit(_pData, _iDataSize);   // nom du réglage, nouveau test de suspensions
 	try {
 		// 3.1 (pilote 0.3) : température de l'air de la session -> hydratation
@@ -7657,6 +7909,7 @@ void RunDeinit()
 	try {
 		if (g_bilan.temps > 5.0f) journalBilan("Bilan de la sortie");
 		pauseCourseVirtuelle();   // 3.1 : le stand ne fait plus abandonner la course
+		sauverTrajet();           // 3.1 : fantômes
 		if (g_cfg.actif && g_bilan.temps >= 120.0f && !enLigne())   // 3.1 : contrat de sponsor
 			primeSponsor(g_sponsor.finSortie(g_bilan.distance / 1000.0f, g_modele.moteurCasse(), g_bilan.crevaisons, g_bilan.chutes,
 			                                  g_terrain == TERRAIN_SABLE || g_terrain == TERRAIN_BOUE));
@@ -7715,6 +7968,7 @@ void RunLap(void* _pData, int _iDataSize)
 		SPluginsBikeLap_t t;
 		memcpy(&t, _pData, sizeof(t));
 		if (g_cfg.actif) {   // 3.1 : meilleur tour de la piste et course virtuelle
+			ligneTrajet(t.m_iLapTime, !t.m_iInvalid);   // 3.1 : fantômes
 			if (!enLigne()) noterTour(t.m_iLapTime, !t.m_iInvalid);
 			tourCourseVirtuelle(t.m_iLapTime, !t.m_iInvalid);
 		}
@@ -7909,6 +8163,7 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 		}
 		g_vitesse = d.m_fSpeedometer;
 		g_posPiste = std::isfinite(_fPos) ? _fPos : -1.0f; g_posX = d.m_fPosX; g_posZ = d.m_fPosZ;   // 3.1 : zone de réparation
+		suivreTrajet(d.m_fPosX, d.m_fPosY, d.m_fPosZ, d.m_fYaw, _fTime, g_posPiste);   // 3.1 : fantômes
 		g_rpm = d.m_iRPM; g_rapport = d.m_iGear;
 		g_tempMoteur = g_tempMoteurReel = d.m_fEngineTemperature; g_tempEau = d.m_fWaterTemperature;
 		g_gazTelemetry = d.m_fThrottle; g_freinAvantTelemetry = d.m_fFrontBrake; g_freinArriereTelemetry = d.m_fRearBrake;
@@ -8376,6 +8631,7 @@ void Draw(int _iState, int* _piNumQuads, void** _ppQuad, int* _piNumString, void
 			memcpy(g_textes, sLab, sizeof(SPluginString_t) * static_cast<size_t>(nsLab));
 			g_ns = nsLab;
 		}
+		dessinerFantomes();   // 3.1 : fantômes, radar, alertes (sous les panneaux du HUD)
 
 		if (g_cfg.afficherWidget || g_menuOuvert) {
 			// Bêta 3.1 : menu ouvert, un panneau qui chevauche le menu n'est pas dessiné (ses textes passaient au-dessus du menu)

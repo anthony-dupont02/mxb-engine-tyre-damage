@@ -1,0 +1,267 @@
+// MXB Race Team 3.1 : fantômes des pilotes virtuels.
+// Le plugin ne peut pas ajouter de motos sur la piste (API PiBoSo). On enregistre donc la trajectoire
+// du joueur (position 3D selon la position sur la piste, et le temps mis pour y arriver), on y place
+// chaque pilote virtuel d'après ses temps de tour, puis on le dessine en image (sprite) par-dessus
+// la vue du jeu, avec une caméra estimée (vue derrière la moto ou vue casque).
+// Pur C++ (pas de Windows) : testé dans tests/tests.cpp.
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace fantomes {
+
+constexpr int NB = 1024;                 // cases de trajectoire par tour
+constexpr float COUVERTURE_MIN = 0.85f;  // part du tour vue pour garder un tour
+
+struct Point { float x = 0, y = 0, z = 0, t = 0; bool ok = false; };
+
+// Trajectoire de référence d'une piste
+class Trajet
+{
+public:
+	// Échantillon pendant le tour : brute = position sur la piste donnée par le jeu (0..1),
+	// t = secondes depuis le passage de la ligne. Les cases sont comptées depuis la ligne d'arrivée.
+	void enregistrer(float brute, float x, float y, float z, float t)
+	{
+		if (m_ligne < 0.0f || !std::isfinite(brute) || brute < 0.0f || brute > 1.0f || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z) || !std::isfinite(t)) return;
+		float frac = brute - m_ligne; frac -= std::floor(frac);
+		if ((frac > 0.9f && t < 3.0f) || frac >= 1.0f) return;   // juste après la ligne
+		const int i = std::min(NB - 1, static_cast<int>(frac * NB));
+		Point& p = m_tour[i];
+		if (!p.ok) ++m_vus;
+		p = {x, y, z, t, true};
+	}
+	// Ligne franchie à la position brute : la première fois, on apprend où est la ligne
+	bool ligneFranchie(float brute, float tempsTour, bool valide)
+	{
+		if (!std::isfinite(brute)) return false;
+		float d = std::fabs(brute - m_ligne); d = std::min(d, 1.0f - d);
+		if (m_ligne < 0.0f || d > 0.03f) {
+			if (m_ligne >= 0.0f) m_pret = false;   // la ligne a changé : trajectoire à refaire
+			m_ligne = brute; oublierTour(); return false;
+		}
+		return finTour(tempsTour, valide);
+	}
+	float ligne() const { return m_ligne; }
+	// Fraction comptée depuis la ligne (pour une position brute du jeu)
+	float depuisLigne(float brute) const { float f = brute - std::max(0.0f, m_ligne); return f - std::floor(f); }
+	// Le tour qui finit devient la référence s'il est complet et valide
+	bool finTour(float tempsTour, bool valide)
+	{
+		const bool garde = valide && tempsTour > 10.0f && tempsTour < 1800.0f && m_vus >= static_cast<int>(NB * COUVERTURE_MIN)
+			&& (!m_pret || tempsTour <= m_tourRef * 1.15f);   // garde un tour propre (pas un tour avec chute)
+		if (garde) {
+			for (int i = 0; i < NB; ++i) m_p[i] = m_tour[i];
+			boucher(m_p, tempsTour);
+			m_tourRef = tempsTour; m_pret = true; m_modifie = true;
+			calculerLongueur();
+		}
+		for (int i = 0; i < NB; ++i) m_tour[i].ok = false;
+		m_vus = 0;
+		return garde;
+	}
+	void oublierTour() { for (int i = 0; i < NB; ++i) m_tour[i].ok = false; m_vus = 0; }
+
+	bool pret() const { return m_pret; }
+	bool modifie() const { return m_modifie; }
+	void sauve() { m_modifie = false; }
+	float tourRef() const { return m_tourRef; }
+	float longueur() const { return m_longueur; }
+
+	// Position (et direction de la piste) à la fraction f, interpolée
+	void position(float f, float& x, float& y, float& z, float& dx, float& dz) const
+	{
+		f = f - std::floor(f);
+		const float u = f * NB;
+		const int i = static_cast<int>(u) % NB, j = (i + 1) % NB;
+		const float a = u - std::floor(u);
+		x = m_p[i].x + (m_p[j].x - m_p[i].x) * a;
+		y = m_p[i].y + (m_p[j].y - m_p[i].y) * a;
+		z = m_p[i].z + (m_p[j].z - m_p[i].z) * a;
+		const int k = (i + 4) % NB, l = (i + NB - 4) % NB;
+		dx = m_p[k].x - m_p[l].x; dz = m_p[k].z - m_p[l].z;
+		const float n = std::sqrt(dx * dx + dz * dz);
+		if (n > 1e-3f) { dx /= n; dz /= n; } else { dx = 0.0f; dz = 1.0f; }
+	}
+	// Temps du tour de référence (0..1) pour la fraction f
+	float tempsA(float f) const
+	{
+		f = std::clamp(f, 0.0f, 1.0f);
+		if (f >= 1.0f) return 1.0f;
+		const float u = f * NB;
+		const int i = std::min(NB - 1, static_cast<int>(u));
+		const float t0 = m_p[i].t, t1 = i + 1 < NB ? m_p[i + 1].t : m_tourRef;
+		return (t0 + (t1 - t0) * (u - i)) / m_tourRef;
+	}
+	// Fraction de la piste atteinte après la part e (0..1) du temps du tour
+	float fractionPourTemps(float e) const
+	{
+		if (!m_pret) return std::clamp(e, 0.0f, 1.0f);
+		const float t = std::clamp(e, 0.0f, 1.0f) * m_tourRef;
+		int lo = 0, hi = NB - 1;
+		if (t <= m_p[0].t) return 0.0f;
+		if (t >= m_p[NB - 1].t) {
+			const float r = (m_tourRef - m_p[NB - 1].t);
+			return (NB - 1 + (r > 1e-4f ? (t - m_p[NB - 1].t) / r : 0.0f)) / NB;
+		}
+		while (hi - lo > 1) { const int m = (lo + hi) / 2; if (m_p[m].t <= t) lo = m; else hi = m; }
+		const float d = m_p[hi].t - m_p[lo].t;
+		return (lo + (d > 1e-5f ? (t - m_p[lo].t) / d : 0.0f)) / NB;
+	}
+
+	bool ecrire(const char* chemin) const
+	{
+		if (!m_pret) return false;
+		FILE* f = std::fopen(chemin, "w");
+		if (!f) return false;
+		std::fprintf(f, "MXBRT-TRAJET 2 %d %.3f %.5f\n", NB, m_tourRef, m_ligne);
+		for (int i = 0; i < NB; ++i) std::fprintf(f, "%.2f %.2f %.2f %.3f\n", m_p[i].x, m_p[i].y, m_p[i].z, m_p[i].t);
+		std::fclose(f);
+		return true;
+	}
+	bool lire(const char* chemin)
+	{
+		FILE* f = std::fopen(chemin, "r");
+		if (!f) return false;
+		int v = 0, n = 0; float ref = 0.0f, lig = -1.0f;
+		bool ok = std::fscanf(f, "MXBRT-TRAJET %d %d %f %f", &v, &n, &ref, &lig) == 4 && v == 2 && n == NB && ref > 10.0f && ref < 1800.0f && lig >= 0.0f && lig <= 1.0f;
+		static Point tmp[NB];
+		for (int i = 0; ok && i < NB; ++i) {
+			ok = std::fscanf(f, "%f %f %f %f", &tmp[i].x, &tmp[i].y, &tmp[i].z, &tmp[i].t) == 4
+				&& std::isfinite(tmp[i].x) && std::isfinite(tmp[i].y) && std::isfinite(tmp[i].z) && std::isfinite(tmp[i].t);
+			tmp[i].ok = true;
+		}
+		std::fclose(f);
+		if (!ok) return false;
+		for (int i = 0; i < NB; ++i) m_p[i] = tmp[i];
+		m_tourRef = ref; m_ligne = lig; m_pret = true; m_modifie = false;
+		calculerLongueur();
+		return true;
+	}
+	void vider() { m_pret = false; m_modifie = false; m_tourRef = 0.0f; m_longueur = 0.0f; m_ligne = -1.0f; oublierTour(); }
+
+private:
+	// Bouche les cases non vues (interpolation entre voisines vues) et rend les temps croissants
+	static void boucher(Point* p, float tempsTour)
+	{
+		int vus[NB], n = 0;
+		for (int i = 0; i < NB; ++i) if (p[i].ok) vus[n++] = i;
+		if (n == 0) return;
+		for (int k = 0; k < n; ++k) {
+			const int a = vus[k], b = vus[(k + 1) % n];
+			const int ecart = k + 1 < n ? b - a : b + NB - a;
+			const float ta = p[a].t, tb = k + 1 < n ? p[b].t : p[b].t + tempsTour;
+			for (int j = 1; j < ecart; ++j) {
+				const int c = (a + j) % NB; const float s = static_cast<float>(j) / ecart;
+				p[c].x = p[a].x + (p[b].x - p[a].x) * s; p[c].y = p[a].y + (p[b].y - p[a].y) * s;
+				p[c].z = p[a].z + (p[b].z - p[a].z) * s;
+				float tt = ta + (tb - ta) * s; if (tt >= tempsTour) tt -= tempsTour;
+				p[c].t = tt; p[c].ok = true;
+			}
+		}
+		// Temps croissants de 0 à tempsTour (le tour commence à la ligne)
+		float m = 0.0f;
+		for (int i = 0; i < NB; ++i) {
+			float tt = std::clamp(p[i].t, 0.0f, tempsTour);
+			if (i > NB / 2 && tt < tempsTour * 0.25f) tt = tempsTour;   // case d'avant la ligne bouchée par le tour suivant
+			if (tt < m) tt = m;
+			p[i].t = m = tt;
+		}
+	}
+	void calculerLongueur()
+	{
+		float l = 0.0f;
+		for (int i = 0; i < NB; ++i) {
+			const Point& a = m_p[i]; const Point& b = m_p[(i + 1) % NB];
+			l += std::sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y) + (b.z - a.z) * (b.z - a.z));
+		}
+		m_longueur = l;
+	}
+
+	Point m_p[NB];
+	Point m_tour[NB];
+	int m_vus = 0;
+	float m_tourRef = 0.0f, m_longueur = 0.0f, m_ligne = -1.0f;
+	bool m_pret = false, m_modifie = false;
+};
+
+// Caméra estimée. cap = direction de la moto (radians, 0 = +Z, positif vers +X).
+struct Camera
+{
+	float x = 0, y = 0, z = 0, cap = 0;
+	float focale = 0.728f;     // distance focale / hauteur de l'écran (≈ 69° vertical)
+	float horizon = 0.42f;     // hauteur de l'horizon à l'écran (0 = haut)
+	float aspect = 16.0f / 9.0f;
+	bool miroir = false;       // inverse gauche / droite (si le repère du jeu est dans l'autre sens)
+};
+// Vue derrière la moto : 3,5 m derrière, 1,4 m au-dessus du point de référence du châssis
+inline Camera cameraDerriere(float x, float y, float z, float cap)
+{
+	Camera c; c.cap = cap;
+	c.x = x - 3.5f * std::sin(cap); c.z = z - 3.5f * std::cos(cap); c.y = y + 1.4f;
+	return c;
+}
+inline Camera cameraCasque(float x, float y, float z, float cap)
+{
+	Camera c; c.cap = cap; c.x = x; c.z = z; c.y = y + 0.9f; c.horizon = 0.47f;
+	return c;
+}
+// Repère caméra : lat = à droite (m), prof = devant (m), haut = au-dessus de l'œil (m)
+inline void versCamera(const Camera& c, float x, float y, float z, float& lat, float& prof, float& haut)
+{
+	const float dx = x - c.x, dz = z - c.z, s = std::sin(c.cap), co = std::cos(c.cap);
+	prof = dx * s + dz * co;
+	lat = dx * co - dz * s;
+	if (c.miroir) lat = -lat;
+	haut = y - c.y;
+}
+// Point -> écran (0..1). Faux si derrière la caméra.
+inline bool projeter(const Camera& c, float x, float y, float z, float& sx, float& sy, float& prof)
+{
+	float lat, haut;
+	versCamera(c, x, y, z, lat, prof, haut);
+	if (prof < 0.5f) return false;
+	sy = c.horizon - c.focale * haut / prof;
+	sx = 0.5f + c.focale * lat / prof / c.aspect;
+	return std::isfinite(sx) && std::isfinite(sy);
+}
+
+// Où est un pilote virtuel ? t = horloge de la course, cumul/tours = ses temps, debut = temps jusqu'à
+// la ligne au départ. attente = temps avant qu'il ne bouge (départ arrêté). fracDepart = position de
+// la grille sur la piste. Renvoie faux s'il a fini la course.
+inline bool localiser(const Trajet& tr, float t, float debut, float attente, const float* cumul, const float* tours, int nbTours,
+	bool arrete, float fracDepart, float& frac, float& progression)
+{
+	if (!tr.pret() || !std::isfinite(t)) return false;
+	if (t < debut) {
+		if (arrete) {
+			const float fs = std::clamp(fracDepart, 0.0f, 1.0f);
+			if (t <= attente || debut - attente < 0.1f) frac = fs;
+			else {
+				const float e = (t - attente) / (debut - attente);
+				const float t0 = tr.tempsA(fs), t1 = 1.0f;
+				frac = tr.fractionPourTemps(t0 + (t1 - t0) * std::clamp(e, 0.0f, 1.0f));
+			}
+			progression = frac - 1.0f;
+		} else {
+			const float e = 1.0f - (debut - t) / tr.tourRef();
+			frac = tr.fractionPourTemps(std::clamp(e, 0.0f, 1.0f));
+			progression = frac - 1.0f;
+		}
+		return true;
+	}
+	const float r = t - debut;
+	if (r >= cumul[nbTours]) return false;
+	int k = 0;
+	while (k + 1 < nbTours && cumul[k + 1] <= r) ++k;
+	const float e = tours[k] > 0.0f ? (r - cumul[k]) / tours[k] : 0.0f;
+	frac = tr.fractionPourTemps(std::clamp(e, 0.0f, 0.9999f));
+	progression = static_cast<float>(k) + frac;
+	return true;
+}
+
+// Décalage latéral (m) pour que deux pilotes ne soient pas l'un dans l'autre
+inline float couloir(int i) { return 0.9f * static_cast<float>((i * 3) % 5 - 2); }
+
+} // namespace fantomes

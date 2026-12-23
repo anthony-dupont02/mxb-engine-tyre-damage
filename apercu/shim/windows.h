@@ -87,6 +87,7 @@ inline HWND GetForegroundWindow() { return (HWND)1; }
 #ifndef INVALID_HANDLE_VALUE
 #define INVALID_HANDLE_VALUE ((HANDLE)(intptr_t)-1)
 #endif
+inline int CreateDirectoryA(const char* d, void*) { std::string s(d); for (char& c : s) if (c == '\\') c = '/'; return mkdir(s.c_str(), 0755) == 0; }   // 3.1
 struct WIN32_FIND_DATAA { DWORD dwFileAttributes; char cFileName[MAX_PATH]; };
 struct ShimRecherche { DIR* d; std::string dossier; };
 inline int shimSuivant(ShimRecherche* r, WIN32_FIND_DATAA* f) {
