@@ -7662,6 +7662,11 @@ namespace
 				}
 			}
 			rgl::publier(g_cfg.fantomes != 0 && g_cfg.fantomes3d != 0, g_posX, g_posY, g_posZ, g3, en3d ? n3 : 0);
+			static ULONGLONG s_diag = 0; static int s_nDiag = 0;
+			if (!cam && g_cfg.fantomes3d && s_nDiag < 8 && GetTickCount64() > s_diag) {   // caméra pas trouvée : ce que le jeu appelle
+				if (s_diag) { char d[400]; rgl::diagnostic(d, sizeof(d)); journal("%s (joueur %.1f %.1f %.1f)", d, g_posX, g_posY, g_posZ); ++s_nDiag; }
+				s_diag = GetTickCount64() + 10000;
+			}
 		}
 #endif
 		if (g_cfg.fantomes && !en3d) {

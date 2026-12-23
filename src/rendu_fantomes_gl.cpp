@@ -93,6 +93,8 @@ struct Partage {
 bool g_installe = false;
 bool g_dejaVu = false;
 unsigned g_essais = 0; int g_diag = 0;
+volatile long g_n[10] = {};   // appels : mode, charge proj, charge mv, identité, mult, frustum, ortho, swap, tests caméra, dessins
+float g_exEx = 0, g_exEy = 0, g_exEz = 0; int g_exVu = 0;
 
 // --- Image du pilote (TGA 32 bits non compressée)
 std::vector<unsigned char> g_rgba; int g_lt = 0, g_ht = 0;
@@ -156,7 +158,7 @@ void chercherExtensions()
 // Dessine les fantômes avec la caméra de l'image (fil de rendu, contexte du jeu actif)
 void dessiner()
 {
-	g_dessine = true;
+	g_dessine = true; ++g_n[9];
 	Fantome f[MAX]; int n = 0; bool actif = false;
 	if (g_csOk) EnterCriticalSection(&g_cs);
 	actif = g_p.actif; n = g_p.n; memcpy(f, g_p.f, sizeof(Fantome) * static_cast<size_t>(n));
@@ -230,6 +232,7 @@ void dessiner()
 void testerCamera()
 {
 	if (g_camImage || !g_perspective || !g_mvConnue) return;
+	++g_n[8];
 	float jx, jy, jz; bool actif;
 	if (g_csOk) EnterCriticalSection(&g_cs);
 	jx = g_p.jx; jy = g_p.jy; jz = g_p.jz; actif = g_p.actif;
@@ -237,6 +240,8 @@ void testerCamera()
 	if (!actif) return;
 	const int v = fantomes::estCamera(g_MV, jx, jy, jz);
 	if (v < 0) {
+		{ float ex, ey, ez; fantomes::oeil(g_MV, jx, jy, jz, ex, ey, ez); const float d = ex * ex + ey * ey + ez * ez;
+		  if (!g_exVu || d < g_exEx * g_exEx + g_exEy * g_exEy + g_exEz * g_exEz) { g_exEx = ex; g_exEy = ey; g_exEz = ez; g_exVu = 1; } }
 		if (!g_dejaVu && g_diag < 3 && std::fabs(g_MV[12]) + std::fabs(g_MV[13]) + std::fabs(g_MV[14]) > 0.5f && ++g_essais % 4000 == 0) {
 			float ex, ey, ez; fantomes::oeil(g_MV, jx, jy, jz, ex, ey, ez); ++g_diag;
 			char b[200]; snprintf(b, sizeof(b), "Fantômes 3D : caméra pas encore trouvée (ex. oeil %.1f %.1f %.1f, P5 %.2f)", ex, ey, ez, g_P[5]);
@@ -261,23 +266,25 @@ void mult(float* r, const float* a, const float* b)   // r = a * b (colonne par 
 }
 const float IDENTITE[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
 
-void APIENTRY crMatrixMode(GLenum m) { g_mode = m; v_MatrixMode(m); }
+void APIENTRY crMatrixMode(GLenum m) { ++g_n[0]; g_mode = m; v_MatrixMode(m); }
 void APIENTRY crLoadMatrixf(const GLfloat* m)
 {
 	if (m) {
-		if (g_mode == GL_PROJECTION) { memcpy(g_P, m, sizeof(g_P)); g_perspective = std::fabs(m[11] + 1.0f) < 1e-3f && std::fabs(m[15]) < 1e-3f; }
-		else if (g_mode == GL_MODELVIEW) { memcpy(g_MV, m, sizeof(g_MV)); g_mvConnue = true; testerCamera(); }
+		if (g_mode == GL_PROJECTION) { ++g_n[1]; memcpy(g_P, m, sizeof(g_P)); g_perspective = std::fabs(m[11] + 1.0f) < 1e-3f && std::fabs(m[15]) < 1e-3f; }
+		else if (g_mode == GL_MODELVIEW) { ++g_n[2]; memcpy(g_MV, m, sizeof(g_MV)); g_mvConnue = true; testerCamera(); }
 	}
 	v_LoadMatrixf(m);
 }
 void APIENTRY crLoadIdentity()
 {
+	++g_n[3];
 	if (g_mode == GL_PROJECTION) { memcpy(g_P, IDENTITE, sizeof(g_P)); g_perspective = false; }
 	else if (g_mode == GL_MODELVIEW) { memcpy(g_MV, IDENTITE, sizeof(g_MV)); g_mvConnue = true; }
 	v_LoadIdentity();
 }
 void APIENTRY crMultMatrixf(const GLfloat* m)
 {
+	++g_n[4];
 	if (m) {
 		if (g_mode == GL_PROJECTION) { mult(g_P, g_P, m); g_perspective = std::fabs(g_P[11] + 1.0f) < 1e-3f; }
 		else if (g_mode == GL_MODELVIEW && g_mvConnue) { mult(g_MV, g_MV, m); testerCamera(); }
@@ -286,18 +293,21 @@ void APIENTRY crMultMatrixf(const GLfloat* m)
 }
 void APIENTRY crFrustum(GLdouble l, GLdouble r, GLdouble b, GLdouble t, GLdouble n, GLdouble f)
 {
+	++g_n[5];
 	if (g_mode == GL_PROJECTION) { float F[16]; fantomes::frustum(F, l, r, b, t, n, f); mult(g_P, g_P, F); g_perspective = true; }
 	v_Frustum(l, r, b, t, n, f);
 }
 void APIENTRY crOrtho(GLdouble l, GLdouble r, GLdouble b, GLdouble t, GLdouble n, GLdouble f)
 {
 	// Le jeu passe à l'affichage 2D : on dessine les fantômes avant (la profondeur de la scène est là)
+	++g_n[6];
 	if (g_camImage && !g_dessine) dessiner();
 	if (g_mode == GL_PROJECTION) g_perspective = false;
 	v_Ortho(l, r, b, t, n, f);
 }
 BOOL WINAPI crSwap(HDC dc)
 {
+	++g_n[7];
 	if (g_camImage && !g_dessine) dessiner();
 	if (g_csOk) EnterCriticalSection(&g_cs);
 	if (g_camImage) { memcpy(g_p.V, g_V, sizeof(g_V)); memcpy(g_p.P, g_Pc, sizeof(g_Pc)); g_p.variante = g_variante; g_p.quand = GetTickCount64(); g_p.cam = true; }
@@ -338,6 +348,12 @@ void retirer()
 	g_installe = false;
 }
 bool installe() { return g_installe; }
+void diagnostic(char* b, size_t taille)
+{
+	snprintf(b, taille, "Fantômes 3D (diag) : mode %ld, proj %ld, vue %ld, identité %ld, mult %ld, frustum %ld, ortho %ld, swap %ld, tests %ld, dessins %ld, persp %d, oeil le plus proche %.1f %.1f %.1f, P0 %.2f P5 %.2f P11 %.2f",
+		g_n[0], g_n[1], g_n[2], g_n[3], g_n[4], g_n[5], g_n[6], g_n[7], g_n[8], g_n[9], g_perspective ? 1 : 0, g_exEx, g_exEy, g_exEz, g_P[0], g_P[5], g_P[11]);
+	g_exVu = 0;
+}
 void publier(bool actif, float jx, float jy, float jz, const Fantome* f, int n)
 {
 	if (!g_csOk) return;
