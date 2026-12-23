@@ -33,7 +33,7 @@ offers to also remove your settings, reports and _auto setups).
 GETTING STARTED
 - Ctrl+F8 opens the menu: 4 families at the top (BIKE, RACING, CAREER,
   SETTINGS). SETTINGS > FAVOURITES: pick a profile (Casual, Realistic, Pro);
-  press F on any setting to pin it there. SETTINGS > DAMAGE: pick a
+  press F on any setting to pin it there. BIKE > DAMAGE: pick a
   preset (Arcade, Simulation
   or Hardcore), then change any setting you like.
 - Ctrl+F12 repairs (or in the pits, depending on the "Repair" setting).
@@ -46,7 +46,7 @@ time you leave the pits (so also when you change track):
 - "Race mode: Yes" always repairs in the pits;
 - "Repair: Key + pits" also repairs in the pits;
 - with "Economy: No", that repair is free and complete.
-To keep wear, SETTINGS > DAMAGE:
+To keep wear, BIKE > DAMAGE:
 - "Race mode" -> No;
 - "Repair" -> "Quick key" (you only repair with your key).
 Or "Economy" -> Yes: in the pits only the parts you bought are fitted

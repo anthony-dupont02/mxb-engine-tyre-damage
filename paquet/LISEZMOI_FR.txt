@@ -35,7 +35,7 @@ propose de retirer aussi tes réglages, rapports et réglages _auto).
 POUR COMMENCER
 - Ctrl+F8 ouvre le menu : 4 familles en haut (MOTO, COURSE, CARRIÈRE,
   RÉGLAGES). RÉGLAGES > FAVORIS : choisis un profil (Loisir, Réaliste, Pro).
-  RÉGLAGES > CASSE : préréglage et réglage de chaque pièce.
+  MOTO > CASSE : préréglage et réglage de chaque pièce.
 - Touche F sur un réglage : il va dans tes FAVORIS (8 au maximum).
 - Ctrl+F12 répare (ou au stand, selon le réglage "Réparation").
 - Touche 5 : fiche de réglage SetupPilot en piste (modifiable).
@@ -47,7 +47,7 @@ seule à chaque sortie du stand (donc aussi quand tu changes de terrain) :
 - "Mode course : Oui" répare toujours au stand ;
 - "Réparation : Touche + stand" répare aussi au stand ;
 - avec "Économie : Non", cette réparation est gratuite et complète.
-Pour garder l'usure, RÉGLAGES > CASSE :
+Pour garder l'usure, MOTO > CASSE :
 - "Mode course" -> Non ;
 - "Réparation" -> "Touche rapide" (tu répares seulement avec ta touche).
 Ou bien "Économie" -> Oui : au stand, seules les pièces achetées sont

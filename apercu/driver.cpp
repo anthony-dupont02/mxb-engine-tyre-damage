@@ -1,6 +1,30 @@
 #include "shim/windows.h"
 ULONGLONG g_fakeTick = 100000; bool g_keys[256]; float g_mx = 0.95f, g_my = 0.95f;
 #include "../src/casse.cpp"
+char Lab_NomToucheMenu[48]{};
+char Lab_NomToucheFiche[48]{};
+void Lab_BasculerFiche(){}
+int Lab_Startup(char*) {return 0;}
+void Lab_Shutdown(){}
+void Lab_EventInit(void*,int){}
+void Lab_EventDeinit(){}
+void Lab_RunInit(void*,int){}
+void Lab_RunDeinit(){}
+void Lab_RunLap(void*,int){}
+void Lab_RunTelemetry(void*,int,float,float){}
+void Lab_Commandes(float,float,float){}
+void Lab_Incident(float){}
+void Lab_EtatMeca(int){}
+void Lab_ContexteCommandes(float,float){}
+void Lab_Draw(int,int* nq,void** q,int* ns,void** s){*nq=*ns=0;*q=*s=nullptr;}
+int Lab_MenuCount(){return NB_SUSP;}
+const char* Lab_MenuLabel(int){return "SetupPilot option";}
+void Lab_MenuValue(int,char* b,int n,unsigned long* c,int* btn){snprintf(b,n,"Normal");*c=PRIMAIRE;*btn=0;}
+int Lab_MenuAct(int,int){return 0;}
+void Lab_StatusText(char* b,int n,unsigned long* c){snprintf(b,n,"SetupPilot test");*c=PRIMAIRE;}
+void Lab_SetLang(int){}
+void Lab_SetLangue(int){}
+void Lab_SetTheme(unsigned long,unsigned long,unsigned long,unsigned long,unsigned long,unsigned long){}
 #include <string>
 static void dump(const std::string& nom) {
     int nq, ns; void *pq, *ps; Draw(0, &nq, &pq, &ns, &ps);
@@ -42,7 +66,7 @@ int main() {
         g_menuOuvert = false; g_modele.casserMoteur(); dump("casseeco_" + c + ".txt"); g_finMessage = 0; dump("widgeteco_" + c + ".txt");
         g_cfg.economie = 0; g_cfg.modeCourse = 0; g_modele.reparer(); g_freins.reparer(); g_embrayage.reparer(); g_menuOuvert = true;
         g_typeDetecte = MOTEUR_2T; g_cfg.typeMoteur = 0; changerOnglet(1); g_selection = EL_TYPE; dump("menu0b_" + c + ".txt");
-        g_capture = EL_TOUCHE_MENU; changerOnglet(2); g_capture = EL_TOUCHE_MENU; dump("menu1b_" + c + ".txt"); g_capture = -1;
+        g_capture = EL_TOUCHE_MENU; changerOnglet(ONGLET_CARB); g_capture = EL_TOUCHE_MENU; dump("menu1b_" + c + ".txt"); g_capture = -1;
         g_cfg.niveauFreins = 1; g_cfg.niveauEmbrayage = 1;
         g_menuOuvert = false;
         // Widget : tout abîmé, moteur à 92 %

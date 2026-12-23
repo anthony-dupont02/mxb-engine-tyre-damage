@@ -361,6 +361,9 @@ int main(){
         repondreQuestion(false); assert(!g_question && g_course.etat() == course::Course::ARRET);   // non : roulage libre
         RunDeinit(); RunStart(); assert(g_question);                                            // reposée à la sortie suivante
         repondreQuestion(true); assert(!g_question && g_course.etat() == course::Course::ATTENTE && g_courseCompte);   // oui : n'importe quelle piste compte
+        tourCourseVirtuelle(130000, true); assert(g_course.etat() == course::Course::EN_COURSE);
+        g_enPiste = true; g_menuOuvert = true; modifierElement(EL_RECOMMENCER, 1);                                   // 3.1 : recommencer : essai non compté
+        assert(!g_menuOuvert && g_course.etat() == course::Course::ATTENTE && g_champ.courue == 0);
         tourCourseVirtuelle(130000, true);
         for (int t = 0; t < 2; ++t) { for (int k = 0; k < 950; ++k) g_course.avancer(0.1f); tourCourseVirtuelle(95000, true); }
         assert(g_champ.courue == 1 && g_champ.placeManche[0] >= 1);
@@ -376,7 +379,7 @@ int main(){
     {   // 3.1 : menu v2 : familles, favoris (F), profils, tuiles
         for (int o = 0; o < NB_ONGLETS; ++o) assert(familleDe(o) == (o < ONGLET_PILOTE ? 0 : o < ONGLET_CHAMP ? 1 : o < ONGLET_CARRIERE ? 2 : o < ONGLET_FAVORIS ? 3 : 4));
         // 5 familles par thème : chaque page est dans la bonne famille
-        assert(familleDe(ongletDe(EL_QUALITE)) == 0 && familleDe(ongletDe(EL_SUSP_0)) == 0 && familleDe(ongletDe(EL_PILOTE)) == 1 && ongletDe(EL_MEDECIN) == ONGLET_SOINS);
+        assert(familleDe(ongletDe(EL_ZONE)) == 0 && familleDe(ongletDe(EL_MOTEUR)) == 0 && ongletDe(EL_PRESET) == ONGLET_DIFFICULTE && familleDe(ongletDe(EL_QUALITE)) == 0 && familleDe(ongletDe(EL_SUSP_0)) == 0 && familleDe(ongletDe(EL_PILOTE)) == 1 && ongletDe(EL_MEDECIN) == ONGLET_SOINS);
         assert(familleDe(ongletDe(EL_CHAMP_VIRTUEL)) == 2 && familleDe(ongletDe(EL_EQUIPE_0)) == 2 && familleDe(ongletDe(EL_BUDGET)) == 3 && familleDe(ongletDe(EL_A4_OBJECTIF)) == 3);
         for (int o = 0; o < NB_ONGLETS; ++o) {   // toutes les pages se dessinent, dans les 6 langues, sans dépasser
             changerOnglet(o);

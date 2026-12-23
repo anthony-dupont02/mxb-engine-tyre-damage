@@ -276,6 +276,7 @@ namespace
 	bool g_question = false;
 	ULONGLONG g_finQuestion = 0;
 	void repondreQuestion(bool oui);
+	void recommencerCourse();
 	// Boutons de la question (Oui à gauche, Non à droite)
 	constexpr float Q_L = 0.40f, Q_H = 0.165f, Q_X = 0.5f - Q_L / 2.0f, Q_Y = 0.24f, Q_BL = 0.15f, Q_BH = 0.040f;
 	float xBoutonQuestion(bool oui) { return oui ? Q_X + 0.03f : Q_X + Q_L - 0.03f - Q_BL; }
@@ -3212,7 +3213,7 @@ namespace
 		// Onglet OBJECTIFS
 		EL_A4_OBJECTIF, EL_A4_CIBLE, EL_A4_GAIN, EL_A4_BARRE, EL_A4_DETAILS, EL_A4_NOTIF,
 		// Onglet CHAMPIONNAT (3.1) : championnat virtuel, pilotes virtuels, manches en ligne
-		EL_CHAMP_VIRTUEL, EL_CHAMP_BUDGET, EL_CAL_MODE, EL_CAL_MANCHE, EL_CAL_PISTE, EL_CAL_HASARD, EL_COURSE_ACTIVE, EL_COURSE_PILOTES, EL_COURSE_NIVEAU, EL_COURSE_TOURS, EL_COURSE_QUALIF, EL_COURSE_DEPART, EL_POINT_DEPART, EL_CHAMPIONNAT,
+		EL_CHAMP_VIRTUEL, EL_CHAMP_BUDGET, EL_CAL_MODE, EL_CAL_MANCHE, EL_CAL_PISTE, EL_CAL_HASARD, EL_COURSE_ACTIVE, EL_COURSE_PILOTES, EL_COURSE_NIVEAU, EL_COURSE_TOURS, EL_COURSE_QUALIF, EL_COURSE_DEPART, EL_POINT_DEPART, EL_RECOMMENCER, EL_CHAMPIONNAT,
 		// Onglet SAISON (ex-HISTORIQUE, 3.2)
 		EL_BUDGET, EL_MECANO, EL_CARNET, EL_SPONSOR_0, EL_SPONSOR_DERNIER = EL_SPONSOR_0 + sponsors::NB_OFFRES - 1, EL_NOUVELLE_SAISON,   /* 3.1 : mécanicien d'équipe */
 		// Onglets ÉQUIPE et PALMARÈS (3.1)
@@ -3238,22 +3239,22 @@ namespace
 	// Les onglets sont numérotés dans l'ordre d'affichage ; Tab passe au suivant.
 	// 3.1 : cinq familles par thème : MOTO, PILOTE, CHAMPIONNAT, CARRIÈRE, RÉGLAGES
 	constexpr int NB_ONGLETS = 20,
-		ONGLET_DASH = 0, ONGLET_ATELIER = 1, ONGLET_CARB = 2, ONGLET_SUSP = 3,
-		ONGLET_PILOTE = 4, ONGLET_SOINS = 5,
-		ONGLET_CHAMP = 6, ONGLET_EQUIPE = 7, ONGLET_PALMARES = 8, ONGLET_BILAN = 9,
-		ONGLET_CARRIERE = 10, ONGLET_HISTO = 11, ONGLET_OBJECTIFS = 12, ONGLET_TROPHEES = 13,
-		ONGLET_FAVORIS = 14, ONGLET_DIFFICULTE = 15, ONGLET_AFFICHAGE = 16, ONGLET_VOYANTS = 17, ONGLET_COMMANDES = 18, ONGLET_EFFETS = 19;
+		ONGLET_DASH = 0, ONGLET_ATELIER = 1, ONGLET_DIFFICULTE = 2, ONGLET_CARB = 3, ONGLET_SUSP = 4,   // 3.1 : CASSE (zone, pièces) rangée dans MOTO
+		ONGLET_PILOTE = 5, ONGLET_SOINS = 6,
+		ONGLET_CHAMP = 7, ONGLET_EQUIPE = 8, ONGLET_PALMARES = 9, ONGLET_BILAN = 10,
+		ONGLET_CARRIERE = 11, ONGLET_HISTO = 12, ONGLET_OBJECTIFS = 13, ONGLET_TROPHEES = 14,
+		ONGLET_FAVORIS = 15, ONGLET_AFFICHAGE = 16, ONGLET_VOYANTS = 17, ONGLET_COMMANDES = 18, ONGLET_EFFETS = 19;
 	constexpr int NB_FAMILLES = 5;
 	struct FamilleOnglets { int premier; const char* fr; const char* en; };
 	const FamilleOnglets FAMILLES[NB_FAMILLES] = {{ONGLET_DASH, "MOTO", "BIKE"}, {ONGLET_PILOTE, "PILOTE", "RIDER"}, {ONGLET_CHAMP, "CHAMPIONNAT", "CHAMPIONSHIP"},
 	                                             {ONGLET_CARRIERE, "CARRIÈRE", "CAREER"}, {ONGLET_FAVORIS, "RÉGLAGES", "SETTINGS"}};
 	struct PageMenu { int premier, fin; };   // lignes réglables [premier, fin) ; EL_REPARER = aucune
 	const PageMenu PAGES[NB_ONGLETS] = {
-		{EL_REPARER, EL_REPARER}, {EL_QUALITE, EL_CARB_ACTIF}, {EL_CARB_ACTIF, EL_PILOTE}, {EL_SUSP_0, EL_A4_OBJECTIF},
+		{EL_REPARER, EL_REPARER}, {EL_QUALITE, EL_CARB_ACTIF}, {EL_PRESET, EL_WIDGET}, {EL_CARB_ACTIF, EL_PILOTE}, {EL_SUSP_0, EL_A4_OBJECTIF},
 		{EL_PILOTE, EL_MEDECIN}, {EL_MEDECIN, EL_SUSP_0},
 		{EL_CHAMP_VIRTUEL, EL_BUDGET}, {EL_EQUIPE_0, EL_PALM_EXPORT}, {EL_PALM_EXPORT, EL_PROFIL}, {EL_REPARER, EL_REPARER},
 		{EL_REPARER, EL_REPARER}, {EL_BUDGET, EL_EQUIPE_0}, {EL_A4_OBJECTIF, EL_CHAMP_VIRTUEL}, {EL_REPARER, EL_REPARER},
-		{EL_PROFIL, EL_PRESET}, {EL_PRESET, EL_WIDGET}, {EL_WIDGET, EL_VITESSE_VOYANTS}, {EL_VITESSE_VOYANTS, EL_TOUCHE_REPARATION},
+		{EL_PROFIL, EL_PRESET}, {EL_WIDGET, EL_VITESSE_VOYANTS}, {EL_VITESSE_VOYANTS, EL_TOUCHE_REPARATION},
 		{EL_TOUCHE_REPARATION, EL_VIBRATIONS}, {EL_VIBRATIONS, EL_REPARER}};
 	int familleDe(int onglet)
 	{
@@ -3315,8 +3316,8 @@ namespace
 	                                {EL_SUSP_0 + 3, "RESSENTI DU TEST EN COURS", "RIDER FEEL (CURRENT TEST)"},
 	                                {EL_SUSP_0 + 7, "OPTIONS DE SETUPPILOT", "SETUPPILOT OPTIONS"}, {EL_PRESSION_AV, "PRESSION DES PNEUS", "TYRE PRESSURE"},
 	                                {EL_VITESSE_VOYANTS, "AFFICHAGE DES VOYANTS", "LIGHTS DISPLAY"}, {EL_VOY_0, "VOYANTS AFFICHÉS", "LIGHTS SHOWN"}};
-	const char* const NOMS_ONGLETS[2][NB_ONGLETS] = {{"TABLEAU DE BORD", "ATELIER", "CARBURANT", "SUSPENSIONS", "PILOTE", "SOINS", "CHAMPIONNAT", "ÉQUIPE", "PALMARÈS", "DERNIÈRE COURSE", "CARRIÈRE", "SAISON", "OBJECTIFS", "TROPHÉES", "FAVORIS", "CASSE", "AFFICHAGE", "VOYANTS", "TOUCHES", "EFFETS"},
-	                                                {"DASHBOARD", "WORKSHOP", "FUEL", "SUSPENSION", "RIDER", "CARE", "CHAMPIONSHIP", "TEAM", "HONOURS", "LAST RACE", "CAREER", "SEASON", "GOALS", "TROPHIES", "FAVOURITES", "DAMAGE", "DISPLAY", "LIGHTS", "CONTROLS", "EFFECTS"}};
+	const char* const NOMS_ONGLETS[2][NB_ONGLETS] = {{"TABLEAU DE BORD", "ATELIER", "CASSE", "CARBURANT", "SUSPENSIONS", "PILOTE", "SOINS", "CHAMPIONNAT", "ÉQUIPE", "PALMARÈS", "DERNIÈRE COURSE", "CARRIÈRE", "SAISON", "OBJECTIFS", "TROPHÉES", "FAVORIS", "AFFICHAGE", "VOYANTS", "TOUCHES", "EFFETS"},
+	                                                {"DASHBOARD", "WORKSHOP", "DAMAGE", "FUEL", "SUSPENSION", "RIDER", "CARE", "CHAMPIONSHIP", "TEAM", "HONOURS", "LAST RACE", "CAREER", "SEASON", "GOALS", "TROPHIES", "FAVOURITES", "DISPLAY", "LIGHTS", "CONTROLS", "EFFECTS"}};
 	const char* const NOMS_EMBRAYAGE[2][5] = {{"Fragile", "Normal", "Solide", "Très solide", "Désactivé"},
 	                                          {"Fragile", "Normal", "Strong", "Very strong", "Off"}};
 
@@ -3621,6 +3622,9 @@ namespace
 			break;
 		case EL_POINT_DEPART:   // 3.1 : pareil pour le point de départ arrêté
 			if (sens < 0) retirerPointDepart(); else poserPointDepart();
+			break;
+		case EL_RECOMMENCER:   // 3.1 : recommencer (ou lancer) la course contre les pilotes virtuels
+			recommencerCourse();
 			break;
 		case EL_CHAMP_VIRTUEL: {   // 3.1 : nombre de manches ; le changer recommence le championnat
 			int i = 0; while (i < champ::NB_CHOIX - 1 && champ::MANCHES[i] != g_champ.manches) ++i;
@@ -4112,6 +4116,14 @@ namespace
 				if (g_pointDepart.dedans(g_posX, g_posZ)) { snprintf(valeur, taille, "%s", L("Tu es dessus", "You are on it")); couleur = POSITIF; }
 				else { snprintf(valeur, taille, L("Posé (%.0f m)", "Placed (%.0f m)"), g_pointDepart.devant(g_posPiste, g_event.m_fTrackLength)); couleur = POSITIF; }
 			} else { snprintf(valeur, taille, "%s", L("Posé", "Placed")); couleur = POSITIF; }
+			break;
+		}
+		case EL_RECOMMENCER: {   // 3.1
+			const course::Course::Etat e = g_course.etat();
+			const bool enCours = e == course::Course::QUALIF || e == course::Course::GRILLE || e == course::Course::EN_COURSE || e == course::Course::REFERENCE;
+			libelle = enCours ? L("Recommencer la course", "Restart the race") : L("Lancer la course", "Start the race");
+			snprintf(valeur, taille, "%s", !g_enPiste ? L("En piste", "On track") : enCours ? L("Recommencer", "Restart") : L("Lancer", "Start"));
+			couleur = g_enPiste && !enLigne() ? ACCENT : MUET;
 			break;
 		}
 		case EL_ZONE: {   // 3.1
@@ -6239,6 +6251,7 @@ namespace
 		case EL_ACTIF: return L("Coupe ou remet toute la casse du mod", "Turns all of the mod's damage off or on");
 		case EL_STAND: return L("Comment on répare : touche rapide, stand, ou les deux", "How you repair: quick key, pits, or both");
 		case EL_POINT_DEPART: return L("Arrêté où tu veux partir : droite = poser ici, gauche = retirer (départ arrêté)", "Stopped where you want to start: right = place here, left = remove (standing start)");
+		case EL_RECOMMENCER: return L("En piste : abandonne la course en cours (non comptée) et la reprend depuis le début", "On track: drops the current race (not counted) and starts it again from the beginning");
 		case EL_ZONE: return L("Arrêté au bord de la piste : droite = poser ici, gauche = retirer. Compte comme le stand", "Stopped by the track: right = place here, left = remove. Counts as the pits");
 		case EL_COURSE: return L("Mode course : réparation au stand seulement, avec un temps d'arrêt", "Race mode: repairs in the pits only, with a stop time");
 		case EL_DUREE: return L("Temps d'arrêt au stand pour poser les pièces", "Pit stop time to fit the parts");
@@ -7293,6 +7306,21 @@ namespace
 		} else if (g_course.etat() == course::Course::QUALIF || g_course.etat() == course::Course::GRILLE) {
 			g_depPhase = 0;   // 3.1 : qualif ou grille gardées : on reprend à la sortie du stand
 		} else if (g_course.etat() != course::Course::TERMINEE) g_course.arreter();
+	}
+	// 3.1 : recommencer la course (menu CHAMPIONNAT) : l'essai en cours n'est pas compté, on repart
+	// des qualifs (ou du départ). Sans course en cours, la lance comme un « Oui » à la question.
+	void recommencerCourse()
+	{
+		if (enLigne()) { afficherMessage(L("PAS EN LIGNE", "NOT ONLINE"), ATTENTION, 2500); return; }
+		if (!g_enPiste) { afficherMessage(L("VA EN PISTE : LA COURSE TE SERA PROPOSÉE", "GO ON TRACK: THE RACE WILL BE OFFERED"), SECONDAIRE, 3000); return; }
+		const course::Course::Etat e = g_course.etat();
+		const bool enCours = e == course::Course::QUALIF || e == course::Course::GRILLE || e == course::Course::EN_COURSE || e == course::Course::REFERENCE;
+		g_question = false; g_coursePause = false; g_depPhase = 0;
+		g_course.arreter();
+		preparerCourseVirtuelle(true);
+		journal(enCours ? "Course recommencée (essai non compté)" : "Course lancée depuis le menu");
+		if (enCours) afficherMessage(L("COURSE RECOMMENCÉE", "RACE RESTARTED"), ACCENT, 2500);
+		g_menuOuvert = false;
 	}
 	bool reprendreCourseVirtuelle()
 	{

@@ -3,7 +3,7 @@ from PIL import Image, ImageDraw, ImageFont
 W,H=1920,1080
 import os
 ICONS=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','data','mxb_engine_damage_data','icons')+os.sep
-SPR={6:'x',5:ICONS+'smoke.tga',1:ICONS+'hud-gauge.tga',2:ICONS+'pointer.tga',3:ICONS+'xmark.tga',4:ICONS+'wrench.tga'}
+SPR={16:ICONS+'v-clutch.tga',17:ICONS+'v-filter.tga',18:ICONS+'v-rim.tga',19:ICONS+'v-seals.tga',8:ICONS+'v-engine.tga',9:ICONS+'v-tyre.tga',10:ICONS+'v-brake.tga',11:ICONS+'v-chain.tga',12:ICONS+'v-temp.tga',13:ICONS+'v-fuel.tga',14:ICONS+'v-coolant.tga',15:ICONS+'v-rider.tga',6:'x',5:ICONS+'smoke.tga',1:ICONS+'hud-gauge.tga',2:ICONS+'pointer.tga',3:ICONS+'xmark.tga',4:ICONS+'wrench.tga'}
 import glob
 mono=glob.glob('/usr/share/fonts/truetype/google-fonts/ofl/robotomono/RobotoMono*.ttf')
 FONT={1:'/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf',2:mono[0] if mono else '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf',3:mono[0] if mono else '/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf'}

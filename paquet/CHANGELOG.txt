@@ -4,6 +4,10 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- L'onglet CASSE (zone de reparation, casse par piece) passe dans MOTO.
+- CHAMPIONNAT : "Recommencer la course" (en piste) abandonne l'essai en
+  cours, sans le compter, et reprend depuis le debut. Sans course en
+  cours, la ligne devient "Lancer la course".
 - MXB Race Team Menu est maintenant dans le paquet : INSTALL.bat demande
   s'il faut l'installer (Non par defaut). UNINSTALL.bat le retire.
 - Menu range par theme, en 5 familles : MOTO (tableau de bord, atelier,
@@ -186,6 +190,10 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- The DAMAGE tab (repair zone, damage per part) moves to BIKE.
+- CHAMPIONSHIP: "Restart the race" (on track) drops the current attempt,
+  without counting it, and starts again. With no race running it reads
+  "Start the race".
 - MXB Race Team Menu now ships in the package: INSTALL.bat asks whether
   to install it (No by default). UNINSTALL.bat removes it.
 - Menu sorted by theme, in 5 families: BIKE (dashboard, workshop, fuel,
