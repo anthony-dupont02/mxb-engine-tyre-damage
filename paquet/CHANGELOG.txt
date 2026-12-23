@@ -4,6 +4,8 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- MXB Race Team Menu est maintenant dans le paquet : INSTALL.bat demande
+  s'il faut l'installer (Non par defaut). UNINSTALL.bat le retire.
 - Menu range par theme, en 5 familles : MOTO (tableau de bord, atelier,
   carburant, suspensions), PILOTE (pilote, soins), CHAMPIONNAT
   (championnat, equipe, palmares, derniere course), CARRIERE (carriere,
@@ -184,6 +186,8 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- MXB Race Team Menu now ships in the package: INSTALL.bat asks whether
+  to install it (No by default). UNINSTALL.bat removes it.
 - Menu sorted by theme, in 5 families: BIKE (dashboard, workshop, fuel,
   suspension), RIDER (rider, care), CHAMPIONSHIP (championship, team,
   honours, last race), CAREER (career, season, goals, trophies), SETTINGS
