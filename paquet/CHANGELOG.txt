@@ -4,6 +4,10 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Nouveau (test, desactive par defaut) : Fantomes en 3D. Avec la vraie
+  camera du jeu, les pilotes sont dessines dans la 3D : a la bonne place,
+  a la bonne taille, et caches par les bosses. Sort de l'API PiBoSo : voir
+  SECURITE_SECURITY.txt. Option dans CHAMPIONNAT > FANTOMES ET RADAR.
 - Fantomes : le mod garde tes 5 derniers tours propres sur chaque piste.
   Les pilotes rapides rejouent ton meilleur tour, les lents tes tours plus
   lents : chacun a une vraie trajectoire differente.
@@ -206,6 +210,10 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- New (test, off by default): 3D ghosts. With the game's real camera, the
+  riders are drawn inside the 3D: right place, right size, and hidden by
+  jumps. Goes beyond the PiBoSo API: see SECURITE_SECURITY.txt. Option in
+  CHAMPIONSHIP > GHOSTS AND RADAR.
 - Ghosts: the mod keeps your last 5 clean laps on each track. Fast riders
   replay your best lap, slow riders your slower laps: each has a really
   different line.

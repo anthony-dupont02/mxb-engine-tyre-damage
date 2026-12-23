@@ -276,6 +276,56 @@ inline bool projeter(const Camera& c, float x, float y, float z, float& sx, floa
 	return std::isfinite(sx) && std::isfinite(sy);
 }
 
+// --- Vraie caméra du jeu (matrices OpenGL, colonne par colonne) -------------------------------
+// Point du monde (repère de la télémétrie) -> repère OpenGL : le jeu peut avoir Z (ou X) inversé.
+inline void versGl(int variante, float x, float y, float z, float& gx, float& gy, float& gz)
+{
+	gx = (variante & 2) ? -x : x; gy = y; gz = (variante & 1) ? -z : z;
+}
+// Repère de l'œil : vue (modelview) appliquée à un point du monde OpenGL
+inline void oeil(const float* V, float x, float y, float z, float& ex, float& ey, float& ez)
+{
+	ex = V[0] * x + V[4] * y + V[8] * z + V[12];
+	ey = V[1] * x + V[5] * y + V[9] * z + V[13];
+	ez = V[2] * x + V[6] * y + V[10] * z + V[14];
+}
+// Une matrice de modelview est-elle la caméra ? (rotation pure, et la moto du joueur juste devant :
+// vue derrière la moto ou vue casque). Renvoie la variante de repère qui marche, ou -1.
+inline int estCamera(const float* V, float px, float py, float pz)
+{
+	for (int k = 0; k < 16; ++k) if (!std::isfinite(V[k])) return -1;
+	for (int c = 0; c < 3; ++c) {   // colonnes de rotation : longueur 1
+		const float l = V[c * 4] * V[c * 4] + V[c * 4 + 1] * V[c * 4 + 1] + V[c * 4 + 2] * V[c * 4 + 2];
+		if (std::fabs(l - 1.0f) > 0.02f) return -1;
+	}
+	if (std::fabs(V[3]) + std::fabs(V[7]) + std::fabs(V[11]) > 1e-4f || std::fabs(V[15] - 1.0f) > 1e-4f) return -1;
+	if (std::fabs(V[12]) + std::fabs(V[13]) + std::fabs(V[14]) < 0.5f) return -1;   // ciel : pas de translation
+	for (int v = 0; v < 4; ++v) {
+		float gx, gy, gz, ex, ey, ez; versGl(v, px, py, pz, gx, gy, gz); oeil(V, gx, gy, gz, ex, ey, ez);
+		if (ez < 0.6f && ez > -14.0f && std::fabs(ex) < 4.0f && ey > -4.5f && ey < 1.5f) return v;
+	}
+	return -1;
+}
+// Point du monde -> écran (0..1, 0 = haut) avec les vraies matrices. Faux si derrière la caméra.
+inline bool projeterGl(const float* V, const float* P, int variante, float x, float y, float z, float& sx, float& sy, float& prof)
+{
+	float gx, gy, gz, ex, ey, ez; versGl(variante, x, y, z, gx, gy, gz); oeil(V, gx, gy, gz, ex, ey, ez);
+	const float cx = P[0] * ex + P[4] * ey + P[8] * ez + P[12];
+	const float cy = P[1] * ex + P[5] * ey + P[9] * ez + P[13];
+	const float cw = P[3] * ex + P[7] * ey + P[11] * ez + P[15];
+	if (cw < 0.3f) return false;
+	sx = 0.5f + 0.5f * cx / cw; sy = 0.5f - 0.5f * cy / cw; prof = -ez;
+	return std::isfinite(sx) && std::isfinite(sy);
+}
+// Matrice de glFrustum (pour suivre la projection du jeu)
+inline void frustum(float* P, double l, double r, double b, double t, double n, double f)
+{
+	for (int k = 0; k < 16; ++k) P[k] = 0.0f;
+	P[0] = static_cast<float>(2 * n / (r - l)); P[5] = static_cast<float>(2 * n / (t - b));
+	P[8] = static_cast<float>((r + l) / (r - l)); P[9] = static_cast<float>((t + b) / (t - b));
+	P[10] = static_cast<float>(-(f + n) / (f - n)); P[11] = -1.0f; P[14] = static_cast<float>(-2 * f * n / (f - n));
+}
+
 // Où est un pilote virtuel ? t = horloge de la course, cumul/tours = ses temps, debut = temps jusqu'à
 // la ligne au départ. attente = temps avant qu'il ne bouge (départ arrêté). fracDepart = position de
 // la grille sur la piste. rythme = son tour normal : un tour beaucoup plus lent contient une faute

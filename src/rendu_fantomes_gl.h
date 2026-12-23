@@ -1,0 +1,30 @@
+// MXB Race Team 3.1 (test) : fantômes dessinés DANS la 3D du jeu (cachés par le décor).
+// Sort de l'API des plugins PiBoSo (choix du joueur, option « Fantômes en 3D ») : le plugin suit les
+// fonctions OpenGL de matrices importées par mxbikes.exe (glMatrixMode, glLoadMatrixf, glFrustum,
+// glOrtho, SwapBuffers) pour connaître la vraie caméra, et dessine ses images de pilote juste avant
+// que le jeu passe à l'affichage 2D. Il ne modifie ni les fichiers du jeu ni ce que le jeu dessine.
+// Uniquement hors ligne. Seulement sous Windows (dans les tests : rien).
+#pragma once
+
+namespace rgl {
+
+struct Fantome
+{
+	float x, y, z;        // pied du pilote (repère de la télémétrie)
+	float h;              // hauteur (m)
+	float lean;           // inclinaison (radians, + = vers la droite)
+	unsigned long couleur; // ABGR (alpha compris)
+};
+
+constexpr int MAX = 24;
+
+// Pose les crochets (une fois). dossierJeu : dossier des plugins ; journal : écrit une ligne.
+bool installer(const char* fichierImage, void (*journal)(const char*));
+void retirer();
+bool installe();
+// Depuis le plugin, à chaque image : la moto du joueur (pour trouver la caméra) et les fantômes à dessiner.
+void publier(bool actif, float joueurX, float joueurY, float joueurZ, const Fantome* f, int n);
+// Dernière vraie caméra trouvée : vue, projection (colonne par colonne), variante de repère, âge (ms).
+bool camera(float* vue16, float* proj16, int& variante, unsigned long long& ageMs);
+
+} // namespace rgl

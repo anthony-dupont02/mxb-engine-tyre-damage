@@ -54,6 +54,19 @@ LE JEU
 - MXB Garage Info (mxb_garage_info.dlo), qui allait au-dela de cette
   interface, n'est plus fourni depuis la 3.1 beta 2 ; INSTALL.bat retire une
   ancienne copie.
+- EXCEPTION OPTIONNELLE (test, desactivee par defaut) : "Fantomes en 3D"
+  (CHAMPIONNAT > FANTOMES ET RADAR). Si tu la mets sur Oui, le mod principal
+  SORT de l'interface officielle pour dessiner les pilotes virtuels dans la
+  3D du jeu (caches par les bosses) :
+  1. il detourne, dans la table d'imports de mxbikes.exe, les fonctions
+     OpenGL de matrices (glMatrixMode, glLoadMatrixf, glLoadIdentity,
+     glMultMatrixf, glFrustum, glOrtho) et SwapBuffers, pour connaitre la
+     vraie camera ;
+  2. juste avant l'affichage 2D du jeu, il dessine ses images de pilote
+     (rider-ghost.tga) puis remet l'etat OpenGL du jeu comme avant.
+  Il ne lit ni n'ecrit la memoire du jeu, ne modifie aucun fichier du jeu,
+  ne change rien a ce que le jeu dessine, pas de reseau, et ne dessine rien
+  en ligne. Pour l'arreter : remettre l'option sur Non et relancer le jeu.
 - EXCEPTION OPTIONNELLE (test) : MXB Race Team Menu (mxb_race_team_menu.dlo),
   installe seulement si tu reponds Oui dans INSTALL.bat. Il SORT de
   l'interface officielle, pour afficher un panneau "RACE TEAM - CHAMPIONNAT"
@@ -226,6 +239,18 @@ THE GAME
   receives the telemetry of YOUR bike and draws on screen.
 - MXB Garage Info (mxb_garage_info.dlo), which went beyond that interface,
   is no longer included since 3.1 beta 2; INSTALL.bat removes an old copy.
+- OPTIONAL EXCEPTION (test, off by default): "3D ghosts" (CHAMPIONSHIP >
+  GHOSTS AND RADAR). If you set it to Yes, the main mod GOES BEYOND the
+  official interface to draw the virtual riders inside the game's 3D
+  (hidden by jumps):
+  1. in the import table of mxbikes.exe it redirects the OpenGL matrix
+     functions (glMatrixMode, glLoadMatrixf, glLoadIdentity, glMultMatrixf,
+     glFrustum, glOrtho) and SwapBuffers, to know the real camera;
+  2. just before the game's 2D display, it draws its rider images
+     (rider-ghost.tga) and then puts the game's OpenGL state back as it was.
+  It does not read or write the game's memory, changes no game file,
+  changes nothing the game draws, has no network access, and draws nothing
+  online. To stop it: set the option back to No and restart the game.
 - OPTIONAL EXCEPTION (test): MXB Race Team Menu (mxb_race_team_menu.dlo),
   installed only if you answer Yes in INSTALL.bat. It GOES BEYOND the
   official interface, to show a "RACE TEAM - CHAMPIONSHIP" panel in the

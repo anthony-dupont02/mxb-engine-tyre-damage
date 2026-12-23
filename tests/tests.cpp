@@ -526,6 +526,21 @@ int main()
 			for (int i = 0; i < 3000; ++i) { const float f = (i + 0.5f) / 3000.0f, b = std::fmod(f + LIGNE, 1.0f), a = PI2 * f; tt.enregistrer(b, R * std::sin(a), 2.0f, R * std::cos(a), f * 70.0f); }
 			VERIFIER(!tt.ligneFranchie(LIGNE, 70.0f, true, 52.0f));
 		}
+		// Vraie caméra : vue OpenGL (regard vers -Z), joueur 3,5 m devant et 1,4 m sous la caméra
+		{
+			float V[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, -10,-3,-20,1}, P[16];
+			frustum(P, -0.1 * 16 / 9.0 * 0.7, 0.1 * 16 / 9.0 * 0.7, -0.07, 0.07, 0.1, 1000.0);
+			VERIFIER(estCamera(V, 10.0f, 1.6f, 16.5f) == 0);
+			VERIFIER(estCamera(V, 10.0f, 1.6f, -16.5f) == 1);   // Z inversé dans le jeu
+			VERIFIER(estCamera(V, 40.0f, 1.6f, 16.5f) < 0);     // loin de la caméra : pas elle
+			float ciel[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+			VERIFIER(estCamera(ciel, 0.0f, -1.4f, -3.5f) < 0);  // pas de translation
+			float sx, sy, pr;
+			VERIFIER(projeterGl(V, P, 0, 10.0f, 3.0f, 10.0f, sx, sy, pr) && std::fabs(sx - 0.5f) < 1e-3f && std::fabs(sy - 0.5f) < 1e-3f && std::fabs(pr - 10.0f) < 1e-3f);
+			VERIFIER(projeterGl(V, P, 0, 12.0f, 3.0f, 10.0f, sx, sy, pr) && sx > 0.5f);
+			VERIFIER(projeterGl(V, P, 0, 10.0f, 1.0f, 10.0f, sx, sy, pr) && sy > 0.5f);   // plus bas = plus bas à l'écran
+			VERIFIER(!projeterGl(V, P, 0, 10.0f, 3.0f, 30.0f, sx, sy, pr));               // derrière
+		}
 		printf("Fantômes : OK\n");
 	}
 	// 21k. 3.1 : contrats d'équipe (réputation, remise, objectif) et palmarès

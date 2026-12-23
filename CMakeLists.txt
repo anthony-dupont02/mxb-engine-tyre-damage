@@ -16,6 +16,7 @@ endif()
 # --- Plugin de sortie : calcule les dégâts et affiche le HUD -> mxb_casse.dlo
 add_library(mxb_casse SHARED
   src/casse.cpp
+  src/rendu_fantomes_gl.cpp
   src/degats.cpp
   src/degats.h
   src/embrayage.h
@@ -34,9 +35,9 @@ target_compile_definitions(mxb_casse PRIVATE LAB_EMBEDDED NOMINMAX)
 set_target_properties(mxb_casse PROPERTIES OUTPUT_NAME "mxb_engine_damage" SUFFIX ".dlo" PREFIX "")
 # casse.cpp est en UTF-8 ; le jeu affiche du CP1252.
 if(MSVC)
-  set_source_files_properties(src/casse.cpp PROPERTIES COMPILE_OPTIONS "/execution-charset:windows-1252")
+  set_source_files_properties(src/casse.cpp src/rendu_fantomes_gl.cpp PROPERTIES COMPILE_OPTIONS "/execution-charset:windows-1252")
 else()
-  set_source_files_properties(src/casse.cpp PROPERTIES COMPILE_OPTIONS "-finput-charset=UTF-8;-fexec-charset=CP1252")
+  set_source_files_properties(src/casse.cpp src/rendu_fantomes_gl.cpp PROPERTIES COMPILE_OPTIONS "-finput-charset=UTF-8;-fexec-charset=CP1252")
 endif()
 
 # --- Plugin d'entrée : manette virtuelle qui applique les dégâts -> mxb_casse.dli
@@ -53,7 +54,7 @@ set_target_properties(mxb_casse_manette PROPERTIES
   PREFIX ""
 )
 target_link_libraries(mxb_casse_manette PRIVATE shell32)
-target_link_libraries(mxb_casse PRIVATE winmm advapi32)
+target_link_libraries(mxb_casse PRIVATE winmm advapi32 opengl32 gdi32)
 
 if(MSVC)
   # SetupPilot utilise les fonctions C standard avec des longueurs bornées.

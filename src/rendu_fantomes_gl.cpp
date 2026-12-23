@@ -1,0 +1,360 @@
+// MXB Race Team 3.1 (test) : fantômes dans la 3D du jeu. Voir rendu_fantomes_gl.h.
+// cross6200 - GPL-3.0. Idée (lire la vraie caméra du jeu dans ses appels OpenGL) inspirée de
+// MX Dirt Mod (kadenball, GPL-3.0) ; ici sans adresses fixes : seulement la table d'imports
+// d'OPENGL32.dll / GDI32.dll de mxbikes.exe, donc indépendant de la version du jeu.
+#include <windows.h>
+#include <GL/gl.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <vector>
+#include "rendu_fantomes_gl.h"
+#include "fantomes.h"
+
+namespace rgl {
+namespace {
+
+void (*g_journal)(const char*) = nullptr;
+void log(const char* m) { if (g_journal) g_journal(m); }
+
+// --- Table d'imports de mxbikes.exe
+void** caseImport(const char* dll, const char* fonction)
+{
+	auto* base = reinterpret_cast<unsigned char*>(GetModuleHandleA(nullptr));
+	if (!base) return nullptr;
+	auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
+	const IMAGE_DATA_DIRECTORY& rep = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+	if (!rep.VirtualAddress) return nullptr;
+	for (auto* d = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + rep.VirtualAddress); d->Name; ++d) {
+		if (_stricmp(reinterpret_cast<const char*>(base + d->Name), dll) != 0 || !d->OriginalFirstThunk) continue;
+		auto* noms = reinterpret_cast<IMAGE_THUNK_DATA*>(base + d->OriginalFirstThunk);
+		auto* cases = reinterpret_cast<IMAGE_THUNK_DATA*>(base + d->FirstThunk);
+		for (; noms->u1.AddressOfData; ++noms, ++cases) {
+			if (IMAGE_SNAP_BY_ORDINAL(noms->u1.Ordinal)) continue;
+			auto* nom = reinterpret_cast<IMAGE_IMPORT_BY_NAME*>(base + noms->u1.AddressOfData);
+			if (!strcmp(reinterpret_cast<const char*>(nom->Name), fonction)) return reinterpret_cast<void**>(&cases->u1.Function);
+		}
+	}
+	return nullptr;
+}
+struct Crochet { const char* dll; const char* nom; void* crochet; void** vrai; void** caseIat; };
+bool poser(Crochet& c)
+{
+	c.caseIat = caseImport(c.dll, c.nom);
+	DWORD vieux;
+	if (!c.caseIat || !VirtualProtect(c.caseIat, sizeof(void*), PAGE_READWRITE, &vieux)) return false;
+	*c.vrai = *c.caseIat;   // peut être le crochet d'un autre plugin : on l'appelle à notre tour (chaîne)
+	InterlockedExchangePointer(c.caseIat, c.crochet);
+	VirtualProtect(c.caseIat, sizeof(void*), vieux, &vieux);
+	return true;
+}
+void enlever(Crochet& c)
+{
+	DWORD vieux;
+	if (!c.caseIat || !*c.vrai || *c.caseIat != c.crochet || !VirtualProtect(c.caseIat, sizeof(void*), PAGE_READWRITE, &vieux)) return;
+	InterlockedExchangePointer(c.caseIat, *c.vrai);
+	VirtualProtect(c.caseIat, sizeof(void*), vieux, &vieux);
+}
+
+// --- Fonctions d'origine (crochetées) et fonctions OpenGL utilisées pour dessiner
+using PMatrixMode = void(APIENTRY*)(GLenum);
+using PLoadMatrixf = void(APIENTRY*)(const GLfloat*);
+using PLoadIdentity = void(APIENTRY*)();
+using PMultMatrixf = void(APIENTRY*)(const GLfloat*);
+using PFrustum = void(APIENTRY*)(GLdouble, GLdouble, GLdouble, GLdouble, GLdouble, GLdouble);
+using POrtho = void(APIENTRY*)(GLdouble, GLdouble, GLdouble, GLdouble, GLdouble, GLdouble);
+using PSwap = BOOL(WINAPI*)(HDC);
+PMatrixMode v_MatrixMode = nullptr; PLoadMatrixf v_LoadMatrixf = nullptr; PLoadIdentity v_LoadIdentity = nullptr;
+PMultMatrixf v_MultMatrixf = nullptr; PFrustum v_Frustum = nullptr; POrtho v_Ortho = nullptr; PSwap v_Swap = nullptr;
+
+using PUseProgram = void(APIENTRY*)(GLuint);
+using PActiveTexture = void(APIENTRY*)(GLenum);
+using PGetHandle = GLuint(APIENTRY*)(GLenum);
+PUseProgram g_useProgram = nullptr, g_useProgramArb = nullptr;
+PGetHandle g_getHandleArb = nullptr;
+PActiveTexture g_activeTexture = nullptr;
+bool g_extCherchees = false;
+
+// --- État suivi (fil de rendu)
+GLenum g_mode = GL_MODELVIEW;
+float g_P[16] = {}; bool g_perspective = false;
+float g_MV[16] = {}; bool g_mvConnue = false;
+// Caméra de l'image en cours, et la dernière trouvée
+bool g_camImage = false, g_dessine = false;
+float g_V[16] = {}, g_Pc[16] = {}; int g_variante = 0;
+
+CRITICAL_SECTION g_cs; bool g_csOk = false;
+struct Partage {
+	bool actif = false; float jx = 0, jy = 0, jz = 0;
+	Fantome f[MAX]; int n = 0;
+	float V[16] = {}, P[16] = {}; int variante = 0; ULONGLONG quand = 0; bool cam = false;
+} g_p;
+bool g_installe = false;
+bool g_dejaVu = false;
+unsigned g_essais = 0; int g_diag = 0;
+
+// --- Image du pilote (TGA 32 bits non compressée)
+std::vector<unsigned char> g_rgba; int g_lt = 0, g_ht = 0;
+GLuint g_tex = 0; HGLRC g_texCtx = nullptr;
+bool lireTga(const char* chemin)
+{
+	FILE* f = fopen(chemin, "rb");
+	if (!f) return false;
+	unsigned char h[18];
+	bool ok = fread(h, 1, 18, f) == 18 && h[2] == 2 && h[16] == 32;
+	const int l = h[12] | (h[13] << 8), ht = h[14] | (h[15] << 8);
+	ok = ok && l > 0 && ht > 0 && l <= 4096 && ht <= 4096;
+	if (ok) {
+		fseek(f, 18 + h[0], SEEK_SET);
+		std::vector<unsigned char> b(static_cast<size_t>(l) * ht * 4);
+		ok = fread(b.data(), 1, b.size(), f) == b.size();
+		if (ok) {
+			const bool hautEnBas = (h[17] & 0x20) != 0;
+			g_rgba.resize(b.size());
+			for (int y = 0; y < ht; ++y) {   // lignes rangées de bas en haut (t = 0 en bas)
+				const int src = hautEnBas ? ht - 1 - y : y;
+				for (int x = 0; x < l; ++x) {
+					const unsigned char* s = &b[(static_cast<size_t>(src) * l + x) * 4];
+					unsigned char* d = &g_rgba[(static_cast<size_t>(y) * l + x) * 4];
+					d[0] = s[2]; d[1] = s[1]; d[2] = s[0]; d[3] = s[3];
+				}
+			}
+			g_lt = l; g_ht = ht;
+		}
+	}
+	fclose(f);
+	return ok;
+}
+bool texture()
+{
+	const HGLRC ctx = wglGetCurrentContext();
+	if (g_tex && g_texCtx == ctx) return true;
+	if (g_rgba.empty() || !ctx) return false;
+	glGenTextures(1, &g_tex); g_texCtx = ctx;
+	glBindTexture(GL_TEXTURE_2D, g_tex);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F /*CLAMP_TO_EDGE*/);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
+	glTexParameteri(GL_TEXTURE_2D, 0x8191 /*GENERATE_MIPMAP*/, GL_TRUE);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, g_lt, g_ht, 0, GL_RGBA, GL_UNSIGNED_BYTE, g_rgba.data());
+	return glGetError() == GL_NO_ERROR || true;
+}
+
+void chercherExtensions()
+{
+	if (g_extCherchees) return;
+	g_extCherchees = true;
+	g_useProgram = reinterpret_cast<PUseProgram>(reinterpret_cast<void*>(wglGetProcAddress("glUseProgram")));
+	g_useProgramArb = reinterpret_cast<PUseProgram>(reinterpret_cast<void*>(wglGetProcAddress("glUseProgramObjectARB")));
+	g_getHandleArb = reinterpret_cast<PGetHandle>(reinterpret_cast<void*>(wglGetProcAddress("glGetHandleARB")));
+	g_activeTexture = reinterpret_cast<PActiveTexture>(reinterpret_cast<void*>(wglGetProcAddress("glActiveTexture")));
+	if (!g_activeTexture) g_activeTexture = reinterpret_cast<PActiveTexture>(reinterpret_cast<void*>(wglGetProcAddress("glActiveTextureARB")));
+}
+
+// Dessine les fantômes avec la caméra de l'image (fil de rendu, contexte du jeu actif)
+void dessiner()
+{
+	g_dessine = true;
+	Fantome f[MAX]; int n = 0; bool actif = false;
+	if (g_csOk) EnterCriticalSection(&g_cs);
+	actif = g_p.actif; n = g_p.n; memcpy(f, g_p.f, sizeof(Fantome) * static_cast<size_t>(n));
+	if (g_csOk) LeaveCriticalSection(&g_cs);
+	if (!actif || n <= 0 || !v_MatrixMode || !v_LoadMatrixf) return;
+	chercherExtensions();
+
+	// Ordre : du plus loin au plus près (transparence)
+	struct T { float d; int i; } o[MAX];
+	for (int k = 0; k < n; ++k) {
+		float gx, gy, gz, ex, ey, ez; fantomes::versGl(g_variante, f[k].x, f[k].y, f[k].z, gx, gy, gz);
+		fantomes::oeil(g_V, gx, gy, gz, ex, ey, ez); o[k] = {ez, k};
+	}
+	std::sort(o, o + n, [](const T& a, const T& b) { return a.d < b.d; });   // ez le plus négatif d'abord
+
+	// Sauvegarde de l'état du jeu
+	GLint progCourant = 0; GLuint progArb = 0; GLint uniteActive = 0x84C0;
+	if (g_useProgram) glGetIntegerv(0x8B8D /*CURRENT_PROGRAM*/, &progCourant);
+	else if (g_getHandleArb) progArb = g_getHandleArb(0x8B40 /*PROGRAM_OBJECT_ARB*/);
+	if (g_activeTexture) glGetIntegerv(0x84E0 /*ACTIVE_TEXTURE*/, &uniteActive);
+	glPushAttrib(GL_ALL_ATTRIB_BITS);
+	if (g_useProgram) g_useProgram(0); else if (g_useProgramArb) g_useProgramArb(0);
+	if (g_activeTexture) {
+		for (int u = 3; u >= 1; --u) { g_activeTexture(0x84C0 + u); glDisable(GL_TEXTURE_2D); glDisable(0x8513 /*TEXTURE_CUBE_MAP*/); }
+		g_activeTexture(0x84C0);
+	}
+	v_MatrixMode(GL_TEXTURE); glPushMatrix(); v_LoadIdentity ? v_LoadIdentity() : glLoadIdentity();
+	v_MatrixMode(GL_PROJECTION); glPushMatrix(); v_LoadMatrixf(g_Pc);
+	v_MatrixMode(GL_MODELVIEW); glPushMatrix(); v_LoadMatrixf(g_V);
+
+	glDisable(GL_LIGHTING); glDisable(GL_CULL_FACE);
+	glDisable(GL_TEXTURE_GEN_S); glDisable(GL_TEXTURE_GEN_T); glDisable(GL_TEXTURE_GEN_R); glDisable(GL_TEXTURE_GEN_Q);
+	glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_FALSE);
+	glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.06f);
+	glDisable(GL_STENCIL_TEST); glDisable(GL_SCISSOR_TEST);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	const bool tex = texture();
+	if (g_activeTexture) g_activeTexture(0x84C0);
+	if (tex) { glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, g_tex); glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE); }
+
+	// Axe droit de la caméra, à l'horizontale (image toujours debout, tournée vers la caméra)
+	float rx = g_V[0], rz = g_V[8];
+	const float nr = std::sqrt(rx * rx + rz * rz); if (nr > 1e-4f) { rx /= nr; rz /= nr; } else { rx = 1; rz = 0; }
+	if (tex) glBegin(GL_QUADS);
+	for (int k = 0; tex && k < n; ++k) {
+		const Fantome& g = f[o[k].i];
+		float bx, by, bz; fantomes::versGl(g_variante, g.x, g.y, g.z, bx, by, bz);
+		const float h = g.h, w = 0.5f * h, c = std::cos(g.lean), s = std::sin(g.lean);
+		const float ux = rx * s * h, uy = c * h, uz = rz * s * h;   // haut de l'image (penché)
+		const float hx = rx * w * 0.5f, hz = rz * w * 0.5f;          // demi-largeur
+		const unsigned long cl = g.couleur;
+		glColor4f((cl & 0xFF) / 255.0f, ((cl >> 8) & 0xFF) / 255.0f, ((cl >> 16) & 0xFF) / 255.0f, ((cl >> 24) & 0xFF) / 255.0f);
+		glTexCoord2f(0, 0); glVertex3f(bx - hx, by, bz - hz);
+		glTexCoord2f(1, 0); glVertex3f(bx + hx, by, bz + hz);
+		glTexCoord2f(1, 1); glVertex3f(bx + hx + ux, by + uy, bz + hz + uz);
+		glTexCoord2f(0, 1); glVertex3f(bx - hx + ux, by + uy, bz - hz + uz);
+	}
+	if (tex) glEnd();
+
+	// Remise en état
+	v_MatrixMode(GL_MODELVIEW); glPopMatrix();
+	v_MatrixMode(GL_PROJECTION); glPopMatrix();
+	v_MatrixMode(GL_TEXTURE); glPopMatrix();
+	glPopAttrib();
+	if (g_activeTexture) g_activeTexture(static_cast<GLenum>(uniteActive));
+	if (g_useProgram) g_useProgram(static_cast<GLuint>(progCourant)); else if (g_useProgramArb && progArb) g_useProgramArb(progArb);
+	v_MatrixMode(g_mode);
+}
+
+void testerCamera()
+{
+	if (g_camImage || !g_perspective || !g_mvConnue) return;
+	float jx, jy, jz; bool actif;
+	if (g_csOk) EnterCriticalSection(&g_cs);
+	jx = g_p.jx; jy = g_p.jy; jz = g_p.jz; actif = g_p.actif;
+	if (g_csOk) LeaveCriticalSection(&g_cs);
+	if (!actif) return;
+	const int v = fantomes::estCamera(g_MV, jx, jy, jz);
+	if (v < 0) {
+		if (!g_dejaVu && g_diag < 3 && std::fabs(g_MV[12]) + std::fabs(g_MV[13]) + std::fabs(g_MV[14]) > 0.5f && ++g_essais % 4000 == 0) {
+			float ex, ey, ez; fantomes::oeil(g_MV, jx, jy, jz, ex, ey, ez); ++g_diag;
+			char b[200]; snprintf(b, sizeof(b), "Fantômes 3D : caméra pas encore trouvée (ex. oeil %.1f %.1f %.1f, P5 %.2f)", ex, ey, ez, g_P[5]);
+			log(b);
+		}
+		return;
+	}
+	g_camImage = true; g_dessine = false; g_variante = v;
+	memcpy(g_V, g_MV, sizeof(g_V)); memcpy(g_Pc, g_P, sizeof(g_Pc));
+	if (!g_dejaVu) {
+		g_dejaVu = true;
+		char b[160]; snprintf(b, sizeof(b), "Fantômes 3D : vraie caméra trouvée (repère %d, focale %.2f)", v, g_P[5]);
+		log(b);
+	}
+}
+void mult(float* r, const float* a, const float* b)   // r = a * b (colonne par colonne)
+{
+	float t[16];
+	for (int c = 0; c < 4; ++c) for (int l = 0; l < 4; ++l)
+		t[c * 4 + l] = a[l] * b[c * 4] + a[4 + l] * b[c * 4 + 1] + a[8 + l] * b[c * 4 + 2] + a[12 + l] * b[c * 4 + 3];
+	memcpy(r, t, sizeof(t));
+}
+const float IDENTITE[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+
+void APIENTRY crMatrixMode(GLenum m) { g_mode = m; v_MatrixMode(m); }
+void APIENTRY crLoadMatrixf(const GLfloat* m)
+{
+	if (m) {
+		if (g_mode == GL_PROJECTION) { memcpy(g_P, m, sizeof(g_P)); g_perspective = std::fabs(m[11] + 1.0f) < 1e-3f && std::fabs(m[15]) < 1e-3f; }
+		else if (g_mode == GL_MODELVIEW) { memcpy(g_MV, m, sizeof(g_MV)); g_mvConnue = true; testerCamera(); }
+	}
+	v_LoadMatrixf(m);
+}
+void APIENTRY crLoadIdentity()
+{
+	if (g_mode == GL_PROJECTION) { memcpy(g_P, IDENTITE, sizeof(g_P)); g_perspective = false; }
+	else if (g_mode == GL_MODELVIEW) { memcpy(g_MV, IDENTITE, sizeof(g_MV)); g_mvConnue = true; }
+	v_LoadIdentity();
+}
+void APIENTRY crMultMatrixf(const GLfloat* m)
+{
+	if (m) {
+		if (g_mode == GL_PROJECTION) { mult(g_P, g_P, m); g_perspective = std::fabs(g_P[11] + 1.0f) < 1e-3f; }
+		else if (g_mode == GL_MODELVIEW && g_mvConnue) { mult(g_MV, g_MV, m); testerCamera(); }
+	}
+	v_MultMatrixf(m);
+}
+void APIENTRY crFrustum(GLdouble l, GLdouble r, GLdouble b, GLdouble t, GLdouble n, GLdouble f)
+{
+	if (g_mode == GL_PROJECTION) { float F[16]; fantomes::frustum(F, l, r, b, t, n, f); mult(g_P, g_P, F); g_perspective = true; }
+	v_Frustum(l, r, b, t, n, f);
+}
+void APIENTRY crOrtho(GLdouble l, GLdouble r, GLdouble b, GLdouble t, GLdouble n, GLdouble f)
+{
+	// Le jeu passe à l'affichage 2D : on dessine les fantômes avant (la profondeur de la scène est là)
+	if (g_camImage && !g_dessine) dessiner();
+	if (g_mode == GL_PROJECTION) g_perspective = false;
+	v_Ortho(l, r, b, t, n, f);
+}
+BOOL WINAPI crSwap(HDC dc)
+{
+	if (g_camImage && !g_dessine) dessiner();
+	if (g_csOk) EnterCriticalSection(&g_cs);
+	if (g_camImage) { memcpy(g_p.V, g_V, sizeof(g_V)); memcpy(g_p.P, g_Pc, sizeof(g_Pc)); g_p.variante = g_variante; g_p.quand = GetTickCount64(); g_p.cam = true; }
+	if (g_csOk) LeaveCriticalSection(&g_cs);
+	g_camImage = false; g_dessine = false;
+	return v_Swap(dc);
+}
+
+Crochet g_crochets[] = {
+	{"OPENGL32.dll", "glMatrixMode", reinterpret_cast<void*>(&crMatrixMode), reinterpret_cast<void**>(&v_MatrixMode), nullptr},
+	{"OPENGL32.dll", "glLoadMatrixf", reinterpret_cast<void*>(&crLoadMatrixf), reinterpret_cast<void**>(&v_LoadMatrixf), nullptr},
+	{"OPENGL32.dll", "glLoadIdentity", reinterpret_cast<void*>(&crLoadIdentity), reinterpret_cast<void**>(&v_LoadIdentity), nullptr},
+	{"OPENGL32.dll", "glMultMatrixf", reinterpret_cast<void*>(&crMultMatrixf), reinterpret_cast<void**>(&v_MultMatrixf), nullptr},
+	{"OPENGL32.dll", "glFrustum", reinterpret_cast<void*>(&crFrustum), reinterpret_cast<void**>(&v_Frustum), nullptr},
+	{"OPENGL32.dll", "glOrtho", reinterpret_cast<void*>(&crOrtho), reinterpret_cast<void**>(&v_Ortho), nullptr},
+	{"GDI32.dll", "SwapBuffers", reinterpret_cast<void*>(&crSwap), reinterpret_cast<void**>(&v_Swap), nullptr},
+};
+
+} // namespace
+
+bool installer(const char* fichierImage, void (*journal)(const char*))
+{
+	if (g_installe) return true;
+	g_journal = journal;
+	if (!g_csOk) { InitializeCriticalSection(&g_cs); g_csOk = true; }
+	if (!lireTga(fichierImage)) { log("Fantômes 3D : image du pilote introuvable"); return false; }
+	// Toutes les cases doivent exister, sinon on ne pose rien
+	for (Crochet& c : g_crochets) if (!caseImport(c.dll, c.nom)) { char b[128]; snprintf(b, sizeof(b), "Fantômes 3D : %s absent, pas de 3D", c.nom); log(b); return false; }
+	for (Crochet& c : g_crochets) poser(c);
+	g_installe = true;
+	log("Fantômes 3D : crochets OpenGL posés (matrices, glOrtho, SwapBuffers)");
+	return true;
+}
+void retirer()
+{
+	if (!g_installe) return;
+	for (int k = static_cast<int>(sizeof(g_crochets) / sizeof(g_crochets[0])) - 1; k >= 0; --k) enlever(g_crochets[k]);
+	g_installe = false;
+}
+bool installe() { return g_installe; }
+void publier(bool actif, float jx, float jy, float jz, const Fantome* f, int n)
+{
+	if (!g_csOk) return;
+	EnterCriticalSection(&g_cs);
+	g_p.actif = actif; g_p.jx = jx; g_p.jy = jy; g_p.jz = jz;
+	g_p.n = std::clamp(n, 0, MAX);
+	if (f && g_p.n) memcpy(g_p.f, f, sizeof(Fantome) * static_cast<size_t>(g_p.n));
+	LeaveCriticalSection(&g_cs);
+}
+bool camera(float* V, float* P, int& variante, unsigned long long& age)
+{
+	if (!g_csOk) return false;
+	EnterCriticalSection(&g_cs);
+	const bool ok = g_p.cam;
+	if (ok) { memcpy(V, g_p.V, sizeof(g_p.V)); memcpy(P, g_p.P, sizeof(g_p.P)); variante = g_p.variante; age = GetTickCount64() - g_p.quand; }
+	LeaveCriticalSection(&g_cs);
+	return ok;
+}
+
+} // namespace rgl
