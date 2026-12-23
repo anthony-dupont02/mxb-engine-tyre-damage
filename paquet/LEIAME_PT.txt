@@ -16,6 +16,9 @@ INSTALAÇÃO
    potência no acelerador, freio e direção): Não por padrão.
 Atualização da 2.x: corre INSTALL.bat, definições, desgaste e créditos
 ficam. Desinstalar: UNINSTALL.bat.
+Opcional (teste): painel "RACE TEAM" no ecrã SINGLEPLAYER do jogo
+(mxb_race_team_menu.dlo, Não por defeito). Vai além da interface oficial
+de plugins: ver SECURITE_SECURITY.txt.
 
 NO JOGO
 - Ctrl+F8: menu. Separador DIFICULDADE: escolhe um pré-ajuste (Arcade,

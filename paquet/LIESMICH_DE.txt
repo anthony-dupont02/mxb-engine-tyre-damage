@@ -16,6 +16,9 @@ INSTALLATION
    bei Gas, Bremse und Lenkung): standardmäßig Nein.
 Update von 2.x: einfach INSTALL.bat starten, Einstellungen, Verschleiß
 und Credits bleiben erhalten. Deinstallation: UNINSTALL.bat.
+Optional (Test): "RACE TEAM"-Feld im SINGLEPLAYER-Bildschirm des Spiels
+(mxb_race_team_menu.dlo, standardmäßig Nein). Es geht über die offizielle
+Plugin-Schnittstelle hinaus: siehe SECURITE_SECURITY.txt.
 
 IM SPIEL
 - Ctrl+F8: Menü. Reiter SCHWIERIGKEIT: Voreinstellung (Arcade, Simulation,

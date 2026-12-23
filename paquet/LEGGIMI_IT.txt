@@ -16,6 +16,9 @@ INSTALLAZIONE
    potenza su gas, freno e sterzo): No di default.
 Aggiornamento dalla 2.x: avvia INSTALL.bat, impostazioni, usura e crediti
 restano. Disinstallazione: UNINSTALL.bat.
+Opzionale (test): pannello "RACE TEAM" nella schermata SINGLEPLAYER del gioco
+(mxb_race_team_menu.dlo, No di default). Va oltre l'interfaccia ufficiale
+dei plugin: vedi SECURITE_SECURITY.txt.
 
 IN GIOCO
 - Ctrl+F8: menu. Scheda DIFFICOLTÀ: scegli un preset (Arcade, Simulazione,

@@ -20,6 +20,9 @@ INSTALLATION
    ce qu'il va faire et attend ton accord (Y/N). Il ne supprime rien.
    Il demande d'abord s'il faut ajouter le plugin manette OPTIONNEL
    (perte de puissance sur gaz, frein et direction) : Non par défaut.
+   Puis le panneau OPTIONNEL (test) "RACE TEAM - CHAMPIONNAT" dans l'écran
+   SINGLEPLAYER du jeu (mxb_race_team_menu.dlo) : Non par défaut. Il sort
+   de l'interface officielle des plugins : lis SECURITE_SECURITY.txt.
 Mise à jour depuis la 2.x : lance simplement INSTALL.bat, tes réglages,
 l'usure de tes motos et tes crédits sont gardés.
 À la main : copie mxb_engine_damage.dlo et mxb_engine_damage_data dans

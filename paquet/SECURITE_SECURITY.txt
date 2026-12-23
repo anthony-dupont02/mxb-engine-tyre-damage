@@ -54,6 +54,24 @@ LE JEU
 - MXB Garage Info (mxb_garage_info.dlo), qui allait au-dela de cette
   interface, n'est plus fourni depuis la 3.1 beta 2 ; INSTALL.bat retire une
   ancienne copie.
+- EXCEPTION OPTIONNELLE (test) : MXB Race Team Menu (mxb_race_team_menu.dlo),
+  installe seulement si tu reponds Oui dans INSTALL.bat. Il SORT de
+  l'interface officielle, pour afficher un panneau "RACE TEAM - CHAMPIONNAT"
+  dans l'ecran SINGLEPLAYER du jeu :
+  1. au lancement, il fait des copies des menus du jeu (testsetup.mnu,
+     fichiers de langue .str, ui.pkz) avec le panneau, dans
+     Documents\PiBoSo\MX Bikes\mxb_race_team_menu_menus. Le dossier du jeu
+     n'est jamais modifie ;
+  2. il detourne les ouvertures de fichiers de mxbikes.exe (CreateFileA et
+     fopen, dans sa table d'imports) pour que le jeu lise ces copies ;
+  3. dans les menus seulement (jamais en piste, jamais pendant un
+     chargement), il cherche les reperes du panneau dans la memoire du jeu
+     (ReadProcessMemory) et y ecrit les textes (WriteProcessMemory) ;
+  4. un clic sur ses 2 cases change [course] qualif / depart dans
+     mxb_engine_damage.ini.
+  Rien d'autre : pas de reseau, pas d'autre fichier, aucun effet en ligne.
+  Pour l'enlever : supprimer plugins\mxb_race_team_menu.dlo (ou relancer
+  INSTALL.bat et repondre Non).
 - Le plugin de manette (optionnel, absent si tu as repondu Non) modifie
   seulement TES commandes avant qu'elles
   arrivent au jeu (gaz reduit ou coupe selon les pannes, frein plus
@@ -208,6 +226,24 @@ THE GAME
   receives the telemetry of YOUR bike and draws on screen.
 - MXB Garage Info (mxb_garage_info.dlo), which went beyond that interface,
   is no longer included since 3.1 beta 2; INSTALL.bat removes an old copy.
+- OPTIONAL EXCEPTION (test): MXB Race Team Menu (mxb_race_team_menu.dlo),
+  installed only if you answer Yes in INSTALL.bat. It GOES BEYOND the
+  official interface, to show a "RACE TEAM - CHAMPIONSHIP" panel in the
+  game's SINGLEPLAYER screen:
+  1. at start-up it makes copies of the game's menus (testsetup.mnu, .str
+     language files, ui.pkz) with the panel, in
+     Documents\PiBoSo\MX Bikes\mxb_race_team_menu_menus. The game folder is
+     never changed;
+  2. it redirects the file openings of mxbikes.exe (CreateFileA and fopen,
+     in its import table) so the game reads those copies;
+  3. in the menus only (never on track, never while loading), it looks for
+     the panel's markers in the game's memory (ReadProcessMemory) and writes
+     the texts there (WriteProcessMemory);
+  4. a click on its 2 boxes changes [course] qualif / depart in
+     mxb_engine_damage.ini.
+  Nothing else: no network, no other file, no effect online.
+  To remove it: delete plugins\mxb_race_team_menu.dlo (or run INSTALL.bat
+  again and answer No).
 - The controller plugin (optional, absent if you answered No) only changes
   YOUR inputs before they reach the
   game (throttle reduced or cut by failures, weaker brake when the brakes

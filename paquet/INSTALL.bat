@@ -58,6 +58,26 @@ set "AVEC_GARAGE="
 set "RETIRER_GARAGE="
 if not defined AVEC_GARAGE if exist "%PL%\mxb_garage_info.dlo" set "RETIRER_GARAGE=1"
 
+rem ---- Optional: championship panel in the game's SINGLEPLAYER screen (3.1, test) ----
+echo.
+echo OPTIONAL (TEST): MXB Race Team Menu, mxb_race_team_menu.dlo
+echo   Adds a "RACE TEAM - CHAMPIONSHIP" panel to the game's SINGLEPLAYER screen
+echo   (round, standings, rival, team, credits, 2 boxes). It goes BEYOND the
+echo   official plugin interface: the game gets modified copies of its menus and
+echo   the plugin writes the texts into the game's memory (in the menus only).
+echo   The game folder is never changed. Details in SECURITE_SECURITY.txt.
+echo OPTION (TEST) : MXB Race Team Menu, mxb_race_team_menu.dlo
+echo   Ajoute un panneau "RACE TEAM - CHAMPIONNAT" dans l'ecran SINGLEPLAYER du
+echo   jeu (manche, classement, rival, equipe, credits, 2 cases). Il sort de
+echo   l'interface officielle : le jeu recoit des copies modifiees de ses menus et
+echo   le plugin ecrit les textes dans sa memoire (dans les menus seulement).
+echo   Le dossier du jeu n'est jamais modifie. Details : SECURITE_SECURITY.txt.
+set "AVEC_MENU="
+set "RETIRER_MENU="
+choice /C NY /D N /T 60 /M "Install it? L'installer ? (N = no/non [default/defaut], Y = yes/oui)"
+if errorlevel 2 set "AVEC_MENU=1"
+if not defined AVEC_MENU if exist "%PL%\mxb_race_team_menu.dlo" set "RETIRER_MENU=1"
+
 rem ---- What will be changed: shown first, nothing is done before you say yes ----
 set "ANCIENS="
 for %%F in (mxb_casse.dlo mxb_casse.dli mxb_casse_data suspension_lab.dlo suspension_lab_data mxb_garage.dlo mxb_garage_data mxb_rider_fatigue.dlo mxb_rider_fatigue_data) do if exist "%PL%\%%F" set "ANCIENS=1"
@@ -73,6 +93,8 @@ if not defined AVEC_DLI echo  1. Copy / Copier : mxb_engine_damage.dlo, mxb_engi
 echo     into / dans : %PL%
 if defined AVEC_GARAGE echo     + mxb_garage_info.dlo (workshop in the Garage / atelier dans le Garage)
 if defined RETIRER_GARAGE echo     - mxb_garage_info.dlo removed (not wanted) / retire (pas voulu)
+if defined AVEC_MENU echo     + mxb_race_team_menu.dlo (SINGLEPLAYER panel / panneau SINGLEPLAYER)
+if defined RETIRER_MENU echo     - mxb_race_team_menu.dlo removed (not wanted) / retire (pas voulu)
 if not defined RETIRER_DLI goto liste_xi
 echo  2. The controller plugin installed before is removed and the game's xinput64.dli is put back.
 echo     Le plugin manette installe avant est retire et le xinput64.dli du jeu est remis.
@@ -108,6 +130,8 @@ copy /Y "%ICI%plugins\mxb_engine_damage.dlo" "%PL%\mxb_engine_damage.dlo" >nul |
 xcopy /E /I /Y /Q "%ICI%plugins\mxb_engine_damage_data" "%PL%\mxb_engine_damage_data" <nul >nul || goto erreur
 if defined AVEC_GARAGE copy /Y "%ICI%plugins\mxb_garage_info.dlo" "%PL%\mxb_garage_info.dlo" >nul || goto erreur
 if defined RETIRER_GARAGE del /F /Q "%PL%\mxb_garage_info.dlo" || goto erreur
+if defined AVEC_MENU copy /Y "%ICI%plugins\mxb_race_team_menu.dlo" "%PL%\mxb_race_team_menu.dlo" >nul || goto erreur
+if defined RETIRER_MENU del /F /Q "%PL%\mxb_race_team_menu.dlo" || goto erreur
 
 rem ---- Controller plugin not wanted: remove ours, put the game's back ----
 if not defined RETIRER_DLI goto retrait_ok

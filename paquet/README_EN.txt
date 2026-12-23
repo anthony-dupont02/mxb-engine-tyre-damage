@@ -18,6 +18,9 @@ INSTALL
    will do and waits for your answer (Y/N). It deletes nothing.
    It first asks whether to add the OPTIONAL controller plugin (power
    loss on throttle, brake and steering): No by default.
+   Then the OPTIONAL (test) "RACE TEAM - CHAMPIONSHIP" panel in the game's
+   SINGLEPLAYER screen (mxb_race_team_menu.dlo): No by default. It goes
+   beyond the official plugin interface: read SECURITE_SECURITY.txt.
 Updating from 2.x: just run INSTALL.bat, your settings, bike wear and
 credits are kept.
 By hand: copy mxb_engine_damage.dlo and mxb_engine_damage_data into
