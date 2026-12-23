@@ -229,10 +229,13 @@ inline bool projeter(const Camera& c, float x, float y, float z, float& sx, floa
 
 // Où est un pilote virtuel ? t = horloge de la course, cumul/tours = ses temps, debut = temps jusqu'à
 // la ligne au départ. attente = temps avant qu'il ne bouge (départ arrêté). fracDepart = position de
-// la grille sur la piste. Renvoie faux s'il a fini la course.
+// la grille sur la piste. rythme = son tour normal : un tour beaucoup plus lent contient une faute
+// (il s'arrête un moment) ou une chute (il est au sol), à un endroit tiré d'après graine.
+// etat : 0 = roule, 1 = arrêté (faute), 2 = à terre (chute). Renvoie faux s'il a fini la course.
 inline bool localiser(const Trajet& tr, float t, float debut, float attente, const float* cumul, const float* tours, int nbTours,
-	bool arrete, float fracDepart, float& frac, float& progression)
+	bool arrete, float fracDepart, float& frac, float& progression, float rythme = 0.0f, int graine = 0, int* etat = nullptr)
 {
+	if (etat) *etat = 0;
 	if (!tr.pret() || !std::isfinite(t)) return false;
 	if (t < debut) {
 		if (arrete) {
@@ -255,10 +258,34 @@ inline bool localiser(const Trajet& tr, float t, float debut, float attente, con
 	if (r >= cumul[nbTours]) return false;
 	int k = 0;
 	while (k + 1 < nbTours && cumul[k + 1] <= r) ++k;
-	const float e = tours[k] > 0.0f ? (r - cumul[k]) / tours[k] : 0.0f;
+	float dans = r - cumul[k], tour = tours[k];
+	const float perdu = rythme > 0.0f ? tours[k] - rythme * 1.02f - (k == 0 && !arrete ? 3.5f : 0.0f) : 0.0f;
+	if (perdu > 2.0f) {   // faute ou chute : le temps perdu l'est sur place
+		unsigned h = static_cast<unsigned>(graine) * 2654435761u + static_cast<unsigned>(k) * 40503u + 17u;
+		h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
+		const float ou = 0.15f + 0.7f * static_cast<float>(h % 1000u) / 1000.0f;   // endroit (fraction du tour)
+		const float normal = tour - perdu;
+		const float arrivee = normal * tr.tempsA(ou);
+		if (dans >= arrivee && dans < arrivee + perdu) {
+			frac = ou; progression = static_cast<float>(k) + frac;
+			if (etat) *etat = perdu > 8.0f && dans < arrivee + perdu - 2.0f ? 2 : 1;   // il se relève 2 s avant de repartir
+			return true;
+		}
+		if (dans >= arrivee + perdu) dans -= perdu;
+		tour = normal;
+	}
+	const float e = tour > 0.0f ? dans / tour : 0.0f;
 	frac = tr.fractionPourTemps(std::clamp(e, 0.0f, 0.9999f));
 	progression = static_cast<float>(k) + frac;
 	return true;
+}
+
+// Trajectoire propre à chaque pilote : un écart latéral qui varie doucement le long du tour (m)
+inline float ecartLigne(int i, float frac)
+{
+	const float a = 6.2831853f * frac, ph = 0.37f * static_cast<float>(i);
+	const float e = 1.1f * std::sin(3.0f * a + ph * 5.0f) + 0.6f * std::sin(7.0f * a + ph * 11.0f) + 0.3f * std::sin(13.0f * a + ph * 3.0f);
+	return std::clamp(e, -2.2f, 2.2f);
 }
 
 // Décalage latéral (m) pour que deux pilotes ne soient pas l'un dans l'autre

@@ -4,6 +4,9 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Fantomes : chacun sa trajectoire, fautes et chutes (pilote au sol),
+  terre projetee, numero dans le dos, tailles un peu differentes, son
+  quand un pilote arrive a cote, reglages de hauteur et de taille.
 - Nouveau (test) : fantomes des pilotes virtuels. Le jeu ne permet pas
   d'ajouter des motos : le mod dessine une image de pilote la ou il
   serait, d'apres ta trajectoire (1 tour complet a faire sur chaque
@@ -197,6 +200,9 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Ghosts: each rider has his own line, mistakes and crashes (rider on
+  the ground), roost, number on the back, slightly different sizes, a
+  sound when a rider comes alongside, height and size settings.
 - New (test): virtual rider ghosts. The game does not allow adding bikes,
   so the mod draws a rider image where each rider would be, following
   your line (ride 1 full lap on each track first). Radar of the riders

@@ -481,6 +481,23 @@ int main()
 		VERIFIER(localiser(tr, 7.0f + 10.0f, 7.0f, 1.0f, cumul, tours, 3, true, 0.8f, fr, prog) && std::fabs(fr - 0.5f) < 0.01f && prog > 0.0f && prog < 1.0f);
 		VERIFIER(localiser(tr, 7.0f + 45.0f, 7.0f, 1.0f, cumul, tours, 3, true, 0.8f, fr, prog) && prog > 1.0f && prog < 2.0f);
 		VERIFIER(!localiser(tr, 7.0f + 95.0f, 7.0f, 1.0f, cumul, tours, 3, true, 0.8f, fr, prog));   // course finie
+		// Chute : un tour de 45 s pour un rythme de 30 s -> 15 s au sol, puis il repart
+		{
+			float cu[3] = {0, 45, 75}, to[2] = {45, 30};
+			int et = 0, auSol = 0, arret = 0; float fmin = 2.0f, fmax = -1.0f, dernier = -1.0f; bool recule = false;
+			for (float s = 0.0f; s < 74.0f; s += 0.25f) {
+				VERIFIER(localiser(tr, s, 0.0f, 0.0f, cu, to, 2, true, 0.0f, fr, prog, 30.0f, 3, &et));
+				if (et == 2) { ++auSol; fmin = std::min(fmin, fr); fmax = std::max(fmax, fr); }
+				if (et == 1) ++arret;
+				if (prog < dernier - 1e-4f) recule = true;
+				dernier = prog;
+			}
+			VERIFIER(auSol > 40 && auSol < 60 && arret >= 4 && fmax - fmin < 1e-4f && fmin > 0.1f && fmin < 0.9f && !recule);
+			// tour normal : jamais arrêté
+			float cu2[2] = {0, 30}, to2[1] = {30};
+			for (float s = 0.0f; s < 29.0f; s += 0.5f) { localiser(tr, s, 0.0f, 0.0f, cu2, to2, 1, false, 0.0f, fr, prog, 30.0f, 3, &et); VERIFIER(et == 0); }
+			for (float f2 = 0.0f; f2 < 1.0f; f2 += 0.01f) VERIFIER(std::fabs(ecartLigne(4, f2)) <= 2.2f);
+		}
 		// Sauvegarde / lecture
 		VERIFIER(tr.ecrire("test_trajet.txt"));
 		static Trajet tr2; VERIFIER(tr2.lire("test_trajet.txt") && tr2.pret() && std::fabs(tr2.tourRef() - T) < 1e-2f && std::fabs(tr2.ligne() - LIGNE) < 1e-4f);
