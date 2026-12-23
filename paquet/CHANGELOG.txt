@@ -4,6 +4,8 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Correction : apres une pause (Echap), la reprise ne repose plus
+  "Commencer la course ?" et la course continue.
 - L'onglet CASSE (zone de reparation, casse par piece) passe dans MOTO.
 - CHAMPIONNAT : "Recommencer la course" (en piste) abandonne l'essai en
   cours, sans le compter, et reprend depuis le debut. Sans course en
@@ -190,6 +192,8 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Fix: resuming after a pause (Esc) no longer asks "Start the race?"
+  again; the race goes on.
 - The DAMAGE tab (repair zone, damage per part) moves to BIKE.
 - CHAMPIONSHIP: "Restart the race" (on track) drops the current attempt,
   without counting it, and starts again. With no race running it reads

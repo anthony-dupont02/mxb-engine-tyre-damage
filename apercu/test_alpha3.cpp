@@ -178,9 +178,9 @@ int main(){
             RunDeinit();
             assert(g_coursePause && g_course.etat() == course::Course::EN_COURSE);
             g_debutPause = GetTickCount64() - 20000;               // 20 s au stand
-            RunStart();
+            g_sortieStand = true; RunStart();
             assert(!g_coursePause && g_course.etat() == course::Course::EN_COURSE && g_course.horloge() >= h0 + 19.5f && g_course.horloge() <= h0 + 21.0f);
-            RunDeinit(); g_debutPause = GetTickCount64() - 3600000; RunStart();   // une heure : plafonné à 10 min
+            RunDeinit(); g_debutPause = GetTickCount64() - 3600000; g_sortieStand = true; RunStart();   // une heure : plafonné à 10 min
             assert(g_course.horloge() <= h0 + 21.0f + 600.5f);
             RunDeinit(); abandonCourseVirtuelle();                 // autre épreuve : perdue
             assert(!g_coursePause && g_course.etat() == course::Course::ARRET);
@@ -202,7 +202,7 @@ int main(){
         tourCourseVirtuelle(80000, false); assert(g_course.etat() == course::Course::QUALIF);   // tour non valable
         tourCourseVirtuelle(80000, true);
         assert(g_course.etat() == course::Course::GRILLE && g_course.grilleJoueur() == 1);
-        RunDeinit(); RunStart();                                   // passage au stand : la grille est gardée
+        RunDeinit(); g_sortieStand = true; RunStart();             // passage au stand : la grille est gardée
         assert(g_course.etat() == course::Course::GRILLE);
         g_enPiste = true; g_vitesse = 0.0f; g_posPiste = 0.75f;
         const int h0 = g_holeshots, c0 = g_credits;
@@ -355,13 +355,18 @@ int main(){
         assert(!ligneVisible(EL_CAL_MODE) && !ligneVisible(EL_CAL_PISTE) && !g_cal.pistes);   // calendrier retiré
         // Arrivée sur la piste : « Commencer la course ? » (championnat en cours, option course coupée)
         g_cfg.courseVirtuelle = false; g_cfg.courseQualif = false; g_cfg.courseDepart = 0; g_meilleurTour = 100.0f;
-        g_course.arreter(); g_enPiste = true; RunStart();
+        g_course.arreter(); g_enPiste = true; g_sortieStand = true; RunStart();
         assert(g_question && g_course.etat() == course::Course::ARRET);
         g_nq = g_ns = 0; dessinerQuestion(0.5f, 0.5f, true); assert(g_nq > 0 && g_ns >= 4);
         repondreQuestion(false); assert(!g_question && g_course.etat() == course::Course::ARRET);   // non : roulage libre
-        RunDeinit(); RunStart(); assert(g_question);                                            // reposée à la sortie suivante
+        RunDeinit(); g_sortieStand = true; RunStart(); assert(g_question);                                            // reposée à la sortie suivante
         repondreQuestion(true); assert(!g_question && g_course.etat() == course::Course::ATTENTE && g_courseCompte);   // oui : n'importe quelle piste compte
         tourCourseVirtuelle(130000, true); assert(g_course.etat() == course::Course::EN_COURSE);
+        {   // 3.1 (bug) : pause (Échap) puis reprise = RunStop + RunStart sans RunInit : pas de question, course gardée
+            const float h0 = g_course.horloge();
+            RunStop(); RunStart();
+            assert(!g_question && g_course.etat() == course::Course::EN_COURSE && g_course.horloge() == h0);
+        }
         g_enPiste = true; g_menuOuvert = true; modifierElement(EL_RECOMMENCER, 1);                                   // 3.1 : recommencer : essai non compté
         assert(!g_menuOuvert && g_course.etat() == course::Course::ATTENTE && g_champ.courue == 0);
         tourCourseVirtuelle(130000, true);

@@ -275,6 +275,7 @@ namespace
 	// 3.1 : question « Commencer la course ? » en arrivant sur la piste
 	bool g_question = false;
 	ULONGLONG g_finQuestion = 0;
+	bool g_sortieStand = false;   // 3.1 : RunInit vu depuis le dernier RunStart
 	void repondreQuestion(bool oui);
 	void recommencerCourse();
 	// Boutons de la question (Oui à gauche, Non à droite)
@@ -7583,6 +7584,7 @@ void EventDeinit()
 
 void RunInit(void* _pData, int _iDataSize)
 {
+	g_sortieStand = true;   // 3.1 : le prochain RunStart est une sortie du stand, pas une reprise de pause
 	Lab_RunInit(_pData, _iDataSize);   // nom du réglage, nouveau test de suspensions
 	try {
 		// 3.1 (pilote 0.3) : température de l'air de la session -> hydratation
@@ -7685,7 +7687,11 @@ void RunStart()
 			if (const char* c = conseilTerrain(g_terrain)) { afficherMessage(c, SECONDAIRE, 5000); journal("Terrain : %s", c); }
 		}
 	} catch (...) {}
-	try { if (!reprendreCourseVirtuelle()) poserQuestionCourse(); } catch (...) {}   // 3.1 : « Commencer la course ? »
+	try {	// 3.1 : « Commencer la course ? » seulement à une sortie du stand (RunInit). Un RunStart sans
+		// RunInit est une reprise après la pause (Échap) : la course continue telle quelle.
+		if (g_sortieStand) { g_sortieStand = false; if (!reprendreCourseVirtuelle()) poserQuestionCourse(); }
+		else { if (g_question) g_finQuestion = GetTickCount64() + 30000; journal("Reprise après pause : course conservée"); }
+	} catch (...) {}
 	g_tempsPrecedent = -1.0f;
 	g_tempsCarriere = -1.0f;
 }
