@@ -374,7 +374,15 @@ int main(){
         std::cout << "OK: tracks listed, start-the-race question on arrival, any track counts.\n";
     }
     {   // 3.1 : menu v2 : familles, favoris (F), profils, tuiles
-        for (int o = 0; o < NB_ONGLETS; ++o) assert(familleDe(o) == (o < ONGLET_CHAMP ? 0 : o < ONGLET_CARRIERE ? 1 : o < ONGLET_FAVORIS ? 2 : 3));
+        for (int o = 0; o < NB_ONGLETS; ++o) assert(familleDe(o) == (o < ONGLET_PILOTE ? 0 : o < ONGLET_CHAMP ? 1 : o < ONGLET_CARRIERE ? 2 : o < ONGLET_FAVORIS ? 3 : 4));
+        // 5 familles par thème : chaque page est dans la bonne famille
+        assert(familleDe(ongletDe(EL_QUALITE)) == 0 && familleDe(ongletDe(EL_SUSP_0)) == 0 && familleDe(ongletDe(EL_PILOTE)) == 1 && ongletDe(EL_MEDECIN) == ONGLET_SOINS);
+        assert(familleDe(ongletDe(EL_CHAMP_VIRTUEL)) == 2 && familleDe(ongletDe(EL_EQUIPE_0)) == 2 && familleDe(ongletDe(EL_BUDGET)) == 3 && familleDe(ongletDe(EL_A4_OBJECTIF)) == 3);
+        for (int o = 0; o < NB_ONGLETS; ++o) {   // toutes les pages se dessinent, dans les 6 langues, sans dépasser
+            changerOnglet(o);
+            for (int lang = 0; lang < NB_LANGUES; ++lang) { g_langue = lang; g_nq = g_ns = 0; dessinerMenu(0, 0, false); }
+        }
+        g_langue = 0;
         g_nbFavoris = 0;
         basculerFavori(EL_ECONOMIE); basculerFavori(EL_VIBRATIONS);
         assert(g_nbFavoris == 2 && estFavori(EL_ECONOMIE) && ligneVisible(EL_FAV_0 + 1) && !ligneVisible(EL_FAV_0 + 2));
@@ -404,7 +412,7 @@ int main(){
         assert(elementSous(xTuile(EL_FREINS) + lTuile() - 0.005f, yElement(EL_FREINS) + 0.01f, gauche) == EL_FREINS && !gauche);
         assert(yElement(EL_MOTEUR) == yElement(EL_FREINS) && yElement(EL_EMBRAYAGE) > yElement(EL_MOTEUR) && yElement(EL_TYPE) >= basElement(EL_CHUTES));
         g_cfg.economie = 0;
-        std::cout << "OK: menu v2 (4 families, favourites with F, game profiles, part tiles).\n";
+        std::cout << "OK: menu v2 (5 themed families, favourites with F, game profiles, part tiles).\n";
     }
     g_cfg.perfQualite = 0;   // 3.1 : les tests d'usure mesurent les gaz sans la qualité des pièces (testée plus bas)
     g_modele.restaurer(80.0f, false, false);
@@ -1120,7 +1128,7 @@ int main(){
         modifierElement(EL_BUDGET, -1); modifierElement(EL_BUDGET, -1); assert(g_saison.budget == 20000);
         const int numero = g_saison.numero;
         modifierElement(EL_NOUVELLE_SAISON, 1); assert(g_saison.numero == numero + 1 && g_saison.depenses == 0);
-        assert(ongletDe(EL_QUALITE) == ONGLET_ATELIER && ongletDe(EL_DETAILS_MECA) == ONGLET_AFFICHAGE && ongletDe(EL_SON_POT) == ONGLET_EFFETS && ongletDe(EL_MEDECIN) == ONGLET_PILOTE && ongletDe(EL_VOY_DERNIER) == ONGLET_VOYANTS);
+        assert(ongletDe(EL_QUALITE) == ONGLET_ATELIER && ongletDe(EL_DETAILS_MECA) == ONGLET_AFFICHAGE && ongletDe(EL_SON_POT) == ONGLET_EFFETS && ongletDe(EL_MEDECIN) == ONGLET_SOINS && ongletDe(EL_VOY_DERNIER) == ONGLET_VOYANTS);
         g_menuOuvert = true; g_nq = g_ns = 0; dessinerMenu(0.0f, 0.0f, false);
         geom(MENU_X, MENU_Y, MENU_L, hauteurMenu());
         g_menuOuvert = false;

@@ -3206,7 +3206,7 @@ namespace
 		// Onglet CARBURANT (3.4)
 		EL_CARB_ACTIF, EL_CARB_PRIX, EL_CARB_ACHAT, EL_HUILE_ACHAT, EL_VIDANGE,
 		// Onglet PILOTE (3.1) : fatigue et blessures, séparées de la mécanique
-		EL_PILOTE, EL_MEDECIN, EL_GUERISON, EL_CONDITION,   // + pilote 0.3 : guérison, condition physique
+		EL_PILOTE, EL_CONDITION, EL_MEDECIN, EL_GUERISON,   // + pilote 0.3 : guérison, condition physique ; 3.1 : SOINS = médecin, guérison
 		// Onglet SUSPENSIONS : les lignes de SetupPilot MX (son ancien menu F2)
 		EL_SUSP_0, EL_SUSP_DERNIERE = EL_SUSP_0 + NB_SUSP - 1, EL_PRESSION_AV, EL_PRESSION_AR,   /* 3.1 : pression des pneus */
 		// Onglet OBJECTIFS
@@ -3236,20 +3236,23 @@ namespace
 	constexpr int NB_LIGNES = EL_REPARER;   // les deux derniers sont des boutons
 	// 3.1 : menu v2. Quatre familles en haut (MOTO, COURSE, CARRIÈRE, RÉGLAGES) et leurs sous-onglets.
 	// Les onglets sont numérotés dans l'ordre d'affichage ; Tab passe au suivant.
-	constexpr int NB_ONGLETS = 19,
-		ONGLET_DASH = 0, ONGLET_ATELIER = 1, ONGLET_CARB = 2, ONGLET_PILOTE = 3, ONGLET_SUSP = 4,
-		ONGLET_CHAMP = 5, ONGLET_OBJECTIFS = 6, ONGLET_BILAN = 7,
-		ONGLET_CARRIERE = 8, ONGLET_TROPHEES = 9, ONGLET_HISTO = 10, ONGLET_EQUIPE = 11, ONGLET_PALMARES = 12,   // 3.1 : équipe, palmarès
-		ONGLET_FAVORIS = 13, ONGLET_DIFFICULTE = 14, ONGLET_AFFICHAGE = 15, ONGLET_VOYANTS = 16, ONGLET_COMMANDES = 17, ONGLET_EFFETS = 18;
-	constexpr int NB_FAMILLES = 4;
+	// 3.1 : cinq familles par thème : MOTO, PILOTE, CHAMPIONNAT, CARRIÈRE, RÉGLAGES
+	constexpr int NB_ONGLETS = 20,
+		ONGLET_DASH = 0, ONGLET_ATELIER = 1, ONGLET_CARB = 2, ONGLET_SUSP = 3,
+		ONGLET_PILOTE = 4, ONGLET_SOINS = 5,
+		ONGLET_CHAMP = 6, ONGLET_EQUIPE = 7, ONGLET_PALMARES = 8, ONGLET_BILAN = 9,
+		ONGLET_CARRIERE = 10, ONGLET_HISTO = 11, ONGLET_OBJECTIFS = 12, ONGLET_TROPHEES = 13,
+		ONGLET_FAVORIS = 14, ONGLET_DIFFICULTE = 15, ONGLET_AFFICHAGE = 16, ONGLET_VOYANTS = 17, ONGLET_COMMANDES = 18, ONGLET_EFFETS = 19;
+	constexpr int NB_FAMILLES = 5;
 	struct FamilleOnglets { int premier; const char* fr; const char* en; };
-	const FamilleOnglets FAMILLES[NB_FAMILLES] = {{ONGLET_DASH, "MOTO", "BIKE"}, {ONGLET_CHAMP, "COURSE", "RACING"},
+	const FamilleOnglets FAMILLES[NB_FAMILLES] = {{ONGLET_DASH, "MOTO", "BIKE"}, {ONGLET_PILOTE, "PILOTE", "RIDER"}, {ONGLET_CHAMP, "CHAMPIONNAT", "CHAMPIONSHIP"},
 	                                             {ONGLET_CARRIERE, "CARRIÈRE", "CAREER"}, {ONGLET_FAVORIS, "RÉGLAGES", "SETTINGS"}};
 	struct PageMenu { int premier, fin; };   // lignes réglables [premier, fin) ; EL_REPARER = aucune
 	const PageMenu PAGES[NB_ONGLETS] = {
-		{EL_REPARER, EL_REPARER}, {EL_QUALITE, EL_CARB_ACTIF}, {EL_CARB_ACTIF, EL_PILOTE}, {EL_PILOTE, EL_SUSP_0}, {EL_SUSP_0, EL_A4_OBJECTIF},
-		{EL_CHAMP_VIRTUEL, EL_BUDGET}, {EL_A4_OBJECTIF, EL_CHAMP_VIRTUEL}, {EL_REPARER, EL_REPARER},
-		{EL_REPARER, EL_REPARER}, {EL_REPARER, EL_REPARER}, {EL_BUDGET, EL_EQUIPE_0}, {EL_EQUIPE_0, EL_PALM_EXPORT}, {EL_PALM_EXPORT, EL_PROFIL},
+		{EL_REPARER, EL_REPARER}, {EL_QUALITE, EL_CARB_ACTIF}, {EL_CARB_ACTIF, EL_PILOTE}, {EL_SUSP_0, EL_A4_OBJECTIF},
+		{EL_PILOTE, EL_MEDECIN}, {EL_MEDECIN, EL_SUSP_0},
+		{EL_CHAMP_VIRTUEL, EL_BUDGET}, {EL_EQUIPE_0, EL_PALM_EXPORT}, {EL_PALM_EXPORT, EL_PROFIL}, {EL_REPARER, EL_REPARER},
+		{EL_REPARER, EL_REPARER}, {EL_BUDGET, EL_EQUIPE_0}, {EL_A4_OBJECTIF, EL_CHAMP_VIRTUEL}, {EL_REPARER, EL_REPARER},
 		{EL_PROFIL, EL_PRESET}, {EL_PRESET, EL_WIDGET}, {EL_WIDGET, EL_VITESSE_VOYANTS}, {EL_VITESSE_VOYANTS, EL_TOUCHE_REPARATION},
 		{EL_TOUCHE_REPARATION, EL_VIBRATIONS}, {EL_VIBRATIONS, EL_REPARER}};
 	int familleDe(int onglet)
@@ -3312,8 +3315,8 @@ namespace
 	                                {EL_SUSP_0 + 3, "RESSENTI DU TEST EN COURS", "RIDER FEEL (CURRENT TEST)"},
 	                                {EL_SUSP_0 + 7, "OPTIONS DE SETUPPILOT", "SETUPPILOT OPTIONS"}, {EL_PRESSION_AV, "PRESSION DES PNEUS", "TYRE PRESSURE"},
 	                                {EL_VITESSE_VOYANTS, "AFFICHAGE DES VOYANTS", "LIGHTS DISPLAY"}, {EL_VOY_0, "VOYANTS AFFICHÉS", "LIGHTS SHOWN"}};
-	const char* const NOMS_ONGLETS[2][NB_ONGLETS] = {{"TABLEAU DE BORD", "ATELIER", "CARBURANT", "PILOTE", "SUSPENSIONS", "CHAMPIONNAT", "OBJECTIFS", "BILAN", "CARRIÈRE", "TROPHÉES", "SAISON", "ÉQUIPE", "PALMARÈS", "FAVORIS", "CASSE", "AFFICHAGE", "VOYANTS", "TOUCHES", "EFFETS"},
-	                                                {"DASHBOARD", "WORKSHOP", "FUEL", "RIDER", "SUSPENSION", "CHAMPIONSHIP", "GOALS", "SUMMARY", "CAREER", "TROPHIES", "SEASON", "TEAM", "HONOURS", "FAVOURITES", "DAMAGE", "DISPLAY", "LIGHTS", "CONTROLS", "EFFECTS"}};
+	const char* const NOMS_ONGLETS[2][NB_ONGLETS] = {{"TABLEAU DE BORD", "ATELIER", "CARBURANT", "SUSPENSIONS", "PILOTE", "SOINS", "CHAMPIONNAT", "ÉQUIPE", "PALMARÈS", "DERNIÈRE COURSE", "CARRIÈRE", "SAISON", "OBJECTIFS", "TROPHÉES", "FAVORIS", "CASSE", "AFFICHAGE", "VOYANTS", "TOUCHES", "EFFETS"},
+	                                                {"DASHBOARD", "WORKSHOP", "FUEL", "SUSPENSION", "RIDER", "CARE", "CHAMPIONSHIP", "TEAM", "HONOURS", "LAST RACE", "CAREER", "SEASON", "GOALS", "TROPHIES", "FAVOURITES", "DAMAGE", "DISPLAY", "LIGHTS", "CONTROLS", "EFFECTS"}};
 	const char* const NOMS_EMBRAYAGE[2][5] = {{"Fragile", "Normal", "Solide", "Très solide", "Désactivé"},
 	                                          {"Fragile", "Normal", "Strong", "Very strong", "Off"}};
 
@@ -3429,7 +3432,7 @@ namespace
 	float xFermer() { return MENU_X + MENU_L - MENU_PAD - HAUTEUR_LIGNE * CARRE; }
 	float yFermer() { return MENU_Y + (MENU_TITRE - HAUTEUR_LIGNE) / 2.0f; }
 
-	int g_dernierOnglet[NB_FAMILLES] = {ONGLET_DASH, ONGLET_CHAMP, ONGLET_CARRIERE, ONGLET_FAVORIS};   // 3.1 : dernier sous-onglet ouvert
+	int g_dernierOnglet[NB_FAMILLES] = {ONGLET_DASH, ONGLET_PILOTE, ONGLET_CHAMP, ONGLET_CARRIERE, ONGLET_FAVORIS};   // 3.1 : dernier sous-onglet ouvert
 	void changerOnglet(int onglet)
 	{
 		g_onglet = (onglet + NB_ONGLETS) % NB_ONGLETS;
@@ -6065,7 +6068,8 @@ namespace
 		}
 		char touche[48]; nomRaccourci(g_cfg.toucheSoin, touche, sizeof(touche));
 		static char aide[96];
-		snprintf(aide, sizeof(aide), L("Médecin : le bouton ci-dessus ou la touche %s (pire blessure d'abord)", "Doctor: the button above or key %s (worst injury first)"), touche);
+		if (g_onglet == ONGLET_SOINS) snprintf(aide, sizeof(aide), L("Médecin : le bouton ci-dessus ou la touche %s (pire blessure d'abord)", "Doctor: the button above or key %s (worst injury first)"), touche);
+		else snprintf(aide, sizeof(aide), L("Médecin : onglet SOINS ou la touche %s (pire blessure d'abord)", "Doctor: CARE tab or key %s (worst injury first)"), touche);
 		snprintf(ligne(aide, TERTIAIRE), T, " ");
 		return n;
 	}
@@ -6504,11 +6508,11 @@ namespace
 				const float hl = std::min(0.85f * MENU_LIGNE, place / std::max(1, n - sections));
 				dessinerLignesBilan(n, xContenu(), MENU_X + MENU_L - MENU_PAD, y0, hl, fs * 0.92f);
 			}
-			if (g_onglet == ONGLET_PILOTE) {   // 3.1
+			if (g_onglet == ONGLET_PILOTE || g_onglet == ONGLET_SOINS) {   // 3.1
 				const int n = remplirPilote();
 				int sections = 0;
 				for (int i = 0; i < n; ++i) if (g_lignesBilan[i].section) ++sections;
-				const float y0 = yElement(EL_CONDITION) + MENU_LIGNE + 0.006f;
+				const float y0 = yElement(g_onglet == ONGLET_PILOTE ? EL_CONDITION : EL_GUERISON) + MENU_LIGNE + 0.006f;
 				const float place = yBoutons() - 0.012f - y0 - sections * MENU_SECTION;
 				const float hl = std::min(0.85f * MENU_LIGNE, place / std::max(1, n - sections));
 				dessinerLignesBilan(n, xContenu(), MENU_X + MENU_L - MENU_PAD, y0, hl, fs * 0.92f);

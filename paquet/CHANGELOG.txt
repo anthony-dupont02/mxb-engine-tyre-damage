@@ -4,6 +4,10 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Menu range par theme, en 5 familles : MOTO (tableau de bord, atelier,
+  carburant, suspensions), PILOTE (pilote, soins), CHAMPIONNAT
+  (championnat, equipe, palmares, derniere course), CARRIERE (carriere,
+  saison, objectifs, trophees), REGLAGES (inchange).
 - Point de depart (COURSE > CHAMPIONNAT), comme la zone de reparation :
   arrete-toi ou tu veux partir, fleche droite = poser ici (un par piste),
   gauche = retirer. Au depart arrete, il faut s'y arreter pour avoir les
@@ -180,6 +184,10 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Menu sorted by theme, in 5 families: BIKE (dashboard, workshop, fuel,
+  suspension), RIDER (rider, care), CHAMPIONSHIP (championship, team,
+  honours, last race), CAREER (career, season, goals, trophies), SETTINGS
+  (unchanged).
 - Start point (RACING > CHAMPIONSHIP), like the repair zone: stop where you
   want to start, right arrow = place here (one per track), left = remove.
   For a standing start you must stop on it to get the 15 and 5 boards (the
