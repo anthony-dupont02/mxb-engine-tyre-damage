@@ -2514,6 +2514,7 @@ namespace
 	int acheterPiecesAbimees(int& total, bool& manque);   // 3.1 : plus bas (atelier)
 	// --- 3.1 : zone de réparation au bord de la piste (une par piste) ----------------------
 	zone::Zone g_zone;
+	zone::Zone g_pointDepart;   // 3.1 : point de départ arrêté choisi par le joueur (un par piste)
 	float g_posPiste = -1.0f, g_posX = 0.0f, g_posZ = 0.0f;   // dernière position connue (télémétrie)
 	bool g_zoneArret = false;        // l'arrêt dans la zone a déjà été traité (on attend d'en sortir)
 	bool g_reparationZone = false;   // la réparation en cours a été lancée dans la zone
@@ -2523,6 +2524,8 @@ namespace
 		cheminIni(chemin, sizeof(chemin)); clePiste(cle, sizeof(cle));
 		GetPrivateProfileStringA("zones_reparation", cle, "", v, sizeof(v), chemin);
 		g_zone.lire(v);
+		GetPrivateProfileStringA("departs_course", cle, "", v, sizeof(v), chemin);   // 3.1
+		g_pointDepart.lire(v);
 		g_zoneArret = false; g_reparationZone = false; g_posPiste = -1.0f;
 	}
 	// 3.1 : pistes connues = dossier mods/tracks + pistes déjà roulées (meilleur tour ou zone posée) + piste actuelle
@@ -2634,6 +2637,25 @@ namespace
 		g_zoneArret = true;   // pas de réparation tout de suite : il faut repartir et revenir
 		afficherMessage(L("ZONE DE RÉPARATION POSÉE ICI", "REPAIR ZONE PLACED HERE"), POSITIF, 3000);
 		journal("Zone de réparation posée (%s, %.3f)", cle, g_zone.pos);
+	}
+	// 3.1 : point de départ (comme la zone de réparation) : arrêté à l'endroit voulu, droite = poser
+	void poserPointDepart()
+	{
+		if (!g_enPiste || g_posPiste < 0.0f) { afficherMessage(L("VA EN PISTE POUR POSER LE DÉPART", "GO ON TRACK TO PLACE THE START"), ATTENTION, 2500); return; }
+		if (g_vitesse > 1.0f) { afficherMessage(L("ARRÊTE-TOI D'ABORD", "STOP FIRST"), ATTENTION, 2000); return; }
+		g_pointDepart.poser(g_posPiste, g_posX, g_posZ);
+		char cle[128], v[64]; clePiste(cle, sizeof(cle)); g_pointDepart.ecrire(v, sizeof(v));
+		ecrireIni("departs_course", cle, v);
+		afficherMessage(L("POINT DE DÉPART POSÉ ICI", "START POINT PLACED HERE"), POSITIF, 3000);
+		journal("Point de départ posé (%s, %.3f)", cle, g_pointDepart.pos);
+	}
+	void retirerPointDepart()
+	{
+		if (!g_pointDepart.posee) return;
+		g_pointDepart.retirer();
+		char cle[128]; clePiste(cle, sizeof(cle));
+		ecrireIni("departs_course", cle, "");
+		afficherMessage(L("POINT DE DÉPART RETIRÉ : DÉPART OÙ TU T'ARRÊTES", "START POINT REMOVED: START WHERE YOU STOP"), SECONDAIRE, 3000);
 	}
 	void retirerZone()
 	{
@@ -3190,7 +3212,7 @@ namespace
 		// Onglet OBJECTIFS
 		EL_A4_OBJECTIF, EL_A4_CIBLE, EL_A4_GAIN, EL_A4_BARRE, EL_A4_DETAILS, EL_A4_NOTIF,
 		// Onglet CHAMPIONNAT (3.1) : championnat virtuel, pilotes virtuels, manches en ligne
-		EL_CHAMP_VIRTUEL, EL_CHAMP_BUDGET, EL_CAL_MODE, EL_CAL_MANCHE, EL_CAL_PISTE, EL_CAL_HASARD, EL_COURSE_ACTIVE, EL_COURSE_PILOTES, EL_COURSE_NIVEAU, EL_COURSE_TOURS, EL_COURSE_QUALIF, EL_COURSE_DEPART, EL_CHAMPIONNAT,
+		EL_CHAMP_VIRTUEL, EL_CHAMP_BUDGET, EL_CAL_MODE, EL_CAL_MANCHE, EL_CAL_PISTE, EL_CAL_HASARD, EL_COURSE_ACTIVE, EL_COURSE_PILOTES, EL_COURSE_NIVEAU, EL_COURSE_TOURS, EL_COURSE_QUALIF, EL_COURSE_DEPART, EL_POINT_DEPART, EL_CHAMPIONNAT,
 		// Onglet SAISON (ex-HISTORIQUE, 3.2)
 		EL_BUDGET, EL_MECANO, EL_CARNET, EL_SPONSOR_0, EL_SPONSOR_DERNIER = EL_SPONSOR_0 + sponsors::NB_OFFRES - 1, EL_NOUVELLE_SAISON,   /* 3.1 : mécanicien d'équipe */
 		// Onglets ÉQUIPE et PALMARÈS (3.1)
@@ -3593,6 +3615,9 @@ namespace
 		}
 		case EL_ZONE:   // 3.1 : à droite on pose la zone ici, à gauche on la retire
 			if (sens < 0) retirerZone(); else poserZone();
+			break;
+		case EL_POINT_DEPART:   // 3.1 : pareil pour le point de départ arrêté
+			if (sens < 0) retirerPointDepart(); else poserPointDepart();
 			break;
 		case EL_CHAMP_VIRTUEL: {   // 3.1 : nombre de manches ; le changer recommence le championnat
 			int i = 0; while (i < champ::NB_CHOIX - 1 && champ::MANCHES[i] != g_champ.manches) ++i;
@@ -4077,6 +4102,15 @@ namespace
 			libelle = L("Remplir au hasard", "Fill at random");
 			snprintf(valeur, taille, L("%d piste(s)", "%d track(s)"), static_cast<int>(g_pistes.size()));
 			break;
+		case EL_POINT_DEPART: {   // 3.1
+			libelle = L("Point de départ (piste)", "Start point (track)");
+			if (!g_pointDepart.posee) { snprintf(valeur, taille, "%s", L("Poser ici", "Place here")); couleur = SECONDAIRE; }
+			else if (g_enPiste && g_posPiste >= 0.0f) {
+				if (g_pointDepart.dedans(g_posX, g_posZ)) { snprintf(valeur, taille, "%s", L("Tu es dessus", "You are on it")); couleur = POSITIF; }
+				else { snprintf(valeur, taille, L("Posé (%.0f m)", "Placed (%.0f m)"), g_pointDepart.devant(g_posPiste, g_event.m_fTrackLength)); couleur = POSITIF; }
+			} else { snprintf(valeur, taille, "%s", L("Posé", "Placed")); couleur = POSITIF; }
+			break;
+		}
 		case EL_ZONE: {   // 3.1
 			libelle = L("Zone de réparation (piste)", "Repair zone (track)");
 			if (!g_zone.posee) { snprintf(valeur, taille, "%s", L("Poser ici", "Place here")); couleur = SECONDAIRE; }
@@ -6200,6 +6234,7 @@ namespace
 		case EL_PRESET: return L("Niveau de casse rapide (Personnalisé dès qu'une pièce change)", "Quick damage level (Custom as soon as a part changes)");
 		case EL_ACTIF: return L("Coupe ou remet toute la casse du mod", "Turns all of the mod's damage off or on");
 		case EL_STAND: return L("Comment on répare : touche rapide, stand, ou les deux", "How you repair: quick key, pits, or both");
+		case EL_POINT_DEPART: return L("Arrêté où tu veux partir : droite = poser ici, gauche = retirer (départ arrêté)", "Stopped where you want to start: right = place here, left = remove (standing start)");
 		case EL_ZONE: return L("Arrêté au bord de la piste : droite = poser ici, gauche = retirer. Compte comme le stand", "Stopped by the track: right = place here, left = remove. Counts as the pits");
 		case EL_COURSE: return L("Mode course : réparation au stand seulement, avec un temps d'arrêt", "Race mode: repairs in the pits only, with a stop time");
 		case EL_DUREE: return L("Temps d'arrêt au stand pour poser les pièces", "Pit stop time to fit the parts");
@@ -7168,7 +7203,8 @@ namespace
 	void lancerDepartArrete(float penalite)
 	{
 		float fraction = 0.5f;   // _fPos de la télémétrie : position sur le tour (0 à 1, la ligne à 0)
-		if (g_posPiste >= 0.0f && std::isfinite(g_posPiste)) fraction = 1.0f - (g_posPiste - std::floor(g_posPiste));
+		if (g_pointDepart.posee) fraction = 1.0f - g_pointDepart.pos;   // 3.1 : point de départ choisi
+		else if (g_posPiste >= 0.0f && std::isfinite(g_posPiste)) fraction = 1.0f - (g_posPiste - std::floor(g_posPiste));
 		g_course.demarrerArrete(fraction, penalite);
 		g_depPhase = 0; g_finGo = GetTickCount64() + 1500;
 		if (penalite > 0.0f) afficherMessage(L("DÉPART ANTICIPÉ : +5 S", "JUMP START: +5 S"), NEGATIF, 3500);
@@ -7181,6 +7217,7 @@ namespace
 		const bool arrete = g_vitesse < 0.3f, bouge = g_vitesse > 1.0f;
 		switch (g_depPhase) {
 		case 0:
+			if (g_pointDepart.posee && g_posPiste >= 0.0f && !g_pointDepart.dedans(g_posX, g_posZ)) { g_depArret = 0; break; }   // 3.1 : pas encore sur la grille
 			if (!arrete) { g_depArret = 0; break; }
 			if (!g_depArret) g_depArret = t;
 			if (t - g_depArret >= 1000) { g_depPhase = 1; g_depT = t; }
@@ -7212,7 +7249,10 @@ namespace
 			rectangle(x, y, l, 0.003f, ACCENT);
 			snprintf(b, sizeof(b), L("GRILLE  ·  P%d / %d", "GRID  ·  P%d / %d"), g_course.grilleJoueur(), g_course.nbPilotes() + 1);
 			texte(b, 0.5f, y + 0.008f, fs, 1, ACCENT, POLICE_GRASSE);
-			texte(L("Arrête-toi pour le départ", "Stop for the start"), 0.5f, y + 0.008f + 1.2f * fs, 0.85f * fs, 1, SECONDAIRE);
+			if (g_pointDepart.posee && g_posPiste >= 0.0f && !g_pointDepart.dedans(g_posX, g_posZ)) {   // 3.1
+				char d[64]; snprintf(d, sizeof(d), L("Rejoins le point de départ : %.0f m", "Go to the start point: %.0f m"), g_pointDepart.devant(g_posPiste, g_event.m_fTrackLength));
+				texte(d, 0.5f, y + 0.008f + 1.2f * fs, 0.85f * fs, 1, ATTENTION);
+			} else texte(L("Arrête-toi pour le départ", "Stop for the start"), 0.5f, y + 0.008f + 1.2f * fs, 0.85f * fs, 1, SECONDAIRE);
 			return;
 		}
 		// Panneau tenu par le starter : blanc, chiffre noir

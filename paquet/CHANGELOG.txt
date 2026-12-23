@@ -4,6 +4,11 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Point de depart (COURSE > CHAMPIONNAT), comme la zone de reparation :
+  arrete-toi ou tu veux partir, fleche droite = poser ici (un par piste),
+  gauche = retirer. Au depart arrete, il faut s'y arreter pour avoir les
+  panneaux 15 et 5 (le bandeau donne la distance). Sans point pose, le
+  depart se fait la ou tu t'arretes.
 - Plus simple : plus de calendrier a regler. La manche du championnat se
   court sur la piste que tu choisis dans le jeu. En arrivant sur la piste,
   le mod demande "Commencer la course ?" (Oui = Entree ou clic, Non =
@@ -175,6 +180,10 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Start point (RACING > CHAMPIONSHIP), like the repair zone: stop where you
+  want to start, right arrow = place here (one per track), left = remove.
+  For a standing start you must stop on it to get the 15 and 5 boards (the
+  banner shows the distance). With no point placed, you start where you stop.
 - Simpler: no track calendar to set any more. The championship round is
   raced on the track you pick in the game. When you arrive on track, the mod
   asks "Start the race?" (Yes = Enter or click, No = Backspace). No: free

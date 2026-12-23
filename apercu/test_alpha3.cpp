@@ -216,6 +216,19 @@ int main(){
         for (int k = 0; k < 200; ++k) g_course.avancer(0.1f);     // 20 s pour le quart de tour jusqu'à la ligne
         tourCourseVirtuelle(20000, true);
         assert(g_holeshots == h0 + 1 && g_credits == c0 + PRIME_HOLESHOT && g_course.tourJoueur() == 1);
+        // Point de départ posé : il faut s'y arrêter ; la part du tour vient du point
+        g_course.arreter(); g_meilleurTour = 100.0f; preparerCourseVirtuelle();
+        tourCourseVirtuelle(150000, true); tourCourseVirtuelle(80000, true); assert(g_course.etat() == course::Course::GRILLE);
+        g_posPiste = 0.60f; g_posX = 100.0f; g_posZ = 0.0f; g_vitesse = 0.0f; poserPointDepart();
+        assert(g_pointDepart.posee && std::fabs(g_pointDepart.pos - 0.60f) < 0.001f);
+        g_posPiste = 0.30f; g_posX = 400.0f; g_fakeTick += 100; suivreDepart(); g_fakeTick += 1500; suivreDepart();
+        assert(g_depPhase == 0);                                                   // arrêté ailleurs : pas de panneaux
+        g_nq = g_ns = 0; dessinerDepart(); assert(g_ns > 0);
+        g_posPiste = 0.60f; g_posX = 105.0f; suivreDepart(); g_fakeTick += 1100; suivreDepart(); assert(g_depPhase == 1);
+        g_fakeTick += 10100; suivreDepart(); g_fakeTick = g_depChute; suivreDepart();
+        assert(g_course.etat() == course::Course::EN_COURSE);
+        for (int i = 0; i < 4; ++i) assert(g_course.pilote(i).debut > 0.40f * 100.0f);   // 40 % du tour jusqu'à la ligne
+        retirerPointDepart(); assert(!g_pointDepart.posee);
         // Départ anticipé : bouger pendant le panneau 5
         g_course.arreter(); g_meilleurTour = 100.0f; preparerCourseVirtuelle();
         tourCourseVirtuelle(150000, true); tourCourseVirtuelle(130000, true); assert(g_course.etat() == course::Course::GRILLE);
