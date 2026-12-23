@@ -7475,7 +7475,7 @@ namespace
 	}
 	int numeroPilote(int i) { return 2 + (i * 37 + 11) % 97; }
 
-	struct Fantome { float prof, sx, sy, h, lean, alpha; int i, etat; float lat, profMoto, ecart, vitesse; };
+	struct Fantome { float prof, sx, sy, h, lean, alpha; int i, etat; float lat, profMoto, ecart, vitesse, face; };
 	void quadFantome(float bx, float by, float h, float lean, unsigned long c)
 	{
 		if (g_nq >= MAX_QUADS) return;
@@ -7516,7 +7516,7 @@ namespace
 			float x, y, z, dx, dz; g_trajet.position(fr, x, y, z, dx, dz);
 			// Sur la grille : côte à côte ; en course : chacun son couloir
 			// Sur la grille : côte à côte. En course : chacun sa trajectoire ; arrêté (faute, chute) : sur le côté
-			float off = grille || prog < -0.02f ? 1.1f * static_cast<float>((p.grille > 0 ? p.grille : i + 1) - gj) : 0.5f * fantomes::couloir(i) + fantomes::ecartLigne(i, fr);
+			float off = grille || prog < -0.02f ? 1.1f * static_cast<float>((p.grille > 0 ? p.grille : i + 1) - gj) : 0.3f * fantomes::couloir(i) + 0.6f * fantomes::ecartLigne(i, fr);
 			if (etat != 0) off = (i % 2 ? 2.8f : -2.8f);
 			x += dz * off; z -= dx * off;
 			if (grille && e == course::Course::GRILLE) {   // la grille : alignée sur la moto du joueur
@@ -7525,6 +7525,7 @@ namespace
 			}
 			Fantome& o = f[n];
 			o.i = i; o.etat = etat; o.vitesse = etat ? 0.0f : 1.0f;
+			o.face = grille ? 1.0f : std::cos(std::atan2(dx, dz) - g_cap);   // 1 = il roule dans le même sens que toi, -1 = il vient vers toi
 			float sxb, syb, pr, sxt, syt, pr2;
 			float latM, profM, hM; fantomes::versCamera(moto, x, y, z, latM, profM, hM);
 			o.lat = latM; o.profMoto = profM;
@@ -7560,7 +7561,8 @@ namespace
 		if (g_cfg.fantomes) {
 			const float dmax = static_cast<float>(g_cfg.fantomesDist), dmin = casque ? 1.5f : 4.6f;
 			int ordre[course::MAX_PILOTES], m = 0;
-			for (int k = 0; k < n; ++k) if (f[k].prof > dmin && f[k].prof < dmax && f[k].h > 0.004f && f[k].sx > -0.2f && f[k].sx < 1.2f) ordre[m++] = k;
+			// L'image montre un pilote de dos : on ne le dessine que s'il roule à peu près dans ton sens (± 75°)
+			for (int k = 0; k < n; ++k) if (f[k].prof > dmin && f[k].prof < dmax && f[k].h > 0.004f && f[k].sx > -0.2f && f[k].sx < 1.2f && (f[k].face > 0.26f || f[k].etat == 2)) ordre[m++] = k;
 			std::sort(ordre, ordre + m, [&](int a, int b) { return f[a].prof > f[b].prof; });   // du plus loin au plus près
 			float etiq[course::MAX_PILOTES][4]; int ne = 0;   // étiquettes déjà placées (pas de chevauchement)
 			for (int j = m - 1; j >= 0; --j) {   // du plus près au plus loin : les plus proches gardent leur étiquette

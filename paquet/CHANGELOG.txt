@@ -4,6 +4,9 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Fantomes : un pilote qui roule dans l'autre sens que toi (autre partie
+  du terrain) n'est plus dessine de dos ; il reste sur le radar. Ecarts
+  de trajectoire reduits.
 - Fantomes : chacun sa trajectoire, fautes et chutes (pilote au sol),
   terre projetee, numero dans le dos, tailles un peu differentes, son
   quand un pilote arrive a cote, reglages de hauteur et de taille.
@@ -200,6 +203,9 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Ghosts: a rider going the other way from you (another part of the
+  track) is no longer drawn from behind; he stays on the radar. Smaller
+  line offsets.
 - Ghosts: each rider has his own line, mistakes and crashes (rider on
   the ground), roost, number on the back, slightly different sizes, a
   sound when a rider comes alongside, height and size settings.
