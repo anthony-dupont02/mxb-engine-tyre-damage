@@ -93,6 +93,7 @@ struct Partage {
 bool g_installe = false;
 bool g_dejaVu = false;
 unsigned g_essais = 0; int g_diag = 0;
+volatile long g_nMultP = 0, g_nFrustumHors = 0, g_nMvPersp = 0;
 volatile long g_n[10] = {};   // appels : mode, charge proj, charge mv, identité, mult, frustum, ortho, swap, tests caméra, dessins
 float g_exEx = 0, g_exEy = 0, g_exEz = 0; int g_exVu = 0;
 
@@ -270,8 +271,8 @@ void APIENTRY crMatrixMode(GLenum m) { ++g_n[0]; g_mode = m; v_MatrixMode(m); }
 void APIENTRY crLoadMatrixf(const GLfloat* m)
 {
 	if (m) {
-		if (g_mode == GL_PROJECTION) { ++g_n[1]; memcpy(g_P, m, sizeof(g_P)); g_perspective = std::fabs(m[11] + 1.0f) < 1e-3f && std::fabs(m[15]) < 1e-3f; }
-		else if (g_mode == GL_MODELVIEW) { ++g_n[2]; memcpy(g_MV, m, sizeof(g_MV)); g_mvConnue = true; testerCamera(); }
+		if (g_mode == GL_PROJECTION) { ++g_n[1]; memcpy(g_P, m, sizeof(g_P)); g_perspective = std::fabs(m[11]) > 1e-3f; }
+		else if (g_mode == GL_MODELVIEW) { ++g_n[2]; if (g_perspective) ++g_nMvPersp; memcpy(g_MV, m, sizeof(g_MV)); g_mvConnue = true; testerCamera(); }
 	}
 	v_LoadMatrixf(m);
 }
@@ -286,7 +287,7 @@ void APIENTRY crMultMatrixf(const GLfloat* m)
 {
 	++g_n[4];
 	if (m) {
-		if (g_mode == GL_PROJECTION) { mult(g_P, g_P, m); g_perspective = std::fabs(g_P[11] + 1.0f) < 1e-3f; }
+		if (g_mode == GL_PROJECTION) { ++g_nMultP; mult(g_P, g_P, m); g_perspective = std::fabs(g_P[11]) > 1e-3f; }
 		else if (g_mode == GL_MODELVIEW && g_mvConnue) { mult(g_MV, g_MV, m); testerCamera(); }
 	}
 	v_MultMatrixf(m);
@@ -294,7 +295,7 @@ void APIENTRY crMultMatrixf(const GLfloat* m)
 void APIENTRY crFrustum(GLdouble l, GLdouble r, GLdouble b, GLdouble t, GLdouble n, GLdouble f)
 {
 	++g_n[5];
-	if (g_mode == GL_PROJECTION) { float F[16]; fantomes::frustum(F, l, r, b, t, n, f); mult(g_P, g_P, F); g_perspective = true; }
+	if (g_mode == GL_PROJECTION) { float F[16]; fantomes::frustum(F, l, r, b, t, n, f); mult(g_P, g_P, F); g_perspective = true; } else ++g_nFrustumHors;
 	v_Frustum(l, r, b, t, n, f);
 }
 void APIENTRY crOrtho(GLdouble l, GLdouble r, GLdouble b, GLdouble t, GLdouble n, GLdouble f)
@@ -350,8 +351,8 @@ void retirer()
 bool installe() { return g_installe; }
 void diagnostic(char* b, size_t taille)
 {
-	snprintf(b, taille, "Fantômes 3D (diag) : mode %ld, proj %ld, vue %ld, identité %ld, mult %ld, frustum %ld, ortho %ld, swap %ld, tests %ld, dessins %ld, persp %d, oeil le plus proche %.1f %.1f %.1f, P0 %.2f P5 %.2f P11 %.2f",
-		g_n[0], g_n[1], g_n[2], g_n[3], g_n[4], g_n[5], g_n[6], g_n[7], g_n[8], g_n[9], g_perspective ? 1 : 0, g_exEx, g_exEy, g_exEz, g_P[0], g_P[5], g_P[11]);
+	snprintf(b, taille, "Fantômes 3D (diag) : mode %ld, proj %ld, vue %ld (en persp %ld), identité %ld, mult %ld (proj %ld), frustum %ld (hors proj %ld), ortho %ld, swap %ld, tests %ld, dessins %ld, oeil le plus proche %.1f %.1f %.1f",
+		g_n[0], g_n[1], g_n[2], g_nMvPersp, g_n[3], g_n[4], g_nMultP, g_n[5], g_nFrustumHors, g_n[6], g_n[7], g_n[8], g_n[9], g_exEx, g_exEy, g_exEz);
 	g_exVu = 0;
 }
 void publier(bool actif, float jx, float jy, float jz, const Fantome* f, int n)
