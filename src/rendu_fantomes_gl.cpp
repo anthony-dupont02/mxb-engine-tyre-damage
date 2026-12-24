@@ -95,7 +95,7 @@ bool g_dejaVu = false;
 unsigned g_essais = 0; int g_diag = 0;
 volatile long g_nMultP = 0, g_nFrustumHors = 0, g_nMvPersp = 0;
 volatile long g_n[10] = {};   // appels : mode, charge proj, charge mv, identité, mult, frustum, ortho, swap, tests caméra, dessins
-float g_exEx = 0, g_exEy = 0, g_exEz = 0; int g_exVu = 0;
+float g_exEx = 0, g_exEy = 0, g_exEz = 0; int g_exVu = 0; float g_exW = 0, g_exNx = 0, g_exNy = 0, g_exP11 = 0;
 
 // --- Image du pilote (TGA 32 bits non compressée)
 std::vector<unsigned char> g_rgba; int g_lt = 0, g_ht = 0;
@@ -170,10 +170,10 @@ void dessiner()
 	// Ordre : du plus loin au plus près (transparence)
 	struct T { float d; int i; } o[MAX];
 	for (int k = 0; k < n; ++k) {
-		float gx, gy, gz, ex, ey, ez; fantomes::versGl(g_variante, f[k].x, f[k].y, f[k].z, gx, gy, gz);
-		fantomes::oeil(g_V, gx, gy, gz, ex, ey, ez); o[k] = {ez, k};
+		float gx, gy, gz, cx, cy, cw; fantomes::versGl(g_variante, f[k].x, f[k].y, f[k].z, gx, gy, gz);
+		fantomes::clip(g_V, g_Pc, gx, gy, gz, cx, cy, cw); o[k] = {cw, k};
 	}
-	std::sort(o, o + n, [](const T& a, const T& b) { return a.d < b.d; });   // ez le plus négatif d'abord
+	std::sort(o, o + n, [](const T& a, const T& b) { return a.d > b.d; });   // le plus loin d'abord
 
 	// Sauvegarde de l'état du jeu
 	GLint progCourant = 0; GLuint progArb = 0; GLint uniteActive = 0x84C0;
@@ -239,9 +239,10 @@ void testerCamera()
 	jx = g_p.jx; jy = g_p.jy; jz = g_p.jz; actif = g_p.actif;
 	if (g_csOk) LeaveCriticalSection(&g_cs);
 	if (!actif) return;
-	const int v = fantomes::estCamera(g_MV, jx, jy, jz);
+	const int v = fantomes::estCamera(g_MV, g_P, jx, jy, jz);
 	if (v < 0) {
 		{ float ex, ey, ez; fantomes::oeil(g_MV, jx, jy, jz, ex, ey, ez); const float d = ex * ex + ey * ey + ez * ez;
+		  if (d < 196.0f) { float cx, cy, cw; fantomes::clip(g_MV, g_P, jx, jy, jz, cx, cy, cw); g_exW = cw; g_exNx = cw != 0 ? cx / cw : 99; g_exNy = cw != 0 ? cy / cw : 99; g_exP11 = g_P[11]; }
 		  if (!g_exVu || d < g_exEx * g_exEx + g_exEy * g_exEy + g_exEz * g_exEz) { g_exEx = ex; g_exEy = ey; g_exEz = ez; g_exVu = 1; } }
 		if (!g_dejaVu && g_diag < 3 && std::fabs(g_MV[12]) + std::fabs(g_MV[13]) + std::fabs(g_MV[14]) > 0.5f && ++g_essais % 4000 == 0) {
 			float ex, ey, ez; fantomes::oeil(g_MV, jx, jy, jz, ex, ey, ez); ++g_diag;
@@ -254,7 +255,8 @@ void testerCamera()
 	memcpy(g_V, g_MV, sizeof(g_V)); memcpy(g_Pc, g_P, sizeof(g_Pc));
 	if (!g_dejaVu) {
 		g_dejaVu = true;
-		char b[160]; snprintf(b, sizeof(b), "Fantômes 3D : vraie caméra trouvée (repère %d, focale %.2f)", v, g_P[5]);
+		float cx, cy, cw; float gx, gy, gz; fantomes::versGl(v, jx, jy, jz, gx, gy, gz); fantomes::clip(g_MV, g_P, gx, gy, gz, cx, cy, cw);
+		char b[200]; snprintf(b, sizeof(b), "Fantômes 3D : vraie caméra trouvée (repère %d, focale %.2f, P11 %.1f, moto à %.1f m, écran %.2f %.2f)", v, g_P[5], g_P[11], cw, cx / cw, cy / cw);
 		log(b);
 	}
 }
@@ -351,8 +353,8 @@ void retirer()
 bool installe() { return g_installe; }
 void diagnostic(char* b, size_t taille)
 {
-	snprintf(b, taille, "Fantômes 3D (diag) : mode %ld, proj %ld, vue %ld (en persp %ld), identité %ld, mult %ld (proj %ld), frustum %ld (hors proj %ld), ortho %ld, swap %ld, tests %ld, dessins %ld, oeil le plus proche %.1f %.1f %.1f",
-		g_n[0], g_n[1], g_n[2], g_nMvPersp, g_n[3], g_n[4], g_nMultP, g_n[5], g_nFrustumHors, g_n[6], g_n[7], g_n[8], g_n[9], g_exEx, g_exEy, g_exEz);
+	snprintf(b, taille, "Fantômes 3D (diag) : mode %ld, proj %ld, vue %ld (en persp %ld), identité %ld, mult %ld (proj %ld), frustum %ld (hors proj %ld), ortho %ld, swap %ld, tests %ld, dessins %ld, oeil le plus proche %.1f %.1f %.1f (w %.1f, écran %.2f %.2f, P11 %.1f)",
+		g_n[0], g_n[1], g_n[2], g_nMvPersp, g_n[3], g_n[4], g_nMultP, g_n[5], g_nFrustumHors, g_n[6], g_n[7], g_n[8], g_n[9], g_exEx, g_exEy, g_exEz, g_exW, g_exNx, g_exNy, g_exP11);
 	g_exVu = 0;
 }
 void publier(bool actif, float jx, float jy, float jz, const Fantome* f, int n)

@@ -530,16 +530,22 @@ int main()
 		{
 			float V[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, -10,-3,-20,1}, P[16];
 			frustum(P, -0.1 * 16 / 9.0 * 0.7, 0.1 * 16 / 9.0 * 0.7, -0.07, 0.07, 0.1, 1000.0);
-			VERIFIER(estCamera(V, 10.0f, 1.6f, 16.5f) == 0);
-			VERIFIER(estCamera(V, 10.0f, 1.6f, -16.5f) == 1);   // Z inversé dans le jeu
-			VERIFIER(estCamera(V, 40.0f, 1.6f, 16.5f) < 0);     // loin de la caméra : pas elle
+			VERIFIER(estCamera(V, P, 10.0f, 1.6f, 16.5f) == 0);
+			VERIFIER(estCamera(V, P, 10.0f, 1.6f, -16.5f) == 1);   // Z inversé dans le jeu
+			VERIFIER(estCamera(V, P, 40.0f, 1.6f, 16.5f) < 0);     // loin de la caméra : pas elle
 			float ciel[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
-			VERIFIER(estCamera(ciel, 0.0f, -1.4f, -3.5f) < 0);  // pas de translation
+			VERIFIER(estCamera(ciel, P, 0.0f, -1.4f, -3.5f) < 0);  // pas de translation
 			float sx, sy, pr;
 			VERIFIER(projeterGl(V, P, 0, 10.0f, 3.0f, 10.0f, sx, sy, pr) && std::fabs(sx - 0.5f) < 1e-3f && std::fabs(sy - 0.5f) < 1e-3f && std::fabs(pr - 10.0f) < 1e-3f);
 			VERIFIER(projeterGl(V, P, 0, 12.0f, 3.0f, 10.0f, sx, sy, pr) && sx > 0.5f);
 			VERIFIER(projeterGl(V, P, 0, 10.0f, 1.0f, 10.0f, sx, sy, pr) && sy > 0.5f);   // plus bas = plus bas à l'écran
 			VERIFIER(!projeterGl(V, P, 0, 10.0f, 3.0f, 30.0f, sx, sy, pr));               // derrière
+			// Le jeu regarde vers +Z (projection retournée : P * échelle(1,1,-1)) : la moto est à z = +3,5
+			float Pz[16]; for (int k = 0; k < 16; ++k) Pz[k] = P[k];
+			for (int k = 8; k < 12; ++k) Pz[k] = -P[k];
+			VERIFIER(estCamera(V, Pz, 10.0f, 1.6f, 23.5f) == 0);
+			VERIFIER(estCamera(V, Pz, 10.0f, 1.6f, 16.5f) < 0);   // derrière la caméra
+			VERIFIER(projeterGl(V, Pz, 0, 10.0f, 3.0f, 30.0f, sx, sy, pr) && std::fabs(sx - 0.5f) < 1e-3f && std::fabs(pr - 10.0f) < 1e-3f);
 		}
 		printf("Fantômes : OK\n");
 	}

@@ -290,11 +290,21 @@ inline void oeil(const float* V, float x, float y, float z, float& ex, float& ey
 	ey = V[1] * x + V[5] * y + V[9] * z + V[13];
 	ez = V[2] * x + V[6] * y + V[10] * z + V[14];
 }
-// Une matrice de modelview est-elle la caméra ? (rotation pure, et la moto du joueur juste devant :
-// vue derrière la moto ou vue casque). Renvoie la variante de repère qui marche, ou -1.
-inline int estCamera(const float* V, float px, float py, float pz)
+// Point du monde OpenGL -> coordonnées de découpe (clip) avec vue V et projection P
+inline void clip(const float* V, const float* P, float gx, float gy, float gz, float& cx, float& cy, float& cw)
 {
-	for (int k = 0; k < 16; ++k) if (!std::isfinite(V[k])) return -1;
+	float ex, ey, ez; oeil(V, gx, gy, gz, ex, ey, ez);
+	cx = P[0] * ex + P[4] * ey + P[8] * ez + P[12];
+	cy = P[1] * ex + P[5] * ey + P[9] * ez + P[13];
+	cw = P[3] * ex + P[7] * ey + P[11] * ez + P[15];
+}
+// Une matrice de modelview est-elle la caméra ? (rotation pure, et la moto du joueur juste devant, au
+// milieu et dans le bas de l'image : vue derrière la moto ou vue casque). Le jeu peut regarder vers +Z
+// ou -Z (la projection le dit) : on juge d'après l'image (P), pas d'après le signe de z.
+// Renvoie la variante de repère qui marche, ou -1.
+inline int estCamera(const float* V, const float* P, float px, float py, float pz)
+{
+	for (int k = 0; k < 16; ++k) if (!std::isfinite(V[k]) || !std::isfinite(P[k])) return -1;
 	for (int c = 0; c < 3; ++c) {   // colonnes de rotation : longueur 1
 		const float l = V[c * 4] * V[c * 4] + V[c * 4 + 1] * V[c * 4 + 1] + V[c * 4 + 2] * V[c * 4 + 2];
 		if (std::fabs(l - 1.0f) > 0.02f) return -1;
@@ -303,19 +313,22 @@ inline int estCamera(const float* V, float px, float py, float pz)
 	if (std::fabs(V[12]) + std::fabs(V[13]) + std::fabs(V[14]) < 0.5f) return -1;   // ciel : pas de translation
 	for (int v = 0; v < 4; ++v) {
 		float gx, gy, gz, ex, ey, ez; versGl(v, px, py, pz, gx, gy, gz); oeil(V, gx, gy, gz, ex, ey, ez);
-		if (ez < 0.6f && ez > -14.0f && std::fabs(ex) < 4.0f && ey > -4.5f && ey < 1.5f) return v;
+		const float d2 = ex * ex + ey * ey + ez * ez;
+		if (d2 > 14.0f * 14.0f) continue;
+		float cx, cy, cw; clip(V, P, gx, gy, gz, cx, cy, cw);
+		if (cw < 0.3f || cw > 15.0f) continue;   // devant la caméra
+		const float nx = cx / cw, ny = cy / cw;
+		if (std::fabs(nx) < 0.6f && ny < 0.35f && ny > -1.2f) return v;   // au milieu, dans le bas (ou juste sous l'œil en vue casque)
 	}
 	return -1;
 }
 // Point du monde -> écran (0..1, 0 = haut) avec les vraies matrices. Faux si derrière la caméra.
 inline bool projeterGl(const float* V, const float* P, int variante, float x, float y, float z, float& sx, float& sy, float& prof)
 {
-	float gx, gy, gz, ex, ey, ez; versGl(variante, x, y, z, gx, gy, gz); oeil(V, gx, gy, gz, ex, ey, ez);
-	const float cx = P[0] * ex + P[4] * ey + P[8] * ez + P[12];
-	const float cy = P[1] * ex + P[5] * ey + P[9] * ez + P[13];
-	const float cw = P[3] * ex + P[7] * ey + P[11] * ez + P[15];
+	float gx, gy, gz; versGl(variante, x, y, z, gx, gy, gz);
+	float cx, cy, cw; clip(V, P, gx, gy, gz, cx, cy, cw);
 	if (cw < 0.3f) return false;
-	sx = 0.5f + 0.5f * cx / cw; sy = 0.5f - 0.5f * cy / cw; prof = -ez;
+	sx = 0.5f + 0.5f * cx / cw; sy = 0.5f - 0.5f * cy / cw; prof = cw;   // w = distance devant la caméra
 	return std::isfinite(sx) && std::isfinite(sy);
 }
 // Matrice de glFrustum (pour suivre la projection du jeu)
