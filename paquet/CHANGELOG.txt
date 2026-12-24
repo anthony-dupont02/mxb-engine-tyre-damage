@@ -4,6 +4,9 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Fantômes en 3D : ombre au sol, terre projetée par la roue arrière et numéro dans le dos (de près).
+- Fantômes : un pilote tout près de toi s'écarte (1,4 m) au lieu de te traverser.
+- Fantômes en 3D : taille et inclinaison justes aussi pour les pilotes hors de l'ancienne vue 2D.
 - Fantômes : corrigé les pilotes restés collés à la ligne, côte à côte, avec le même écart (+112.9 s). Un tour dont le début n'était vu qu'à la fin (la moto passe la ligne avant que le jeu compte le tour) avait des temps faussés ; il est maintenant réparé, et un ancien fichier de trajectoire faussé est ignoré.
 - Départ arrêté : une fois partis de la grille, les pilotes suivent leur trajectoire (plus d'alignement en grille jusqu'à la ligne).
 - Course virtuelle : ta place (P x / 21) se calcule d'après ta vraie position sur la piste, plus d'après une estimation du temps.
@@ -216,6 +219,9 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- 3D ghosts: ground shadow, dirt roost from the rear wheel and back number (up close).
+- Ghosts: a rider right next to you moves aside (1.4 m) instead of riding through you.
+- 3D ghosts: correct size and lean also for riders outside the old 2D view.
 - Ghosts: fixed riders stuck side by side at the line with the same gap (+112.9 s). A lap whose start was only seen at its end (the bike crosses the line before the game counts the lap) had wrong times; it is now repaired, and an old wrong trajectory file is ignored.
 - Standing start: once away from the gate, riders follow their racing line (no more grid formation until the line).
 - Virtual race: your place (P x / 21) now comes from your real position on the track, not from a time estimate.

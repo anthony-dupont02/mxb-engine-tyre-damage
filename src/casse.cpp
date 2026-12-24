@@ -7533,7 +7533,7 @@ namespace
 	}
 	int numeroPilote(int i) { return 2 + (i * 37 + 11) % 97; }
 
-	struct Fantome { float prof, sx, sy, h, lean, alpha; int i, etat; float lat, profMoto, ecart, vitesse, face, wx, wy, wz, hm; };
+	struct Fantome { float prof, sx, sy, h, lean, alpha; int i, etat; float lat, profMoto, ecart, vitesse, face, wx, wy, wz, hm, dx, dz; };
 	void quadFantome(float bx, float by, float h, float lean, unsigned long c)
 	{
 		if (g_nq >= MAX_QUADS) return;
@@ -7605,6 +7605,22 @@ namespace
 			o.i = i; o.etat = etat; o.vitesse = etat ? 0.0f : 1.0f;
 			o.face = grille || depart ? 1.0f : std::cos(std::atan2(dx, dz) - g_cap);   // 1 = il roule dans le même sens que toi, -1 = il vient vers toi
 			float sxb, syb, pr, sxt, syt, pr2;
+			if (etat == 0 && !grille && g_capConnu) {   // 3.1 : il ne te traverse pas : tout près de toi, il s'écarte (1,4 m)
+				const float s = std::sin(g_cap), c = std::cos(g_cap), rx = x - g_posX, rz = z - g_posZ;
+				const float av = rx * s + rz * c, lw = rx * c - rz * s;
+				if (std::fabs(av) < 3.5f && std::fabs(lw) < 1.4f) {
+					const float pousse = ((lw < 0.0f ? -1.4f : 1.4f) - lw) * (1.0f - std::fabs(av) / 3.5f);
+					x += c * pousse; z -= s * pousse;
+				}
+			}
+			{   // penché dans les virages, sens de la piste, taille réelle (aussi pour la 3D)
+				float x1, y1, z1, dx1, dz1, x2, y2, z2, dx2, dz2;
+				tr.position(fr - 0.004f, x1, y1, z1, dx1, dz1); tr.position(fr + 0.004f, x2, y2, z2, dx2, dz2);
+				float vire = dx2 * dz1 - dz2 * dx1; if (g_cfg.fantomesMiroir) vire = -vire;
+				o.lean = etat ? 0.0f : std::clamp(vire * 2.5f, -0.45f, 0.45f);
+				o.hm = 1.75f * g_cfg.fantomesTaille / 100.0f * (0.96f + 0.02f * static_cast<float>(i % 5));   // hauteur en mètres (3D)
+				o.dx = depart ? std::sin(g_depCap) : dx; o.dz = depart ? std::cos(g_depCap) : dz;
+			}
 			float latM, profM, hM; fantomes::versCamera(moto, x, y, z, latM, profM, hM);
 			o.lat = latM; o.profMoto = profM; o.wx = x; o.wy = y; o.wz = z;
 			// écart en temps : progression (tours) convertie avec le tour de référence
@@ -7613,12 +7629,6 @@ namespace
 			o.prof = -1.0f;
 			if (fantomes::projeter(cam, x, y - 0.55f, z, sxb, syb, pr) && fantomes::projeter(cam, x, y + 1.2f, z, sxt, syt, pr2)) {
 				o.prof = pr; o.sx = sxb; o.sy = syb - 0.008f * g_cfg.fantomesHaut; o.h = (syb - syt) * g_cfg.fantomesTaille / 100.0f * (0.96f + 0.02f * static_cast<float>(i % 5));
-				// penché dans les virages
-				float x1, y1, z1, dx1, dz1, x2, y2, z2, dx2, dz2;
-				tr.position(fr - 0.004f, x1, y1, z1, dx1, dz1); tr.position(fr + 0.004f, x2, y2, z2, dx2, dz2);
-				float vire = dx2 * dz1 - dz2 * dx1; if (g_cfg.fantomesMiroir) vire = -vire;
-				o.lean = std::clamp(vire * 2.5f, -0.45f, 0.45f);
-				o.hm = 1.75f * g_cfg.fantomesTaille / 100.0f * (0.96f + 0.02f * static_cast<float>(i % 5));   // hauteur en mètres (3D)
 			}
 			++n;
 		}
@@ -7666,7 +7676,14 @@ namespace
 					const float a = 0.92f * std::clamp((dmax - pr) / 12.0f, 0.0f, 1.0f);
 					rgl::Fantome& g = g3[n3++];
 					g.x = o.wx; g.y = o.wy - 0.55f + 0.08f * g_cfg.fantomesHaut; g.z = o.wz; g.h = o.hm;
+					g.dx = o.dx; g.dz = o.dz; g.vitesse = o.vitesse; g.graine = o.i;   // 3.1 : ombre au sol et terre projetée
 					g.lean = o.etat == 2 ? (o.i % 2 ? 1.35f : -1.35f) : o.lean; g.couleur = avecAlpha(couleurPilote(o.i), a);
+					// numéro dans le dos (de près)
+					float nx, ny, np;
+					if (o.etat != 2 && pr < 22.0f && fantomes::projeterGl(V, P, var, o.wx, o.wy - 0.55f + o.hm * 0.62f, o.wz, nx, ny, np)) {
+						char nb[8]; snprintf(nb, sizeof(nb), "%d", numeroPilote(o.i));
+						texte(nb, nx, ny, std::clamp(0.55f / std::max(pr, 1.0f), 0.010f, 0.045f), 1, avecAlpha(0xFF181818, a), POLICE_GRASSE);
+					}
 					// étiquette au-dessus de la tête, à la vraie place
 					float tx, ty, tp;
 					if (pr < dmax * 0.7f && fantomes::projeterGl(V, P, var, o.wx, o.wy - 0.55f + o.hm * 1.12f, o.wz, tx, ty, tp)) {

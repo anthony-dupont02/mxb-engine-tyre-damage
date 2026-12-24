@@ -145,6 +145,29 @@ bool texture()
 	return glGetError() == GL_NO_ERROR || true;
 }
 
+// 3.1 : tache ronde et douce (ombre au sol, nuages de terre), faite par le plugin
+GLuint g_texTache = 0; HGLRC g_tacheCtx = nullptr;
+bool textureTache()
+{
+	const HGLRC ctx = wglGetCurrentContext();
+	if (g_texTache && g_tacheCtx == ctx) return true;
+	if (!ctx) return false;
+	static unsigned char px[64 * 64 * 4];
+	for (int y = 0; y < 64; ++y) for (int x = 0; x < 64; ++x) {
+		const float u = (x + 0.5f) / 32.0f - 1.0f, v = (y + 0.5f) / 32.0f - 1.0f, d = std::sqrt(u * u + v * v);
+		const float a = d >= 1.0f ? 0.0f : (1.0f - d) * (1.0f - d) * (3.0f - 2.0f * (1.0f - d));
+		unsigned char* q = &px[(y * 64 + x) * 4]; q[0] = q[1] = q[2] = 255; q[3] = static_cast<unsigned char>(255.0f * std::clamp(a, 0.0f, 1.0f));
+	}
+	glGenTextures(1, &g_texTache); g_tacheCtx = ctx;
+	glBindTexture(GL_TEXTURE_2D, g_texTache);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 64, 64, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+	return true;
+}
+
 void chercherExtensions()
 {
 	if (g_extCherchees) return;
@@ -197,6 +220,47 @@ void dessiner()
 	glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.06f);
 	glDisable(GL_STENCIL_TEST); glDisable(GL_SCISSOR_TEST);
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	if (g_activeTexture) g_activeTexture(0x84C0);
+	// Axe droit de la caméra, à l'horizontale
+	float rx0 = g_V[0], rz0 = g_V[8];
+	{ const float nr = std::sqrt(rx0 * rx0 + rz0 * rz0); if (nr > 1e-4f) { rx0 /= nr; rz0 /= nr; } else { rx0 = 1; rz0 = 0; } }
+	// 3.1 : ombre au sol puis terre projetée par la roue arrière (avant les pilotes : elles sont derrière eux)
+	if (textureTache()) {
+		glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, g_texTache); glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+		glAlphaFunc(GL_GREATER, 0.01f);
+		const float temps = static_cast<float>(GetTickCount64() % 100000ULL) / 1000.0f;
+		glBegin(GL_QUADS);
+		for (int k = 0; k < n; ++k) {
+			const Fantome& g = f[o[k].i];
+			float hx = g.dx, hz = g.dz; const float nh = std::sqrt(hx * hx + hz * hz); if (nh > 1e-3f) { hx /= nh; hz /= nh; } else { hx = 0; hz = 1; }
+			const float lx = hz, lz = -hx;   // côté
+			const float al = ((g.couleur >> 24) & 0xFF) / 255.0f;
+			// ombre : 2 m de long, 0,8 m de large, posée au sol
+			glColor4f(0, 0, 0, 0.45f * al);
+			const float L = 1.0f, W = 0.42f, y0 = g.y + 0.04f;
+			const float cxs[4] = {-L, -L, L, L}, czs[4] = {-W, W, W, -W}; const float tu[4] = {0, 0, 1, 1}, tv[4] = {0, 1, 1, 0};
+			for (int c = 0; c < 4; ++c) {
+				float gx, gy, gz; fantomes::versGl(g_variante, g.x + hx * cxs[c] + lx * czs[c], y0, g.z + hz * cxs[c] + lz * czs[c], gx, gy, gz);
+				glTexCoord2f(tu[c], tv[c]); glVertex3f(gx, gy, gz);
+			}
+			if (g.vitesse <= 0.5f) continue;
+			// terre : 4 petits nuages qui partent de la roue arrière, montent et s'effacent
+			for (int j = 0; j < 4; ++j) {
+				const float ph = std::fmod(temps * 1.8f + j * 0.25f + g.graine * 0.137f, 1.0f);
+				const float s = 0.25f + 0.65f * ph, rec = 0.75f + 1.6f * ph, cote = (j % 2 ? 0.25f : -0.25f) * ph;
+				const float px = g.x - hx * rec + lx * cote, pz = g.z - hz * rec + lz * cote, py = g.y + 0.1f + 0.45f * ph;
+				float bx, by, bz; fantomes::versGl(g_variante, px, py, pz, bx, by, bz);
+				glColor4f(0.55f, 0.42f, 0.29f, 0.38f * al * (1.0f - ph));
+				const float ax = rx0 * s * 0.5f, az = rz0 * s * 0.5f, h2 = s * 0.5f;
+				glTexCoord2f(0, 0); glVertex3f(bx - ax, by - h2, bz - az);
+				glTexCoord2f(1, 0); glVertex3f(bx + ax, by - h2, bz + az);
+				glTexCoord2f(1, 1); glVertex3f(bx + ax, by + h2, bz + az);
+				glTexCoord2f(0, 1); glVertex3f(bx - ax, by + h2, bz - az);
+			}
+		}
+		glEnd();
+		glAlphaFunc(GL_GREATER, 0.06f);
+	}
 	const bool tex = texture();
 	if (g_activeTexture) g_activeTexture(0x84C0);
 	if (tex) { glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, g_tex); glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE); }

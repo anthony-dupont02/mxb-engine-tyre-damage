@@ -15,6 +15,9 @@ struct Fantome
 	float h;              // hauteur (m)
 	float lean;           // inclinaison (radians, + = vers la droite)
 	unsigned long couleur; // ABGR (alpha compris)
+	float dx = 0.0f, dz = 1.0f; // 3.1 : sens de la piste (pour l'ombre et la terre projetée)
+	float vitesse = 0.0f;  // 3.1 : > 0.5 : il roule (terre projetée)
+	int graine = 0;
 };
 
 constexpr int MAX = 24;
