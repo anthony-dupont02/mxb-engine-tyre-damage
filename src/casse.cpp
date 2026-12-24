@@ -8209,6 +8209,10 @@ void RaceAddEntry(void* _pData, int _iDataSize)
 		for (int i = 0; i < g_nbEntrees; ++i)
 			if (g_entrees[i].numero == e.m_iRaceNum) { memcpy(g_entrees[i].nom, e.m_szName, sizeof(e.m_szName)); g_entrees[i].parti = e.m_iUnactive != 0; autresPilotes(); return; }
 		if (g_nbEntrees < 128) {
+			if (g_nbEntrees < 40) {   // 3.1 (diag) : qui le jeu annonce (pilotes en ligne, Trainers des Essais ?)
+				e.m_szBikeName[sizeof(e.m_szBikeName) - 1] = 0; e.m_szCategory[sizeof(e.m_szCategory) - 1] = 0;
+				journal("Entrée de course : n°%d « %s » (%s, %s)%s", e.m_iRaceNum, e.m_szName, e.m_szBikeName, e.m_szCategory, e.m_iUnactive ? " inactif" : "");
+			}
 			g_entrees[g_nbEntrees].numero = e.m_iRaceNum;
 			memcpy(g_entrees[g_nbEntrees].nom, e.m_szName, sizeof(e.m_szName));
 			g_entrees[g_nbEntrees].parti = e.m_iUnactive != 0;
@@ -8220,6 +8224,24 @@ void RaceAddEntry(void* _pData, int _iDataSize)
 			afficherMessage(L("EN LIGNE : CASSE AFFICHÉE SEULEMENT", "ONLINE: DAMAGE SHOWN ONLY"), ATTENTION, 4000);
 			journal("Autres pilotes présents : la casse n'agit plus sur les commandes (réglage En ligne = Non)");
 		}
+	} catch (...) {}
+}
+// 3.1 (diag) : positions des autres motos sur la piste (en ligne, et peut-être les Trainers)
+void RaceTrackPosition(int _iNumVehicles, void* _pArray, int _iElemSize)
+{
+	try {
+		static ULONGLONG s_suivant = 0; static int s_n = 0;
+		if (!_pArray || _iNumVehicles <= 0 || _iElemSize < static_cast<int>(sizeof(SPluginsRaceTrackPosition_t)) || s_n >= 12) return;
+		const ULONGLONG m = GetTickCount64();
+		if (m < s_suivant) return;
+		s_suivant = m + 10000; ++s_n;
+		const auto* base = static_cast<const unsigned char*>(_pArray);
+		char b[400]; int l = snprintf(b, sizeof(b), "Positions sur la piste : %d moto(s)", _iNumVehicles);
+		for (int i = 0; i < std::min(_iNumVehicles, 4) && l < 340; ++i) {
+			SPluginsRaceTrackPosition_t p; memcpy(&p, base + static_cast<size_t>(i) * static_cast<size_t>(_iElemSize), sizeof(p));
+			l += snprintf(b + l, sizeof(b) - static_cast<size_t>(l), " | n°%d %.1f %.1f %.1f cap %.0f piste %.3f", p.m_iRaceNum, p.m_fPosX, p.m_fPosY, p.m_fPosZ, p.m_fYaw, p.m_fTrackPos);
+		}
+		journal("%s", b);
 	} catch (...) {}
 }
 void RaceClassification(void* _pData, int _iDataSize, void* _pArray, int _iElemSize)
