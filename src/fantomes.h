@@ -206,6 +206,7 @@ public:
 		else {
 			const int best = meilleur(); i = -1;
 			for (int k = 0; k < m_n; ++k) if (k != best && (i < 0 || m_age[k] < m_age[i])) i = k;
+			if (i < 0) i = 0;   // (impossible avec MAX > 1, par sûreté)
 		}
 		m_t[i] = tr; m_age[i] = ++m_horloge;
 		return i;
