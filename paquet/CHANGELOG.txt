@@ -4,6 +4,9 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Fantomes : au depart arrete, les pilotes partent de la grille a cote de
+  toi (meme si la grille est hors du trace du tour), puis rejoignent la
+  trajectoire.
 - Nouveau (test, desactive par defaut) : Fantomes en 3D. Avec la vraie
   camera du jeu, les pilotes sont dessines dans la 3D : a la bonne place,
   a la bonne taille, et caches par les bosses. Sort de l'API PiBoSo : voir
@@ -210,6 +213,8 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Ghosts: at a standing start the riders leave from the gate next to you
+  (even when the gate is off the lap's line), then join the line.
 - New (test, off by default): 3D ghosts. With the game's real camera, the
   riders are drawn inside the 3D: right place, right size, and hidden by
   jumps. Goes beyond the PiBoSo API: see SECURITE_SECURITY.txt. Option in

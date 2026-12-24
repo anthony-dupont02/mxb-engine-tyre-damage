@@ -2536,6 +2536,8 @@ namespace
 	fantomes::Trajet g_enreg;    // 3.1 : le tour en cours d'enregistrement
 	fantomes::Bibliotheque g_tours;   // 3.1 : tes derniers tours propres (un par niveau de pilote)
 	float g_fracDepart = 0.0f;   // 3.1 : grille du départ arrêté (fraction depuis la ligne)
+	float g_posY = 0.0f, g_cap = 0.0f, g_lacet = 0.0f;   // cap = direction de la moto (radians, d'après le mouvement)
+	float g_depX = 0.0f, g_depY = 0.0f, g_depZ = 0.0f, g_depCap = 0.0f; bool g_depPose = false;   // 3.1 : où tu étais à la chute de la grille
 	bool g_zoneArret = false;        // l'arrêt dans la zone a déjà été traité (on attend d'en sortir)
 	bool g_reparationZone = false;   // la réparation en cours a été lancée dans la zone
 	void chargerZone()
@@ -7312,6 +7314,7 @@ namespace
 		else if (g_posPiste >= 0.0f && std::isfinite(g_posPiste)) fraction = 1.0f - (g_posPiste - std::floor(g_posPiste));
 		g_course.demarrerArrete(fraction, penalite);
 		g_fracDepart = g_trajet.depuisLigne(g_pointDepart.posee ? g_pointDepart.pos : g_posPiste);   // 3.1 : fantômes
+		g_depX = g_posX; g_depY = g_posY; g_depZ = g_posZ; g_depCap = g_cap; g_depPose = true;   // la grille réelle (souvent hors du tracé du tour)
 		g_depPhase = 0; g_finGo = GetTickCount64() + 1500;
 		if (penalite > 0.0f) afficherMessage(L("DÉPART ANTICIPÉ : +5 S", "JUMP START: +5 S"), NEGATIF, 3500);
 		journal("Course virtuelle : départ arrêté (%.0f %% du tour avant la ligne, pénalité %.0f s)", fraction * 100.0f, penalite);
@@ -7441,7 +7444,6 @@ namespace
 	// --- 3.1 : fantômes des pilotes virtuels, radar et alertes ----------------------------------
 	// Le jeu ne permet pas d'ajouter des motos : on dessine une image de pilote là où il serait,
 	// d'après la trajectoire enregistrée du joueur (fantomes.h) et une caméra estimée.
-	float g_posY = 0.0f, g_cap = 0.0f, g_lacet = 0.0f;   // cap = direction de la moto (radians, d'après le mouvement)
 	bool g_capConnu = false;
 	float g_xPrec = 0.0f, g_zPrec = 0.0f; bool g_precOk = false;
 	float g_tempsTel = 0.0f, g_debutTourTel = -1.0f;      // temps de la télémétrie, et au dernier passage de la ligne
@@ -7584,9 +7586,24 @@ namespace
 				const float s = std::sin(g_cap), c = std::cos(g_cap);
 				x = g_posX + c * off; z = g_posZ - s * off; y = g_posY;
 			}
+			// Départ arrêté : la grille est souvent à côté du tracé du tour. Chacun part de sa place à côté
+			// de toi, tout droit, puis rejoint peu à peu la trajectoire (sur ~45 m).
+			bool depart = false;
+			if (e == course::Course::EN_COURSE && g_course.arrete() && g_depPose && etat == 0 && prog < 0.0f) {
+				const float attente = course::DECALAGE_PLACE * std::max(0, p.grille - 1) + course::LANCEMENT;
+				const float s = std::max(0.0f, t - attente);
+				const float d = s < 3.33f ? 3.0f * s * s : 33.3f + 20.0f * (s - 3.33f);   // 6 m/s², puis 20 m/s
+				const float w0 = std::clamp(d / 45.0f, 0.0f, 1.0f), w = w0 * w0 * (3.0f - 2.0f * w0);
+				if (w < 1.0f) {
+					const float sc = std::sin(g_depCap), cc = std::cos(g_depCap), og = 1.1f * static_cast<float>((p.grille > 0 ? p.grille : i + 1) - gj);
+					const float gx = g_depX + sc * d + cc * og, gz = g_depZ + cc * d - sc * og;
+					x = gx + (x - gx) * w; z = gz + (z - gz) * w; y = g_depY + (y - g_depY) * w;
+					depart = w < 0.5f;
+				}
+			}
 			Fantome& o = f[n];
 			o.i = i; o.etat = etat; o.vitesse = etat ? 0.0f : 1.0f;
-			o.face = grille ? 1.0f : std::cos(std::atan2(dx, dz) - g_cap);   // 1 = il roule dans le même sens que toi, -1 = il vient vers toi
+			o.face = grille || depart ? 1.0f : std::cos(std::atan2(dx, dz) - g_cap);   // 1 = il roule dans le même sens que toi, -1 = il vient vers toi
 			float sxb, syb, pr, sxt, syt, pr2;
 			float latM, profM, hM; fantomes::versCamera(moto, x, y, z, latM, profM, hM);
 			o.lat = latM; o.profMoto = profM; o.wx = x; o.wy = y; o.wz = z;
