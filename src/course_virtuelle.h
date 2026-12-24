@@ -162,6 +162,8 @@ namespace course
 		float qualifJoueur() const { return m_qualifJoueur; }
 		float penalite() const { return m_penalite; }
 		bool premierPassage() const { return m_premierPassage; }
+		// 3.1 : où est le joueur sur le tour (0..1 depuis la ligne), < 0 = inconnu
+		void fixerFraction(float f) { m_fracJoueur = std::isfinite(f) && f >= 0.0f && f <= 1.0f ? f : -1.0f; }
 		bool holeshot() const { return m_holeshot; }
 		// Annonce du holeshot (une seule fois)
 		bool prendreHoleshot() { const bool h = m_annonceHoleshot; m_annonceHoleshot = false; return h; }
@@ -190,7 +192,13 @@ namespace course
 		{
 			if (m_etat == TERMINEE) return static_cast<float>(m_nbTours);
 			if (m_premierPassage) return 0.0f;
-			const float f = m_ref > 0.0f ? std::min(0.98f, (m_horloge - m_tempsLigne) / (m_ref * 1.03f)) : 0.0f;
+			const float dt = m_horloge - m_tempsLigne;
+			float f = m_ref > 0.0f ? std::min(0.98f, dt / (m_ref * 1.03f)) : 0.0f;
+			if (m_fracJoueur >= 0.0f) {   // 3.1 : vraie place sur la piste (pas une estimation d'après le temps)
+				f = std::min(m_fracJoueur, 0.999f);
+				if (f > 0.8f && dt < 10.0f) f = 0.0f;                          // le tour vient d'être compté, la moto n'a pas encore passé la ligne
+				else if (f < 0.2f && m_ref > 0.0f && dt > 0.7f * m_ref) f = 0.999f;   // la ligne est passée, le tour pas encore compté
+			}
 			return static_cast<float>(m_toursJoueur) + std::max(0.0f, f);
 		}
 		// Place du joueur (1 = premier) parmi nb+1
@@ -317,7 +325,7 @@ namespace course
 		Pilote m_pilotes[MAX_PILOTES];
 		int m_nb = 12, m_niveau = 0, m_nbTours = 8, m_toursJoueur = 0;
 		uint32_t m_graine = 1, m_graineGrille = 0;
-		float m_ref = 0.0f, m_horloge = 0.0f, m_tempsLigne = 0.0f, m_tempsFinal = 0.0f;
+		float m_ref = 0.0f, m_horloge = 0.0f, m_tempsLigne = 0.0f, m_tempsFinal = 0.0f, m_fracJoueur = -1.0f;
 		bool m_qualif = false, m_arrete = false, m_premierPassage = false, m_holeshot = false, m_annonceHoleshot = false;   // 3.1
 		int m_grilleJoueur = 0;
 		float m_qualifJoueur = 0.0f, m_debutPrevu = 0.0f, m_penalite = 0.0f;

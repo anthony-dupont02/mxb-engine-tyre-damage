@@ -7579,7 +7579,7 @@ namespace
 			float x, y, z, dx, dz; tr.position(fr, x, y, z, dx, dz);
 			// Sur la grille : côte à côte ; en course : chacun son couloir
 			// Sur la grille : côte à côte. En course : chacun sa trajectoire ; arrêté (faute, chute) : sur le côté
-			float off = grille || prog < -0.02f ? 1.1f * static_cast<float>((p.grille > 0 ? p.grille : i + 1) - gj) : 0.3f * fantomes::couloir(i) + (g_tours.nombre() > 2 ? 0.35f : 0.6f) * fantomes::ecartLigne(i, fr);
+			float off = grille || (prog < -0.02f && !g_course.arrete()) ? 1.1f * static_cast<float>((p.grille > 0 ? p.grille : i + 1) - gj) : 0.3f * fantomes::couloir(i) + (g_tours.nombre() > 2 ? 0.35f : 0.6f) * fantomes::ecartLigne(i, fr);
 			if (etat != 0) off = (i % 2 ? 2.8f : -2.8f);
 			x += dz * off; z -= dx * off;
 			if (grille && e == course::Course::GRILLE) {   // la grille : alignée sur la moto du joueur
@@ -8358,6 +8358,7 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 		g_vitesse = d.m_fSpeedometer;
 		g_posPiste = std::isfinite(_fPos) ? _fPos : -1.0f; g_posX = d.m_fPosX; g_posZ = d.m_fPosZ;   // 3.1 : zone de réparation
 		suivreTrajet(d.m_fPosX, d.m_fPosY, d.m_fPosZ, d.m_fYaw, _fTime, g_posPiste);   // 3.1 : fantômes
+		g_course.fixerFraction(g_posPiste >= 0.0f && g_enreg.ligne() >= 0.0f ? g_enreg.depuisLigne(g_posPiste) : -1.0f);   // 3.1 : place d'après ta vraie position
 		g_rpm = d.m_iRPM; g_rapport = d.m_iGear;
 		g_tempMoteur = g_tempMoteurReel = d.m_fEngineTemperature; g_tempEau = d.m_fWaterTemperature;
 		g_gazTelemetry = d.m_fThrottle; g_freinAvantTelemetry = d.m_fFrontBrake; g_freinArriereTelemetry = d.m_fRearBrake;

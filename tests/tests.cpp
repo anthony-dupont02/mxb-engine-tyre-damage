@@ -458,6 +458,22 @@ int main()
 		tour(false); VERIFIER(!tr.ligneFranchie(LIGNE + 0.001f, T, true) && !tr.pret());   // 20 % manquant : refusé
 		tour(true); VERIFIER(tr.ligneFranchie(LIGNE, T, true) && tr.pret());
 		VERIFIER(std::fabs(tr.tourRef() - T) < 1e-3f && std::fabs(tr.longueur() - PI2 * R) < 1.0f);
+		{   // 3.1 : début du tour vu seulement à la fin (passage de la ligne avant que le jeu compte le tour) : temps non faussés
+			static Trajet tb; tb.fixerLigne(LIGNE);
+			for (int i = 0; i < 3000; ++i) {
+				const float f = (i + 0.5f) / 3000.0f; if (f < 0.04f) continue;
+				const float b = std::fmod(f + LIGNE, 1.0f), a = PI2 * f; tb.enregistrer(b, R * std::sin(a), 2.0f, R * std::cos(a), tempsDe(f));
+			}
+			for (int i = 0; i < 60; ++i) { const float f = (i + 0.5f) / 3000.0f, a = PI2 * f; tb.enregistrer(std::fmod(f + LIGNE, 1.0f), R * std::sin(a), 2.0f, R * std::cos(a), T + tempsDe(f)); }
+			VERIFIER(tb.finTour(T, true) && std::fabs(tb.tempsA(0.5f) - tempsDe(0.5f) / T) < 0.02f && std::fabs(tb.fractionPourTemps(0.5f) - tr.fractionPourTemps(0.5f)) < 0.02f);
+			// ancien fichier aux temps tous égaux : refusé à la lecture
+			FILE* fx = std::fopen("test_trajet_faux.txt", "w");
+			std::fprintf(fx, "MXBRT-TRAJET 2 %d 61.466 0.99985\n", fantomes::NB);
+			for (int i = 0; i < fantomes::NB; ++i) std::fprintf(fx, "%.2f 1.00 %.2f 61.466\n", 0.1f * i, 0.2f * i);
+			std::fclose(fx);
+			static Trajet tf; VERIFIER(!tf.lire("test_trajet_faux.txt") && !tf.pret());
+			std::remove("test_trajet_faux.txt");
+		}
 		// temps <-> fraction
 		VERIFIER(std::fabs(tr.tempsA(0.5f) - tempsDe(0.5f) / T) < 0.01f);
 		for (float e = 0.05f; e < 1.0f; e += 0.1f) VERIFIER(std::fabs(tr.tempsA(tr.fractionPourTemps(e)) - e) < 0.01f);

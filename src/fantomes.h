@@ -29,6 +29,7 @@ public:
 		if ((frac > 0.9f && t < 3.0f) || frac >= 1.0f) return;   // juste après la ligne
 		const int i = std::min(NB - 1, static_cast<int>(frac * NB));
 		Point& p = m_tour[i];
+		if (p.ok && p.t <= t) return;   // 3.1 : déjà vu plus tôt dans ce tour (on garde le premier passage)
 		if (!p.ok) ++m_vus;
 		p = {x, y, z, t, true};
 	}
@@ -53,15 +54,20 @@ public:
 	{
 		const bool garde = valide && tempsTour > 10.0f && tempsTour < 1800.0f && m_vus >= static_cast<int>(NB * COUVERTURE_MIN)
 			&& (tempsMax > 0.0f ? tempsTour <= tempsMax : (!m_pret || tempsTour <= m_tourRef * 1.15f));   // garde un tour propre (pas un tour avec chute)
+		bool ok = false;
 		if (garde) {
-			for (int i = 0; i < NB; ++i) m_p[i] = m_tour[i];
-			boucher(m_p, tempsTour);
-			m_tourRef = tempsTour; m_pret = true; m_modifie = true;
-			calculerLongueur();
+			static Point tmp[NB];
+			for (int i = 0; i < NB; ++i) tmp[i] = m_tour[i];
+			boucher(tmp, tempsTour);
+			if (plausible(tmp, tempsTour)) {   // 3.1 : un tour aux temps faussés n'est pas gardé
+				for (int i = 0; i < NB; ++i) m_p[i] = tmp[i];
+				m_tourRef = tempsTour; m_pret = true; m_modifie = true;
+				calculerLongueur(); ok = true;
+			}
 		}
 		for (int i = 0; i < NB; ++i) m_tour[i].ok = false;
 		m_vus = 0;
-		return garde;
+		return ok;
 	}
 	void oublierTour() { for (int i = 0; i < NB; ++i) m_tour[i].ok = false; m_vus = 0; }
 
@@ -135,7 +141,7 @@ public:
 			tmp[i].ok = true;
 		}
 		std::fclose(f);
-		if (!ok) return false;
+		if (!ok || !plausible(tmp, ref)) return false;   // 3.1 : fichier aux temps faussés (ancienne version) : ignoré
 		for (int i = 0; i < NB; ++i) m_p[i] = tmp[i];
 		m_tourRef = ref; m_ligne = lig; m_pret = true; m_modifie = false;
 		calculerLongueur();
@@ -145,8 +151,20 @@ public:
 
 private:
 	// Bouche les cases non vues (interpolation entre voisines vues) et rend les temps croissants
+	// 3.1 : temps croissants et répartis sur le tour (pas tous collés au début ou à la fin)
+	static bool plausible(const Point* p, float tempsTour)
+	{
+		if (!(tempsTour > 0.0f)) return false;
+		for (int i = 1; i < NB; ++i) if (p[i].t < p[i - 1].t - 1e-3f) return false;
+		const float q1 = p[NB / 4].t / tempsTour, q2 = p[NB / 2].t / tempsTour, q3 = p[3 * NB / 4].t / tempsTour;
+		return p[0].t < 0.1f * tempsTour && q1 > 0.03f && q1 < 0.6f && q2 > 0.15f && q2 < 0.85f && q3 > 0.4f && q3 < 0.97f && p[NB - 1].t > 0.85f * tempsTour;
+	}
 	static void boucher(Point* p, float tempsTour)
 	{
+		// 3.1 : cases du début vues à la fin du tour (la moto passe la ligne avant que le jeu compte le tour)
+		// ou de la fin vues au début : fausses, on les rebouche
+		for (int i = 0; i < NB; ++i)
+			if (p[i].ok && ((i < NB / 4 && p[i].t > 0.5f * tempsTour) || (i > 3 * NB / 4 && p[i].t < 0.5f * tempsTour))) p[i].ok = false;
 		int vus[NB], n = 0;
 		for (int i = 0; i < NB; ++i) if (p[i].ok) vus[n++] = i;
 		if (n == 0) return;
@@ -158,7 +176,7 @@ private:
 				const int c = (a + j) % NB; const float s = static_cast<float>(j) / ecart;
 				p[c].x = p[a].x + (p[b].x - p[a].x) * s; p[c].y = p[a].y + (p[b].y - p[a].y) * s;
 				p[c].z = p[a].z + (p[b].z - p[a].z) * s;
-				float tt = ta + (tb - ta) * s; if (tt >= tempsTour) tt -= tempsTour;
+				float tt = ta + (tb - ta) * s; if (a + j >= NB) tt = std::max(0.0f, tt - tempsTour); else if (tt >= tempsTour) tt -= tempsTour;   // 3.1 : après la ligne = tour suivant
 				p[c].t = tt; p[c].ok = true;
 			}
 		}
