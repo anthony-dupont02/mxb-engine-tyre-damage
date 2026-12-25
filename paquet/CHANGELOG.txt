@@ -4,6 +4,7 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Fantômes : deux pilotes au même endroit ne se superposent plus, ils s'écartent l'un de l'autre sur le côté (dépassements plus crédibles).
 - Coach : conseils dès le 2e tour sur une nouvelle piste (virages provisoires jusqu'au 3e tour), il parle aussi après le tour de référence et après un tour propre ; la voix est préparée dès le lancement du jeu (son nom est noté dans le journal).
 - Alerte « pilote à gauche / à droite » : coupée par défaut, réglable à part (CHAMPIONNAT > Alerte pilote à côté). Le radar reste.
 - Crevaisons moins fréquentes : il faut un atterrissage plus violent (seuil +1 m/s à chaque niveau), le risque monte moins vite (25 % au plus, à 2 fois le seuil) et une chute crève moins souvent (3 % en Légère, 10 % en Forte).
@@ -224,6 +225,7 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Ghosts: two riders at the same spot no longer overlap, they move apart sideways (more believable overtakes).
 - Coach: tips from the 2nd lap on a new track (provisional turns until the 3rd lap), it also speaks after the reference lap and after a clean lap; the voice is prepared when the game starts (its name is written in the log).
 - "Rider on your left / right" alert: off by default, separate setting (CHAMPIONSHIP > Rider-beside alert). The radar stays.
 - Fewer punctures: a harder landing is needed (threshold +1 m/s at each level), the risk rises more slowly (25 % at most, at twice the threshold) and a crash punctures less often (3 % on Light, 10 % on Heavy).

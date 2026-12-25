@@ -7809,7 +7809,7 @@ namespace
 	}
 	int numeroPilote(int i) { return 2 + (i * 37 + 11) % 97; }
 
-	struct Fantome { float prof, sx, sy, h, lean, alpha; int i, etat; float lat, profMoto, ecart, vitesse, face, wx, wy, wz, hm, dx, dz; };
+	struct Fantome { float prof, sx, sy, h, lean, alpha; int i, etat; float lat, profMoto, ecart, vitesse, face, wx, wy, wz, hm, dx, dz; bool grilleOuDepart; };
 	void quadFantome(float bx, float by, float h, float lean, unsigned long c)
 	{
 		if (g_nq >= MAX_QUADS) return;
@@ -7880,7 +7880,6 @@ namespace
 			Fantome& o = f[n];
 			o.i = i; o.etat = etat; o.vitesse = etat ? 0.0f : 1.0f;
 			o.face = grille || depart ? 1.0f : std::cos(std::atan2(dx, dz) - g_cap);   // 1 = il roule dans le même sens que toi, -1 = il vient vers toi
-			float sxb, syb, pr, sxt, syt, pr2;
 			if (etat == 0 && !grille && g_capConnu) {   // 3.1 : il ne te traverse pas : tout près de toi, il s'écarte (1,4 m)
 				const float s = std::sin(g_cap), c = std::cos(g_cap), rx = x - g_posX, rz = z - g_posZ;
 				const float av = rx * s + rz * c, lw = rx * c - rz * s;
@@ -7897,16 +7896,31 @@ namespace
 				o.hm = 1.75f * g_cfg.fantomesTaille / 100.0f * (0.96f + 0.02f * static_cast<float>(i % 5));   // hauteur en mètres (3D)
 				o.dx = depart ? std::sin(g_depCap) : dx; o.dz = depart ? std::cos(g_depCap) : dz;
 			}
-			float latM, profM, hM; fantomes::versCamera(moto, x, y, z, latM, profM, hM);
-			o.lat = latM; o.profMoto = profM; o.wx = x; o.wy = y; o.wz = z;
+			o.wx = x; o.wy = y; o.wz = z;
 			// écart en temps : progression (tours) convertie avec le tour de référence
 			const float dp = (std::floor(prog) + g_trajet.tempsA(prog - std::floor(prog))) - (std::floor(progJ) + g_trajet.tempsA(progJ - std::floor(progJ)));
 			o.ecart = dp * g_trajet.tourRef();
+			o.grilleOuDepart = grille || depart;
+			++n;
+		}
+		// 3.2 : deux pilotes au même endroit s'écartent (pas sur la grille ni au départ : ils y sont déjà alignés)
+		{
+			static float sx[course::MAX_PILOTES], sz[course::MAX_PILOTES], sdx[course::MAX_PILOTES], sdz[course::MAX_PILOTES]; static int sa[course::MAX_PILOTES];
+			const int m = std::min(n, course::MAX_PILOTES);
+			for (int k = 0; k < m; ++k) { sx[k] = f[k].wx; sz[k] = f[k].wz; sdx[k] = f[k].dx; sdz[k] = f[k].dz; sa[k] = f[k].etat == 0 && !f[k].grilleOuDepart; }
+			fantomes::separer(sx, sz, sdx, sdz, sa, m);
+			for (int k = 0; k < m; ++k) { f[k].wx = sx[k]; f[k].wz = sz[k]; }
+		}
+		for (int k = 0; k < n; ++k) {   // vue : place sur l'écran et par rapport à ta moto
+			Fantome& o = f[k];
+			const float x = o.wx, y = o.wy, z = o.wz;
+			float sxb, syb, pr, sxt, syt, pr2;
+			float latM, profM, hM; fantomes::versCamera(moto, x, y, z, latM, profM, hM);
+			o.lat = latM; o.profMoto = profM;
 			o.prof = -1.0f;
 			if (fantomes::projeter(cam, x, y - 0.55f, z, sxb, syb, pr) && fantomes::projeter(cam, x, y + 1.2f, z, sxt, syt, pr2)) {
-				o.prof = pr; o.sx = sxb; o.sy = syb - 0.008f * g_cfg.fantomesHaut; o.h = (syb - syt) * g_cfg.fantomesTaille / 100.0f * (0.96f + 0.02f * static_cast<float>(i % 5));
+				o.prof = pr; o.sx = sxb; o.sy = syb - 0.008f * g_cfg.fantomesHaut; o.h = (syb - syt) * g_cfg.fantomesTaille / 100.0f * (0.96f + 0.02f * static_cast<float>(o.i % 5));
 			}
-			++n;
 		}
 		return n;
 	}

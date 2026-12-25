@@ -422,4 +422,28 @@ inline float ecartLigne(int i, float frac)
 // Décalage latéral (m) pour que deux pilotes ne soient pas l'un dans l'autre
 inline float couloir(int i) { return 0.9f * static_cast<float>((i * 3) % 5 - 2); }
 
+// 3.2 : deux pilotes au même endroit ne se superposent pas : ils s'écartent l'un de l'autre sur le côté
+// (1,3 m au plus près, rien au-delà de 2,5 m devant/derrière). x, z : positions (modifiées) ; dx, dz : sens
+// de la piste ; actif : 1 = roule (0 = arrêté, pas déplacé). Écartement doux : pas de saut d'une image à l'autre.
+inline void separer(float* x, float* z, const float* dx, const float* dz, const int* actif, int n)
+{
+	static float px[64], pz[64];
+	if (n > 64) n = 64;
+	for (int i = 0; i < n; ++i) px[i] = pz[i] = 0.0f;
+	for (int i = 0; i < n; ++i) for (int j = i + 1; j < n; ++j) {
+		if (!actif[i] || !actif[j]) continue;
+		float hx = dx[i] + dx[j], hz = dz[i] + dz[j]; const float nh = std::sqrt(hx * hx + hz * hz);
+		if (nh < 1e-3f) continue;   // sens opposés : pas le même endroit de la piste
+		hx /= nh; hz /= nh;
+		const float rx = x[j] - x[i], rz = z[j] - z[i];
+		const float av = rx * hx + rz * hz, lat = rx * hz - rz * hx;   // lat > 0 : j à droite de i
+		if (std::fabs(av) >= 2.5f || std::fabs(lat) >= 1.3f) continue;
+		const float s = lat > 0.05f ? 1.0f : lat < -0.05f ? -1.0f : (lat >= 0.0f ? 1.0f : -1.0f);
+		const float k = 0.5f * (1.3f - std::fabs(lat)) * (1.0f - std::fabs(av) / 2.5f);
+		// côté droit = (hz, -hx)
+		px[j] += s * k * hz; pz[j] -= s * k * hx; px[i] -= s * k * hz; pz[i] += s * k * hx;
+	}
+	for (int i = 0; i < n; ++i) { x[i] += px[i]; z[i] += pz[i]; }
+}
+
 } // namespace fantomes

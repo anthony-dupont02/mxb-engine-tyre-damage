@@ -281,6 +281,15 @@ int main()
 		printf("Freins : chaleur %.2f, usure %.2f %% apres 9 s de freinage\n", f.chaleur(), f.usure());
 		VERIFIER(f.usure() > 0.0f && f.usure() < 5.0f);
 	}
+	// 21z. 3.2 : fantômes superposés : ils s'écartent ; loin l'un de l'autre ou arrêtés : rien ne bouge
+	{
+		float x[3] = {0.0f, 0.1f, 0.0f}, z[3] = {0.0f, 0.5f, 10.0f}; const float dx[3] = {0, 0, 0}, dz[3] = {1, 1, 1}; const int a[3] = {1, 1, 1};
+		fantomes::separer(x, z, dx, dz, a, 3);
+		VERIFIER(std::fabs(x[1] - x[0]) > 0.8f && std::fabs(z[1] - 0.5f) < 1e-3f && x[2] == 0.0f && z[2] == 10.0f);
+		float x2[2] = {0.0f, 0.0f}, z2[2] = {0.0f, 0.2f}; const int b[2] = {1, 0};
+		fantomes::separer(x2, z2, dx, dz, b, 2);
+		VERIFIER(x2[0] == 0.0f && x2[1] == 0.0f);
+	}
 	// 21. Freins usés : paliers d'efficacité ; réparation ; usure coupée
 	{
 		ModeleFreins f;
