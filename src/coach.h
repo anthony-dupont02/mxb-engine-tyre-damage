@@ -60,12 +60,20 @@ inline int detecter(const fantomes::Trajet* const* tours, int nt, Virage* v, int
 		const int a = (d0 + i) % NB;
 		if (std::fabs(cl[a]) < SEUIL) { ++i; continue; }
 		const float s = cl[a] > 0 ? 1.0f : -1.0f;
-		int l = 0; float angle = 0.0f, pic = 0.0f; int apex = a;
+		int l = 0; float angle = 0.0f, pic = 0.0f, creux = 1e9f; int apex = a, posCreux = -1;
 		while (i + l < NB) {
 			const int b = (d0 + i + l) % NB;
-			if (cl[b] * s < SEUIL * 0.6f) break;   // hystérésis
+			const float cb = cl[b] * s;
+			if (cb < SEUIL * 0.6f) break;   // hystérésis
+			// deux virages du même côté qui s'enchaînent : on coupe dans le creux entre les deux sommets
+			if (cb < creux) { creux = cb; posCreux = l; }
+			if (posCreux >= 0 && posCreux < l && cb > pic * 0.5f && creux < 0.6f * pic && creux < 0.6f * cb && cb > 1.5f * SEUIL) {
+				const int rest = l - posCreux;   // on revient au creux : la suite sera un nouveau virage
+				for (int r = 0; r < rest; ++r) { const int q = (d0 + i + posCreux + r) % NB; angle -= cl[q] * pas[q]; }
+				l = posCreux; break;
+			}
 			angle += cl[b] * pas[b];
-			if (std::fabs(cl[b]) > pic) { pic = std::fabs(cl[b]); apex = b; }
+			if (cb > pic) { pic = cb; apex = b; creux = cb; posCreux = l; }
 			++l;
 		}
 		if (std::fabs(angle) > 0.7f) {   // au moins ~40° : un vrai virage
