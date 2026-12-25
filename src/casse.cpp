@@ -375,10 +375,10 @@ namespace
 	const float USURE_RUPTEUR[4] = {1.5f, 0.75f, 0.4f, 0.2f};   // anciennes valeurs (repérage du niveau)
 	const float MULT_MOTEUR[4] = {6.0f, 1.0f, 0.5f, 0.25f};     // solidité moteur : toutes les usures
 	const float SEUIL_PNEUS_ANCIENS[4] = {3.0f, 4.0f, 5.5f, 8.0f};   // avant 1.2.2 (repérage du niveau)
-	const float SEUIL_PNEUS[4]   = {5.0f, 7.0f, 8.5f, 10.5f};    // m/s : un atterrissage normal fait 2 à 4,5 m/s
+	const float SEUIL_PNEUS[4]   = {6.0f, 8.0f, 9.5f, 12.0f};    // m/s : un atterrissage normal fait 2 à 4,5 m/s (3.2 : +1 m/s, moins fragile)
 	const char* const NOMS_CHUTES[2][3] = {{"Aucune", "Légère", "Forte"}, {"None", "Light", "Heavy"}};
 	struct NiveauChute { float usure, chance, vitesse; };
-	const NiveauChute CHUTES[3] = {{0.0f, 0.0f, 1000.0f}, {3.0f, 5.0f, 15.0f}, {10.0f, 15.0f, 10.0f}};
+	const NiveauChute CHUTES[3] = {{0.0f, 0.0f, 1000.0f}, {3.0f, 3.0f, 15.0f}, {10.0f, 10.0f, 10.0f}};   // 3.2 : crevaison en chute 5 -> 3 % (légère), 15 -> 10 % (forte)
 	const char* const NOMS_AXES[2][4] = {{"Gâchette RT", "Gâchette LT", "Stick droit", "Stick gauche"}, {"Trigger RT", "Trigger LT", "Right stick", "Left stick"}};
 	const float TAILLES[5] = {0.75f, 0.9f, 1.0f, 1.25f, 1.5f};
 

@@ -209,7 +209,7 @@ int main()
 		}
 		printf("Atterrissages : %d crevaisons (doux), %d crevaisons (violents, sur 400 pneus)\n", crevaisonsDoux, crevaisonsViolent);
 		VERIFIER(crevaisonsDoux == 0);
-		VERIFIER(crevaisonsViolent > 100 && crevaisonsViolent < 300);
+		VERIFIER(crevaisonsViolent > 40 && crevaisonsViolent < 200);   // 3.2 : moins fragile
 	}
 	// 10. Petit saut (< 0,25 s) : pas compté comme atterrissage
 	{

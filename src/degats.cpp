@@ -116,8 +116,8 @@ int ModeleDegats::mettreAJour(const EntreeDegats& e)
 				const float seuil = std::max(0.1f, reglages.seuilAtterrissage * std::clamp(reglages.facteurSeuilPneu[i], 0.3f, 1.0f));
 				if (m_chocMax[i] > seuil) {
 					// Juste au-dessus du seuil : presque aucun risque ; il grandit avec
-					// la violence du choc (35 % au plus, atteint à 1,6 fois le seuil)
-					const float chance = std::min(0.35f, (m_chocMax[i] - seuil) / seuil * 0.6f);
+					// la violence du choc (3.2 : 25 % au plus, atteint à 2 fois le seuil ; avant 35 % à 1,6 fois)
+					const float chance = std::min(0.25f, (m_chocMax[i] - seuil) / seuil * 0.25f);
 					if (alea01() < chance) creverPneu(i);
 				}
 			}

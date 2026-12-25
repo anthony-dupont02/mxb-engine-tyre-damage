@@ -4,6 +4,8 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Crevaisons moins fréquentes : il faut un atterrissage plus violent (seuil +1 m/s à chaque niveau), le risque monte moins vite (25 % au plus, à 2 fois le seuil) et une chute crève moins souvent (3 % en Légère, 10 % en Forte).
+- MXB Race Team Menu 0.2 : il cherche ses lignes dans la mémoire du jeu par petites étapes, et moins souvent, pour que les menus du jeu restent fluides.
 - Nouveau : coach de pilotage (PILOTE > COACH). Après 3 tours, il repère les virages de la piste ; ensuite, après chaque tour, il dit et affiche le virage où tu perds le plus de temps et pourquoi (freinage trop tôt, entrée trop rapide, trop lent au milieu, gaz trop tard). Voix de Windows (F8 pour la couper), marche aussi en ligne : il lit seulement les données de ta moto.
 - Fantômes en 3D : ombre au sol, terre projetée par la roue arrière et numéro dans le dos (de près).
 - Fantômes : un pilote tout près de toi s'écarte (1,4 m) au lieu de te traverser.
@@ -220,6 +222,8 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Fewer punctures: a harder landing is needed (threshold +1 m/s at each level), the risk rises more slowly (25 % at most, at twice the threshold) and a crash punctures less often (3 % on Light, 10 % on Heavy).
+- MXB Race Team Menu 0.2: it searches the game memory for its lines in small steps, and less often, so the game menus stay smooth.
 - New: riding coach (RIDER > COACH). After 3 laps it finds the track's turns; then after every lap it says and shows the turn where you lose the most time and why (braking too early, going in too fast, too slow mid-corner, throttle too late). Windows voice (F8 to mute), works online too: it only reads your own bike's data.
 - 3D ghosts: ground shadow, dirt roost from the rear wheel and back number (up close).
 - Ghosts: a rider right next to you moves aside (1.4 m) instead of riding through you.

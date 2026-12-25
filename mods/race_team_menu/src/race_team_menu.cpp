@@ -33,7 +33,7 @@
 namespace
 {
 	#define NOM "mxb_race_team_menu"
-	#define VERSION_TEST "0.1 test"
+	#define VERSION_TEST "0.2 test"
 
 	char g_dossier[MAX_PATH] = "";       // Documents\PiBoSo\MX Bikes
 	char g_copies[MAX_PATH] = "";        // ...\mxb_garage_info_menus
@@ -388,8 +388,11 @@ namespace
 
 	void chercherDans(uintptr_t base, size_t taille, std::vector<Emplacement>& lignes, std::vector<Case>& cases, bool copies = false)
 	{
+		static size_t s_lus = 0;
 		for (size_t off = 0; off < taille; off += MORCEAU) {
 			if (g_fin || g_enPiste) return;   // en piste : on arrête (reprise plus tard)
+			s_lus += MORCEAU;
+			if (s_lus >= (4u << 20)) { s_lus = 0; Sleep(2); }   // 0.2 : pause tous les 4 Mo, le menu du jeu reste fluide
 			size_t n = std::min(taille - off, MORCEAU + RECOUVREMENT);
 			SIZE_T lu = 0;
 			if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(base + off), g_tampon.data(), n, &lu)) { if (!lu) continue; }
@@ -583,7 +586,7 @@ namespace
 					}
 				if (nouvelles && ++copiesJournal <= 30) journal("%d copie(s) de lignes retrouvée(s) (%d suivies)", nouvelles, static_cast<int>(g_emplacements.size()));
 				if (ajouterCases(c)) prochainesDonnees = 0;
-				prochainesCopies = GetTickCount64() + 2500;
+				prochainesCopies = GetTickCount64() + 8000;   // 0.2 : 2,5 -> 8 s
 			}
 			if ((g_emplacements.empty() || g_cases.empty()) && t >= prochaineRecherche) {
 				const ULONGLONG t0 = GetTickCount64();
