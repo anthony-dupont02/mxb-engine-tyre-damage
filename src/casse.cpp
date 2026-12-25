@@ -159,7 +159,7 @@ namespace
 		int actif = 1;
 		bool effetsCommandes = true, pontActif = false;
 		bool courseVirtuelle = false; int coursePilotes = 12, courseNiveau = 0, courseTours = 8;   // 3.1
-		int fantomes = 1, fantomesDist = 60, fantomesVue = 0, radar = 1, fantomesHaut = 0, fantomesTaille = 100, fantomes3d = 0; bool fantomesMiroir = false;   // 3.1 : fantômes (vue 0 = derrière la moto, 1 = casque)
+		int fantomes = 1, fantomesDist = 60, fantomesVue = 0, radar = 1, fantomesHaut = 0, fantomesTaille = 100, fantomes3d = 0, alerteCote = 0; bool fantomesMiroir = false;   // 3.1 : fantômes (vue 0 = derrière la moto, 1 = casque)
 		int coach = 1, coachVoix = 1, coachVolume = 80, coachSeuil = 15;   // 3.2 : coach (seuil en centièmes)
 		bool courseQualif = true; int courseDepart = 1;   // 3.1 : qualifications ; départ 0 = lancé, 1 = arrêté (panneaux 15 et 5)
 		bool effetsEnLigne = false;   // 3.0 : avec d'autres pilotes (en ligne), la casse est seulement affichée, sauf si le joueur dit Oui
@@ -850,6 +850,7 @@ namespace
 		g_cfg.coachVoix   = GetPrivateProfileIntA("coach", "voix", 1, chemin) != 0;
 		g_cfg.coachVolume = std::clamp(static_cast<int>(GetPrivateProfileIntA("coach", "volume", 80, chemin)), 0, 100);
 		g_cfg.coachSeuil  = std::clamp(static_cast<int>(GetPrivateProfileIntA("coach", "seuil", 15, chemin)), 5, 100);
+		g_cfg.alerteCote     = GetPrivateProfileIntA("fantomes", "alerte_cote", 0, chemin) != 0;   // 3.2 : coupée par défaut
 		g_cfg.fantomes       = std::clamp(static_cast<int>(GetPrivateProfileIntA("fantomes", "actif", 1, chemin)), 0, 1);   // 3.1
 		g_cfg.fantomesDist   = std::clamp(static_cast<int>(GetPrivateProfileIntA("fantomes", "distance", 60, chemin)), 20, 150);
 		g_cfg.fantomesVue    = std::clamp(static_cast<int>(GetPrivateProfileIntA("fantomes", "vue", 0, chemin)), 0, 1);
@@ -3230,8 +3231,9 @@ namespace
 	coach::Tour g_coachRef;
 	coach::Virage g_virages[coach::MAX_VIRAGES];
 	int g_nbVirages = 0;
+	bool g_viragesProvisoires = false;   // 3.2 : repérés sur moins de 3 tours (numéros pas encore figés)
 	void bandeauCoach(const char* l1, const char* l2, unsigned long couleur);
-	bool reperesVirages();
+	bool reperesVirages(int minimum = 3);
 	void sauverCoach();
 	void chargerCoach();
 	void direCoach(const char* phrase);
@@ -3257,7 +3259,7 @@ namespace
 		// Onglet OBJECTIFS
 		EL_A4_OBJECTIF, EL_A4_CIBLE, EL_A4_GAIN, EL_A4_BARRE, EL_A4_DETAILS, EL_A4_NOTIF,
 		// Onglet CHAMPIONNAT (3.1) : championnat virtuel, pilotes virtuels, manches en ligne
-		EL_CHAMP_VIRTUEL, EL_CHAMP_BUDGET, EL_CAL_MODE, EL_CAL_MANCHE, EL_CAL_PISTE, EL_CAL_HASARD, EL_COURSE_ACTIVE, EL_COURSE_PILOTES, EL_COURSE_NIVEAU, EL_COURSE_TOURS, EL_COURSE_QUALIF, EL_COURSE_DEPART, EL_POINT_DEPART, EL_RECOMMENCER, EL_FANTOMES, EL_FANTOMES_DIST, EL_FANTOMES_VUE, EL_FANTOMES_HAUT, EL_FANTOMES_TAILLE, EL_FANTOMES_3D, EL_RADAR, EL_CHAMPIONNAT,
+		EL_CHAMP_VIRTUEL, EL_CHAMP_BUDGET, EL_CAL_MODE, EL_CAL_MANCHE, EL_CAL_PISTE, EL_CAL_HASARD, EL_COURSE_ACTIVE, EL_COURSE_PILOTES, EL_COURSE_NIVEAU, EL_COURSE_TOURS, EL_COURSE_QUALIF, EL_COURSE_DEPART, EL_POINT_DEPART, EL_RECOMMENCER, EL_FANTOMES, EL_FANTOMES_DIST, EL_FANTOMES_VUE, EL_FANTOMES_HAUT, EL_FANTOMES_TAILLE, EL_FANTOMES_3D, EL_RADAR, EL_ALERTE_COTE, EL_CHAMPIONNAT,
 		// Onglet SAISON (ex-HISTORIQUE, 3.2)
 		EL_BUDGET, EL_MECANO, EL_CARNET, EL_SPONSOR_0, EL_SPONSOR_DERNIER = EL_SPONSOR_0 + sponsors::NB_OFFRES - 1, EL_NOUVELLE_SAISON,   /* 3.1 : mécanicien d'équipe */
 		// Onglets ÉQUIPE et PALMARÈS (3.1)
@@ -3685,6 +3687,9 @@ namespace
 			break;
 		case EL_RADAR:
 			g_cfg.radar = !g_cfg.radar; ecrireIniInt("fantomes", "radar", g_cfg.radar);
+			break;
+		case EL_ALERTE_COTE:   // 3.2
+			g_cfg.alerteCote = !g_cfg.alerteCote; ecrireIniInt("fantomes", "alerte_cote", g_cfg.alerteCote);
 			break;
 		case EL_FANTOMES_HAUT:
 			g_cfg.fantomesHaut = std::clamp(g_cfg.fantomesHaut + (sens < 0 ? -1 : 1), -10, 10); ecrireIniInt("fantomes", "hauteur", g_cfg.fantomesHaut + 100);
@@ -4257,8 +4262,12 @@ namespace
 			snprintf(valeur, taille, "%d %%", g_cfg.fantomesTaille);
 			break;
 		case EL_RADAR:
-			libelle = L("Radar et alertes", "Radar and alerts");
+			libelle = L("Radar", "Radar");
 			snprintf(valeur, taille, "%s", ouiNon(g_cfg.radar)); if (g_cfg.radar) couleur = POSITIF;
+			break;
+		case EL_ALERTE_COTE:   // 3.2
+			libelle = L("Alerte pilote à côté", "Rider-beside alert");
+			snprintf(valeur, taille, "%s", ouiNon(g_cfg.alerteCote)); if (g_cfg.alerteCote) couleur = POSITIF;
 			break;
 		case EL_RECOMMENCER: {   // 3.1
 			const course::Course::Etat e = g_course.etat();
@@ -4382,7 +4391,8 @@ namespace
 			break;
 		case EL_COACH_VIRAGES:
 			libelle = L("Virages de la piste", "Track turns");
-			if (g_nbVirages > 0) snprintf(valeur, taille, L("%d repérés", "%d found"), g_nbVirages);
+			if (g_nbVirages > 0 && !g_viragesProvisoires) snprintf(valeur, taille, L("%d repérés", "%d found"), g_nbVirages);
+			else if (g_nbVirages > 0) snprintf(valeur, taille, L("%d (provisoire, %d / 3 tours)", "%d (provisional, %d / 3 laps)"), g_nbVirages, std::min(3, g_tours.nombre()));
 			else snprintf(valeur, taille, L("Tours de référence %d / 3", "Reference laps %d / 3"), std::min(3, g_tours.nombre()));
 			couleur = g_nbVirages > 0 ? POSITIF : SECONDAIRE;
 			break;
@@ -6439,7 +6449,8 @@ namespace
 		case EL_FANTOMES_HAUT: return L("Si les pilotes flottent ou s'enfoncent dans la piste : monte (+) ou descends (-)", "If riders float or sink into the track: move them up (+) or down (-)");
 		case EL_FANTOMES_3D: return L("Dessine les pilotes dans la 3D du jeu avec la vraie caméra : ils sont cachés par les bosses. Sort de l'API PiBoSo (hors ligne seulement)", "Draws riders inside the game's 3D with the real camera: jumps hide them. Goes beyond the PiBoSo API (offline only)");
 		case EL_FANTOMES_TAILLE: return L("Si les pilotes paraissent trop gros ou trop petits par rapport à toi", "If riders look too big or too small next to you");
-		case EL_RADAR: return L("Radar des pilotes autour de toi (50 m) et alerte quand un pilote est à côté", "Radar of the riders around you (50 m) and an alert when one is beside you");
+		case EL_RADAR: return L("Radar des pilotes autour de toi (50 m)", "Radar of the riders around you (50 m)");
+		case EL_ALERTE_COTE: return L("Message et bip « pilote à gauche / à droite » quand un pilote est à côté de toi", "Message and beep \"rider on your left / right\" when a rider is beside you");
 		case EL_COACH: return L("Après chaque tour, le coach te dit le virage où tu perds le plus de temps. Marche aussi en ligne", "After each lap the coach tells you the turn where you lose the most time. Works online too");
 		case EL_COACH_VOIX: return L("La voix de Windows lit le conseil. Sans voix, le conseil reste affiché à l'écran", "The Windows voice reads the tip. Without a voice the tip stays on screen");
 		case EL_COACH_VOLUME: return L("Volume de la voix du coach", "Coach voice volume");
@@ -7623,13 +7634,12 @@ namespace
 		const size_t n = strlen(c);
 		snprintf(buf, taille, "%.*s_coach.txt", static_cast<int>(n > 4 ? n - 4 : n), c);
 	}
-	void journalVoix(const char* m) { journal("%s", m); }
 	int langueVoix() { static const int C[6] = {0x40C, 0x409, 0xC0A, 0x410, 0x407, 0x416}; return C[std::clamp(g_langue, 0, 5)]; }
 	void direCoach(const char* phrase)
 	{
 #ifdef _WIN32
 		if (!g_cfg.coach || !g_cfg.coachVoix) return;
-		voix::demarrer(langueVoix(), journalVoix);
+		voix::demarrer(langueVoix());
 		voix::volume(g_cfg.coachVolume);
 		voix::dire(phrase);
 #else
@@ -7645,22 +7655,23 @@ namespace
 	}
 	void chargerCoach()
 	{
-		g_nbVirages = 0; g_coachRef.pret = false; g_coachEnreg.vider(); g_coachFin = 0;
+		g_nbVirages = 0; g_viragesProvisoires = false; g_coachRef.pret = false; g_coachEnreg.vider(); g_coachFin = 0;
 		if (!g_dossier[0] || g_tours.nombre() == 0) return;   // pas de tours gardés : tout est à refaire
 		char c[MAX_PATH]; cheminCoach(c, sizeof(c));
 		if (coach::lire(c, g_virages, g_nbVirages, coach::MAX_VIRAGES, g_coachRef))
 			journal("Coach : %d virage(s), référence %.1f s", g_nbVirages, g_coachRef.pret ? g_coachRef.temps : 0.0f);
 	}
-	void oublierCoach() { g_nbVirages = 0; g_coachRef.pret = false; g_coachEnreg.vider(); }
-	// Repère (ou repère à nouveau) les virages d'après les tours gardés ; faux s'il en manque
-	bool reperesVirages()
+	void oublierCoach() { g_nbVirages = 0; g_viragesProvisoires = false; g_coachRef.pret = false; g_coachEnreg.vider(); }
+	// Repère (ou repère à nouveau) les virages d'après les tours gardés. 3.2 : dès 1 tour, en provisoire ;
+	// à 3 tours, les numéros sont figés et sauvegardés. Faux s'il n'y a aucun tour.
+	bool reperesVirages(int minimum)
 	{
-		if (g_tours.nombre() < 3) return false;
 		const fantomes::Trajet* p[fantomes::Bibliotheque::MAX]; int n = 0;
 		for (int k = 0; k < g_tours.nombre() && n < fantomes::Bibliotheque::MAX; ++k) if (g_tours.tour(k).pret()) p[n++] = &g_tours.tour(k);
-		if (n < 3) return false;
+		if (n < minimum || n < 1) return false;
 		g_nbVirages = coach::detecter(p, n, g_virages, coach::MAX_VIRAGES);
-		journal("Coach : %d virage(s) repéré(s) d'après %d tours", g_nbVirages, n);
+		g_viragesProvisoires = n < 3;
+		journal("Coach : %d virage(s) repéré(s) d'après %d tour(s)%s", g_nbVirages, n, g_viragesProvisoires ? " (provisoire)" : "");
 		return g_nbVirages > 0;
 	}
 	void bandeauCoach(const char* l1, const char* l2, unsigned long couleur)
@@ -7689,7 +7700,12 @@ namespace
 	{
 		char t[32]; tempsCourse(temps, t, sizeof(t));
 		if (c.virage < 0) {
-			if (!meilleur) return;   // rien d'utile à dire
+			if (!meilleur) {   // 3.2 : tour propre, rien à corriger
+				char l2[96]; snprintf(l2, sizeof(l2), L("Tour en %s, aucune perte de plus de %.2f s", "Lap in %s, no loss over %.2f s"), t, g_cfg.coachSeuil / 100.0f);
+				bandeauCoach(L("Coach : tour propre", "Coach: clean lap"), l2, SECONDAIRE);
+				direCoach(L("Tour propre, continue comme ça.", "Clean lap, keep it up."));
+				return;
+			}
 			char l2[96]; snprintf(l2, sizeof(l2), L("Meilleur tour : %s", "Best lap: %s"), t);
 			bandeauCoach(L("Bon tour !", "Good lap!"), l2, POSITIF);
 			direCoach(L("Meilleur tour, bravo.", "Best lap, well done."));
@@ -7716,25 +7732,29 @@ namespace
 		const bool ok = g_cfg.coach && valide && !premiere && g_coachEnreg.finir(tempsMs / 1000.0f, tour);
 		g_coachEnreg.vider();
 		if (!ok) return;
-		if (g_nbVirages == 0) reperesVirages();
+		if (g_nbVirages == 0 || g_viragesProvisoires) reperesVirages(1);   // 3.2 : conseils dès le 2e tour
 		const bool meilleur = !g_coachRef.pret || tour.temps < g_coachRef.temps;
 		if (g_nbVirages == 0) {
-			char l2[64]; snprintf(l2, sizeof(l2), L("Tour de référence %d / 3", "Reference lap %d / 3"), std::min(3, std::max(1, g_tours.nombre())));
-			bandeauCoach(L("Coach : j'apprends la piste", "Coach: learning the track"), l2, SECONDAIRE);
+			bandeauCoach(L("Coach : j'apprends la piste", "Coach: learning the track"), L("Tour de référence enregistré", "Reference lap saved"), SECONDAIRE);
+			direCoach(L("Tour de référence enregistré.", "Reference lap saved."));
+		} else if (!g_coachRef.pret) {
+			char l2[64]; snprintf(l2, sizeof(l2), L("%d virages repérés", "%d turns found"), g_nbVirages);
+			bandeauCoach(L("Coach : tour de référence enregistré", "Coach: reference lap saved"), l2, POSITIF);
+			direCoach(L("Tour de référence enregistré. Je te donne un conseil au prochain tour.", "Reference lap saved. I will give you a tip next lap."));
 		} else if (g_coachRef.pret) {
 			const float mpc = g_trajet.pret() ? g_trajet.longueur() / coach::NB : 1.0f;
 			const coach::Conseil c = coach::analyser(g_coachRef, tour, g_virages, g_nbVirages, mpc, g_cfg.coachSeuil / 100.0f);
 			if (c.virage >= 0) journal("Coach : virage %d, cause %d, %.2f s perdue(s), %.0f m", c.virage + 1, c.cause, c.perte, c.metres);
 			annoncerCoach(c, meilleur, tour.temps, tour.temps - g_coachRef.temps);
-		} else {
-			char l2[64]; snprintf(l2, sizeof(l2), L("%d virages repérés", "%d turns found"), g_nbVirages);
-			bandeauCoach(L("Coach : piste apprise", "Coach: track learned"), l2, POSITIF);
 		}
 		if (meilleur) g_coachRef = tour;
-		sauverCoach();
+		if (!g_viragesProvisoires) sauverCoach();
 	}
 	void dessinerCoach()
 	{
+#ifdef _WIN32
+		{ char m[160]; while (voix::message(m, sizeof(m))) journal("%s", m); }   // messages du fil de la voix
+#endif
 		if (!g_cfg.coach || GetTickCount64() >= g_coachFin || !g_coachL1[0]) return;
 		const float reste = static_cast<float>(g_coachFin - GetTickCount64()) / 1000.0f;
 		const float a = std::clamp(reste / 0.6f, 0.0f, 1.0f);
@@ -8035,9 +8055,9 @@ namespace
 		}
 		static ULONGLONG s_sonAlerte = 0; static bool s_avant = false;
 		const bool alerte = g_alerteGauche || g_alerteDroite;
-		if (alerte && !s_avant && g_cfg.radar && GetTickCount64() > s_sonAlerte) { jouerSon(SON_ALERTE); s_sonAlerte = GetTickCount64() + 4000; }
+		if (alerte && !s_avant && g_cfg.alerteCote && GetTickCount64() > s_sonAlerte) { jouerSon(SON_ALERTE); s_sonAlerte = GetTickCount64() + 4000; }
 		s_avant = alerte;
-		if ((g_alerteGauche || g_alerteDroite) && !g_menuOuvert && g_cfg.radar) {
+		if ((g_alerteGauche || g_alerteDroite) && !g_menuOuvert && g_cfg.alerteCote) {
 			const char* m = g_alerteGauche && g_alerteDroite ? L("PILOTES DES DEUX CÔTÉS", "RIDERS ON BOTH SIDES") : g_alerteGauche ? L("PILOTE À GAUCHE", "RIDER ON YOUR LEFT") : L("PILOTE À DROITE", "RIDER ON YOUR RIGHT");
 			const float l = 0.16f, x = g_alerteGauche && !g_alerteDroite ? 0.30f - l / 2.0f : g_alerteDroite && !g_alerteGauche ? 0.70f - l / 2.0f : 0.5f - l / 2.0f;
 			rectangle(x, 0.20f, l, 0.034f, avecAlpha(FOND_UI, 0.85f));
@@ -8195,6 +8215,9 @@ int Startup(char* _szSavePath)
 		Lab_Startup(_szSavePath);
 		Lab_SetLangue(g_langue);
 		journal("SetupPilot MX intégré (%d lignes de menu)", Lab_MenuCount());
+#ifdef _WIN32
+		if (g_cfg.coach && g_cfg.coachVoix) { voix::demarrer(langueVoix()); voix::volume(g_cfg.coachVolume); }   // 3.2 : voix prête tout de suite
+#endif
 		if (Lab_MenuCount() != NB_SUSP) journal("ATTENTION : SetupPilot a %d lignes, le menu en attend %d", Lab_MenuCount(), NB_SUSP);
 		return 0;   // télémétrie à 100 Hz
 	} catch (...) {

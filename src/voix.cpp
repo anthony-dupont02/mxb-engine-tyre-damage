@@ -17,9 +17,9 @@ wchar_t g_texte[512] = {};
 bool g_nouveau = false, g_taire = false;
 int g_volume = 80, g_langue = 0x40C;
 char g_nom[96] = {};
-void (*g_journal)(const char*) = nullptr;
+char g_msg[3][160] = {}; int g_nMsg = 0;
 
-void note(const char* m) { if (g_journal) g_journal(m); }
+void note(const char* m) { if (!g_csOk) return; EnterCriticalSection(&g_cs); if (g_nMsg < 3) snprintf(g_msg[g_nMsg++], 160, "%s", m); LeaveCriticalSection(&g_cs); }
 
 ISpObjectToken* chercher(const wchar_t* categorie, int langue)
 {
@@ -78,11 +78,11 @@ DWORD WINAPI boucle(LPVOID)
 }
 } // namespace
 
-void demarrer(int langue, void (*journal)(const char*))
+void demarrer(int langue)
 {
 	if (g_fil) return;
 	if (!g_csOk) { InitializeCriticalSection(&g_cs); g_csOk = true; }
-	g_journal = journal; g_langue = langue; g_fin = false;
+	g_langue = langue; g_fin = false;
 	g_evt = CreateEventA(nullptr, FALSE, FALSE, nullptr);
 	g_fil = CreateThread(nullptr, 0, boucle, nullptr, 0, nullptr);
 	if (g_fil) SetThreadPriority(g_fil, THREAD_PRIORITY_BELOW_NORMAL);
@@ -107,6 +107,15 @@ void dire(const char* texte)
 }
 void taire() { if (!g_fil) return; EnterCriticalSection(&g_cs); g_taire = true; g_nouveau = false; LeaveCriticalSection(&g_cs); SetEvent(g_evt); }
 void volume(int p) { if (!g_csOk) { g_volume = p; return; } EnterCriticalSection(&g_cs); g_volume = p; LeaveCriticalSection(&g_cs); }
+bool message(char* buf, int taille)
+{
+	if (!g_csOk) return false;
+	EnterCriticalSection(&g_cs);
+	const bool ok = g_nMsg > 0;
+	if (ok) { snprintf(buf, taille, "%s", g_msg[0]); for (int i = 1; i < g_nMsg; ++i) memcpy(g_msg[i - 1], g_msg[i], 160); --g_nMsg; }
+	LeaveCriticalSection(&g_cs);
+	return ok;
+}
 bool disponible() { return g_dispo; }
 const char* nom() { return g_nom; }
 } // namespace voix

@@ -5,7 +5,8 @@
 #pragma once
 namespace voix {
 // langue : code Windows (0x40C français, 0x409 anglais, 0xC0A espagnol, 0x410 italien, 0x407 allemand, 0x416 portugais du Brésil)
-void demarrer(int langue, void (*journal)(const char*));
+void demarrer(int langue);
+bool message(char* buf, int taille);   // message pour le journal (à lire depuis le fil du jeu)
 void arreter();
 void dire(const char* texteCp1252);   // remplace ce qui est en cours
 void taire();
