@@ -48,8 +48,10 @@
 #include "calendrier.h"         // 3.1 : calendrier du championnat virtuel
 #include "sponsors.h"          // 3.1 : contrats de sponsors
 #include "fantomes.h"          // 3.1 : fantômes des pilotes virtuels
+#include "coach.h"             // 3.2 : coach de pilotage
 #ifdef _WIN32
 #include "rendu_fantomes_gl.h"   // 3.1 (test) : fantômes dans la 3D du jeu
+#include "voix.h"                // 3.2 : voix du coach
 #endif
 #include "equipes.h"           // 3.1 : contrats d'équipe
 #include "palmares.h"          // 3.1 : palmarès des championnats
@@ -158,6 +160,7 @@ namespace
 		bool effetsCommandes = true, pontActif = false;
 		bool courseVirtuelle = false; int coursePilotes = 12, courseNiveau = 0, courseTours = 8;   // 3.1
 		int fantomes = 1, fantomesDist = 60, fantomesVue = 0, radar = 1, fantomesHaut = 0, fantomesTaille = 100, fantomes3d = 0; bool fantomesMiroir = false;   // 3.1 : fantômes (vue 0 = derrière la moto, 1 = casque)
+		int coach = 1, coachVoix = 1, coachVolume = 80, coachSeuil = 15;   // 3.2 : coach (seuil en centièmes)
 		bool courseQualif = true; int courseDepart = 1;   // 3.1 : qualifications ; départ 0 = lancé, 1 = arrêté (panneaux 15 et 5)
 		bool effetsEnLigne = false;   // 3.0 : avec d'autres pilotes (en ligne), la casse est seulement affichée, sauf si le joueur dit Oui
 		int niveauEntretien = 1;     // Bêta 3.1 : filtre à air et joints de fourche
@@ -215,6 +218,7 @@ namespace
 		Raccourci toucheLunettes = {VK_F5, MODIF_CTRL};   // tear-off
 		Raccourci toucheFiche = {'5', 0};                // 3.8 : fiche de réglage SetupPilot (0 = aucune)
 		Raccourci toucheSoin = {'6', 0};                 // 3.0 RC7 : médecin rapide (soigne la pire blessure ; 0 = aucune)
+		Raccourci toucheCoach = {VK_F8, 0};              // 3.2 : couper / remettre la voix du coach
 		int boutonLunettes = 0;      // bouton de manette du tear-off (index dans MASQUES_MANETTE)
 	} g_cfg;
 	const float MULT_USURE_PNEUS[4] = {6.0f, 1.0f, 0.5f, 0.25f};          // Fragile : ~50 % en 10 min
@@ -842,6 +846,10 @@ namespace
 		g_cfg.courseNiveau     = std::clamp(static_cast<int>(GetPrivateProfileIntA("course", "niveau", 0, chemin)), 0, course::NB_NIVEAUX - 1);
 		g_cfg.courseTours      = std::clamp(static_cast<int>(GetPrivateProfileIntA("course", "tours", 8, chemin)), 2, course::MAX_TOURS);
 		g_cfg.courseQualif     = GetPrivateProfileIntA("course", "qualif", 1, chemin) != 0;   // 3.1
+		g_cfg.coach       = GetPrivateProfileIntA("coach", "actif", 1, chemin) != 0;   // 3.2
+		g_cfg.coachVoix   = GetPrivateProfileIntA("coach", "voix", 1, chemin) != 0;
+		g_cfg.coachVolume = std::clamp(static_cast<int>(GetPrivateProfileIntA("coach", "volume", 80, chemin)), 0, 100);
+		g_cfg.coachSeuil  = std::clamp(static_cast<int>(GetPrivateProfileIntA("coach", "seuil", 15, chemin)), 5, 100);
 		g_cfg.fantomes       = std::clamp(static_cast<int>(GetPrivateProfileIntA("fantomes", "actif", 1, chemin)), 0, 1);   // 3.1
 		g_cfg.fantomesDist   = std::clamp(static_cast<int>(GetPrivateProfileIntA("fantomes", "distance", 60, chemin)), 20, 150);
 		g_cfg.fantomesVue    = std::clamp(static_cast<int>(GetPrivateProfileIntA("fantomes", "vue", 0, chemin)), 0, 1);
@@ -921,6 +929,8 @@ namespace
 		g_cfg.toucheFiche.mod = GetPrivateProfileIntA("touches", "fiche_modif", 0, chemin) & 7;
 		g_cfg.toucheSoin.vk  = GetPrivateProfileIntA("touches", "soin_touche", '6', chemin) & 0xFF;   // 3.0 RC7
 		g_cfg.toucheSoin.mod = GetPrivateProfileIntA("touches", "soin_modif", 0, chemin) & 7;
+		g_cfg.toucheCoach.vk  = GetPrivateProfileIntA("touches", "coach_touche", VK_F8, chemin) & 0xFF;   // 3.2
+		g_cfg.toucheCoach.mod = GetPrivateProfileIntA("touches", "coach_modif", 0, chemin) & 7;
 		appliquerNiveauChaine();
 		appliquerUsurePneus();
 
@@ -3215,6 +3225,17 @@ namespace
 	}
 
 
+	// 3.2 : coach (défini plus bas, près des fantômes)
+	coach::Enregistreur g_coachEnreg;
+	coach::Tour g_coachRef;
+	coach::Virage g_virages[coach::MAX_VIRAGES];
+	int g_nbVirages = 0;
+	void bandeauCoach(const char* l1, const char* l2, unsigned long couleur);
+	bool reperesVirages();
+	void sauverCoach();
+	void chargerCoach();
+	void direCoach(const char* phrase);
+
 	// --- Menu MXB Engine & Tyre Damage -------------------------------------------
 	// Navigation latérale ; tableau de bord et bilan sans ligne réglable
 	// 3.1 : menu rangé en trois familles. MOTO : tableau de bord, atelier, carburant, pilote, suspensions ;
@@ -3229,6 +3250,8 @@ namespace
 		EL_CARB_ACTIF, EL_CARB_PRIX, EL_CARB_ACHAT, EL_HUILE_ACHAT, EL_VIDANGE,
 		// Onglet PILOTE (3.1) : fatigue et blessures, séparées de la mécanique
 		EL_PILOTE, EL_CONDITION, EL_MEDECIN, EL_GUERISON,   // + pilote 0.3 : guérison, condition physique ; 3.1 : SOINS = médecin, guérison
+		// Onglet COACH (3.2) : coach de pilotage vocal
+		EL_COACH, EL_COACH_VOIX, EL_COACH_VOLUME, EL_COACH_SEUIL, EL_COACH_TOUCHE, EL_COACH_TEST, EL_COACH_VIRAGES,
 		// Onglet SUSPENSIONS : les lignes de SetupPilot MX (son ancien menu F2)
 		EL_SUSP_0, EL_SUSP_DERNIERE = EL_SUSP_0 + NB_SUSP - 1, EL_PRESSION_AV, EL_PRESSION_AR,   /* 3.1 : pression des pneus */
 		// Onglet OBJECTIFS
@@ -3259,12 +3282,12 @@ namespace
 	// 3.1 : menu v2. Quatre familles en haut (MOTO, COURSE, CARRIÈRE, RÉGLAGES) et leurs sous-onglets.
 	// Les onglets sont numérotés dans l'ordre d'affichage ; Tab passe au suivant.
 	// 3.1 : cinq familles par thème : MOTO, PILOTE, CHAMPIONNAT, CARRIÈRE, RÉGLAGES
-	constexpr int NB_ONGLETS = 20,
+	constexpr int NB_ONGLETS = 21,
 		ONGLET_DASH = 0, ONGLET_ATELIER = 1, ONGLET_DIFFICULTE = 2, ONGLET_CARB = 3, ONGLET_SUSP = 4,   // 3.1 : CASSE (zone, pièces) rangée dans MOTO
-		ONGLET_PILOTE = 5, ONGLET_SOINS = 6,
-		ONGLET_CHAMP = 7, ONGLET_EQUIPE = 8, ONGLET_PALMARES = 9, ONGLET_BILAN = 10,
-		ONGLET_CARRIERE = 11, ONGLET_HISTO = 12, ONGLET_OBJECTIFS = 13, ONGLET_TROPHEES = 14,
-		ONGLET_FAVORIS = 15, ONGLET_AFFICHAGE = 16, ONGLET_VOYANTS = 17, ONGLET_COMMANDES = 18, ONGLET_EFFETS = 19;
+		ONGLET_PILOTE = 5, ONGLET_SOINS = 6, ONGLET_COACH = 7,   // 3.2 : coach
+		ONGLET_CHAMP = 8, ONGLET_EQUIPE = 9, ONGLET_PALMARES = 10, ONGLET_BILAN = 11,
+		ONGLET_CARRIERE = 12, ONGLET_HISTO = 13, ONGLET_OBJECTIFS = 14, ONGLET_TROPHEES = 15,
+		ONGLET_FAVORIS = 16, ONGLET_AFFICHAGE = 17, ONGLET_VOYANTS = 18, ONGLET_COMMANDES = 19, ONGLET_EFFETS = 20;
 	constexpr int NB_FAMILLES = 5;
 	struct FamilleOnglets { int premier; const char* fr; const char* en; };
 	const FamilleOnglets FAMILLES[NB_FAMILLES] = {{ONGLET_DASH, "MOTO", "BIKE"}, {ONGLET_PILOTE, "PILOTE", "RIDER"}, {ONGLET_CHAMP, "CHAMPIONNAT", "CHAMPIONSHIP"},
@@ -3272,7 +3295,7 @@ namespace
 	struct PageMenu { int premier, fin; };   // lignes réglables [premier, fin) ; EL_REPARER = aucune
 	const PageMenu PAGES[NB_ONGLETS] = {
 		{EL_REPARER, EL_REPARER}, {EL_QUALITE, EL_CARB_ACTIF}, {EL_PRESET, EL_WIDGET}, {EL_CARB_ACTIF, EL_PILOTE}, {EL_SUSP_0, EL_A4_OBJECTIF},
-		{EL_PILOTE, EL_MEDECIN}, {EL_MEDECIN, EL_SUSP_0},
+		{EL_PILOTE, EL_MEDECIN}, {EL_MEDECIN, EL_COACH}, {EL_COACH, EL_SUSP_0},
 		{EL_CHAMP_VIRTUEL, EL_BUDGET}, {EL_EQUIPE_0, EL_PALM_EXPORT}, {EL_PALM_EXPORT, EL_PROFIL}, {EL_REPARER, EL_REPARER},
 		{EL_REPARER, EL_REPARER}, {EL_BUDGET, EL_EQUIPE_0}, {EL_A4_OBJECTIF, EL_CHAMP_VIRTUEL}, {EL_REPARER, EL_REPARER},
 		{EL_PROFIL, EL_PRESET}, {EL_WIDGET, EL_VITESSE_VOYANTS}, {EL_VITESSE_VOYANTS, EL_TOUCHE_REPARATION},
@@ -3337,8 +3360,8 @@ namespace
 	                                {EL_SUSP_0 + 3, "RESSENTI DU TEST EN COURS", "RIDER FEEL (CURRENT TEST)"},
 	                                {EL_SUSP_0 + 7, "OPTIONS DE SETUPPILOT", "SETUPPILOT OPTIONS"}, {EL_PRESSION_AV, "PRESSION DES PNEUS", "TYRE PRESSURE"},
 	                                {EL_VITESSE_VOYANTS, "AFFICHAGE DES VOYANTS", "LIGHTS DISPLAY"}, {EL_VOY_0, "VOYANTS AFFICHÉS", "LIGHTS SHOWN"}};
-	const char* const NOMS_ONGLETS[2][NB_ONGLETS] = {{"TABLEAU DE BORD", "ATELIER", "CASSE", "CARBURANT", "SUSPENSIONS", "PILOTE", "SOINS", "CHAMPIONNAT", "ÉQUIPE", "PALMARÈS", "DERNIÈRE COURSE", "CARRIÈRE", "SAISON", "OBJECTIFS", "TROPHÉES", "FAVORIS", "AFFICHAGE", "VOYANTS", "TOUCHES", "EFFETS"},
-	                                                {"DASHBOARD", "WORKSHOP", "DAMAGE", "FUEL", "SUSPENSION", "RIDER", "CARE", "CHAMPIONSHIP", "TEAM", "HONOURS", "LAST RACE", "CAREER", "SEASON", "GOALS", "TROPHIES", "FAVOURITES", "DISPLAY", "LIGHTS", "CONTROLS", "EFFECTS"}};
+	const char* const NOMS_ONGLETS[2][NB_ONGLETS] = {{"TABLEAU DE BORD", "ATELIER", "CASSE", "CARBURANT", "SUSPENSIONS", "PILOTE", "SOINS", "COACH", "CHAMPIONNAT", "ÉQUIPE", "PALMARÈS", "DERNIÈRE COURSE", "CARRIÈRE", "SAISON", "OBJECTIFS", "TROPHÉES", "FAVORIS", "AFFICHAGE", "VOYANTS", "TOUCHES", "EFFETS"},
+	                                                {"DASHBOARD", "WORKSHOP", "DAMAGE", "FUEL", "SUSPENSION", "RIDER", "CARE", "COACH", "CHAMPIONSHIP", "TEAM", "HONOURS", "LAST RACE", "CAREER", "SEASON", "GOALS", "TROPHIES", "FAVOURITES", "DISPLAY", "LIGHTS", "CONTROLS", "EFFECTS"}};
 	const char* const NOMS_EMBRAYAGE[2][5] = {{"Fragile", "Normal", "Solide", "Très solide", "Désactivé"},
 	                                          {"Fragile", "Normal", "Strong", "Very strong", "Off"}};
 
@@ -3798,6 +3821,42 @@ namespace
 		case EL_MEDECIN:   // 3.0 RC7
 			if (sens < 0) break;
 			soignerPilote();
+			break;
+		case EL_COACH:   // 3.2 : coach
+			g_cfg.coach = !g_cfg.coach; ecrireIniInt("coach", "actif", g_cfg.coach);
+#ifdef _WIN32
+			if (!g_cfg.coach) voix::taire();
+#endif
+			break;
+		case EL_COACH_VOIX:
+			g_cfg.coachVoix = !g_cfg.coachVoix; ecrireIniInt("coach", "voix", g_cfg.coachVoix);
+#ifdef _WIN32
+			if (!g_cfg.coachVoix) voix::taire();
+#endif
+			break;
+		case EL_COACH_VOLUME:
+			g_cfg.coachVolume = std::clamp(g_cfg.coachVolume + (sens < 0 ? -10 : 10), 0, 100); ecrireIniInt("coach", "volume", g_cfg.coachVolume);
+			break;
+		case EL_COACH_SEUIL: {
+			static const int S[6] = {5, 10, 15, 20, 30, 50};
+			int k = 0; while (k < 5 && S[k] < g_cfg.coachSeuil) ++k;
+			k = std::clamp(k + (sens < 0 ? -1 : 1), 0, 5);
+			g_cfg.coachSeuil = S[k]; ecrireIniInt("coach", "seuil", g_cfg.coachSeuil);
+			break;
+		}
+		case EL_COACH_TOUCHE:
+			g_capture = e;
+			break;
+		case EL_COACH_TEST: {
+			const bool voixAvant = g_cfg.coachVoix; g_cfg.coachVoix = 1;
+			direCoach(L("Bonjour, je suis ton coach. Virage 4, tu freines trop tôt, 3 dixièmes.", "Hello, I am your coach. Turn 4, you brake too early, 3 tenths."));
+			g_cfg.coachVoix = voixAvant;
+			bandeauCoach(L("Virage 4 : tu freines trop tôt", "Turn 4: you brake too early"), L("3 dixièmes perdus · freine 12 m plus tard (essai)", "3 tenths lost · brake 12 m later (test)"), ACCENT);
+			break;
+		}
+		case EL_COACH_VIRAGES:
+			if (reperesVirages()) { sauverCoach(); afficherMessage(L("VIRAGES REPÉRÉS", "TURNS FOUND"), POSITIF, 2500); }
+			else afficherMessage(L("IL FAUT 3 TOURS GARDÉS SUR CETTE PISTE", "3 KEPT LAPS NEEDED ON THIS TRACK"), ATTENTION, 3000);
 			break;
 		case EL_GUERISON:   // 3.1 : Arcade / Réaliste / Hardcore ; le temps restant des blessures suit
 			g_pilote.changerMode((g_pilote.mode() + sens + pilote::NB_MODES) % pilote::NB_MODES);
@@ -4287,6 +4346,46 @@ namespace
 			couleur = !g_niveauPilote ? MUET : g_pilote.effets().brasTetanises ? ATTENTION : ACCENT;
 			break;
 		}
+		case EL_COACH:   // 3.2
+			libelle = L("Coach de pilotage", "Riding coach");
+			snprintf(valeur, taille, "%s", ouiNon(g_cfg.coach)); if (g_cfg.coach) couleur = POSITIF;
+			break;
+		case EL_COACH_VOIX: {
+			libelle = L("Voix", "Voice");
+			const char* n = "";
+#ifdef _WIN32
+			n = voix::nom();
+#endif
+			if (!g_cfg.coachVoix) snprintf(valeur, taille, "%s", L("Non", "No"));
+			else if (n[0]) snprintf(valeur, taille, "%s (%.24s)", L("Oui", "Yes"), n);
+			else snprintf(valeur, taille, "%s", L("Oui", "Yes"));
+			if (g_cfg.coachVoix) couleur = POSITIF;
+			break;
+		}
+		case EL_COACH_VOLUME:
+			libelle = L("Volume de la voix", "Voice volume");
+			snprintf(valeur, taille, "%d %%", g_cfg.coachVolume);
+			break;
+		case EL_COACH_SEUIL:
+			libelle = L("Seuil d'annonce", "Announce threshold");
+			snprintf(valeur, taille, L("%.2f s", "%.2f s"), g_cfg.coachSeuil / 100.0f);
+			if (g_langue == 0) for (char* q = valeur; *q; ++q) if (*q == '.') *q = ',';
+			break;
+		case EL_COACH_TOUCHE:
+			libelle = L("Touche couper la voix", "Mute voice key");
+			if (g_capture == e) { snprintf(valeur, taille, "%s", L("Appuie... (Suppr : aucune)", "Press... (Del: none)")); couleur = ACCENT; }
+			else nomRaccourci(g_cfg.toucheCoach, valeur, taille);
+			break;
+		case EL_COACH_TEST:
+			libelle = L("Tester la voix", "Test the voice");
+			snprintf(valeur, taille, "%s", L("Écouter", "Listen")); couleur = ACCENT;
+			break;
+		case EL_COACH_VIRAGES:
+			libelle = L("Virages de la piste", "Track turns");
+			if (g_nbVirages > 0) snprintf(valeur, taille, L("%d repérés", "%d found"), g_nbVirages);
+			else snprintf(valeur, taille, L("Tours de référence %d / 3", "Reference laps %d / 3"), std::min(3, g_tours.nombre()));
+			couleur = g_nbVirages > 0 ? POSITIF : SECONDAIRE;
+			break;
 		case EL_GUERISON:   // 3.1
 			libelle = L("Guérison des blessures", "Injury healing");
 			snprintf(valeur, taille, "%s", nomModeGuerison(g_pilote.mode()));
@@ -6341,6 +6440,13 @@ namespace
 		case EL_FANTOMES_3D: return L("Dessine les pilotes dans la 3D du jeu avec la vraie caméra : ils sont cachés par les bosses. Sort de l'API PiBoSo (hors ligne seulement)", "Draws riders inside the game's 3D with the real camera: jumps hide them. Goes beyond the PiBoSo API (offline only)");
 		case EL_FANTOMES_TAILLE: return L("Si les pilotes paraissent trop gros ou trop petits par rapport à toi", "If riders look too big or too small next to you");
 		case EL_RADAR: return L("Radar des pilotes autour de toi (50 m) et alerte quand un pilote est à côté", "Radar of the riders around you (50 m) and an alert when one is beside you");
+		case EL_COACH: return L("Après chaque tour, le coach te dit le virage où tu perds le plus de temps. Marche aussi en ligne", "After each lap the coach tells you the turn where you lose the most time. Works online too");
+		case EL_COACH_VOIX: return L("La voix de Windows lit le conseil. Sans voix, le conseil reste affiché à l'écran", "The Windows voice reads the tip. Without a voice the tip stays on screen");
+		case EL_COACH_VOLUME: return L("Volume de la voix du coach", "Coach voice volume");
+		case EL_COACH_SEUIL: return L("Le coach ne parle que si tu perds au moins ce temps dans un virage", "The coach only speaks if you lose at least this much time in one turn");
+		case EL_COACH_TOUCHE: return L("Coupe ou remet la voix pendant que tu roules", "Mutes or unmutes the voice while you ride");
+		case EL_COACH_TEST: return L("Dit une phrase d'essai pour vérifier la voix", "Says a test sentence to check the voice");
+		case EL_COACH_VIRAGES: return L("Repérés après 3 tours gardés. Entrée : les repérer à nouveau (piste changée)", "Found after 3 kept laps. Enter: find them again (track changed)");
 		case EL_RECOMMENCER: return L("En piste : abandonne la course en cours (non comptée) et la reprend depuis le début", "On track: drops the current race (not counted) and starts it again from the beginning");
 		case EL_ZONE: return L("Arrêté au bord de la piste : droite = poser ici, gauche = retirer. Compte comme le stand", "Stopped by the track: right = place here, left = remove. Counts as the pits");
 		case EL_COURSE: return L("Mode course : réparation au stand seulement, avec un temps d'arrêt", "Race mode: repairs in the pits only, with a stop time");
@@ -6796,13 +6902,13 @@ namespace
 				    vk == VK_XBUTTON1 || vk == VK_XBUTTON2 || !vientDetreAppuyee(vk)) continue;
 				if (vk == VK_ESCAPE) { g_capture = -1; return; }
 				Raccourci nouveau{vk, modsActuels()};
-				Raccourci* touches[5] = {&g_cfg.toucheReparation, &g_cfg.toucheMenu, &g_cfg.toucheLunettes, &g_cfg.toucheFiche, &g_cfg.toucheSoin};
-				static const char* const cles[5] = {"reparation", "menu", "lunettes", "fiche", "soin"};
-				static const int elements[5] = {EL_TOUCHE_REPARATION, EL_TOUCHE_MENU, EL_TOUCHE_LUNETTES, EL_TOUCHE_FICHE, EL_TOUCHE_SOIN};
+				Raccourci* touches[6] = {&g_cfg.toucheReparation, &g_cfg.toucheMenu, &g_cfg.toucheLunettes, &g_cfg.toucheFiche, &g_cfg.toucheSoin, &g_cfg.toucheCoach};
+				static const char* const cles[6] = {"reparation", "menu", "lunettes", "fiche", "soin", "coach"};
+				static const int elements[6] = {EL_TOUCHE_REPARATION, EL_TOUCHE_MENU, EL_TOUCHE_LUNETTES, EL_TOUCHE_FICHE, EL_TOUCHE_SOIN, EL_COACH_TOUCHE};
 				int k = 0;
-				for (int j = 0; j < 5; ++j) if (g_capture == elements[j]) k = j;
-				if ((k == 3 || k == 4) && vk == VK_DELETE && nouveau.mod == 0) nouveau = {0, 0};   // 3.8 / RC7 : Suppr = pas de touche
-				for (int j = 0; j < 5 && nouveau.vk; ++j)   // doublons vérifiés sur les 5 raccourcis
+				for (int j = 0; j < 6; ++j) if (g_capture == elements[j]) k = j;
+				if ((k == 3 || k == 4 || k == 5) && vk == VK_DELETE && nouveau.mod == 0) nouveau = {0, 0};   // 3.8 / RC7 / 3.2 : Suppr = pas de touche
+				for (int j = 0; j < 6 && nouveau.vk; ++j)   // doublons vérifiés sur les 6 raccourcis
 					if (j != k && touches[j]->vk == nouveau.vk && touches[j]->mod == nouveau.mod) {
 						const char* autre = ""; char v[64]; unsigned long c = 0;
 						texteElement(elements[j], autre, v, sizeof(v), c);
@@ -6822,6 +6928,15 @@ namespace
 			return;
 		}
 
+		// 3.2 : couper / remettre la voix du coach
+		if (g_cfg.toucheCoach.vk && raccourciDeclenche(g_cfg.toucheCoach)) {
+			g_cfg.coachVoix = !g_cfg.coachVoix; ecrireIniInt("coach", "voix", g_cfg.coachVoix);
+#ifdef _WIN32
+			if (!g_cfg.coachVoix) voix::taire();
+#endif
+			afficherMessage(g_cfg.coachVoix ? L("VOIX DU COACH : OUI", "COACH VOICE: ON") : L("VOIX DU COACH : NON", "COACH VOICE: OFF"), SECONDAIRE, 2000);
+			return;
+		}
 		// 3.8 : fiche de réglage SetupPilot (5 par défaut ; le 5 du pavé numérique marche aussi)
 		if (g_cfg.toucheFiche.vk && (raccourciDeclenche(g_cfg.toucheFiche) ||
 		    (g_cfg.toucheFiche.vk == '5' && g_cfg.toucheFiche.mod == 0 && modsActuels() == 0 && vientDetreAppuyee(VK_NUMPAD5)))) {
@@ -7481,6 +7596,7 @@ namespace
 			g_enreg.fixerLigne(g_trajet.ligne());
 			journal("Fantômes : %d tour(s) chargé(s), meilleur %.1f s (%.0f m)", g_tours.nombre(), g_trajet.tourRef(), g_trajet.longueur());
 		}
+		chargerCoach();   // 3.2
 	}
 	void sauverTrajet()
 	{
@@ -7495,6 +7611,140 @@ namespace
 		}
 		if (n) journal("Fantômes : %d tour(s) enregistré(s) sur %d", n, g_tours.nombre());
 	}
+	// --- 3.2 : coach de pilotage ------------------------------------------------------------------
+	// Après 3 tours gardés, les virages de la piste sont repérés une fois (moyenne des tours) et numérotés.
+	// Après chaque tour, il compare le tour à ton meilleur, virage par virage, et donne UNE correction.
+	char g_coachL1[128] = "", g_coachL2[128] = "";
+	unsigned long long g_coachFin = 0;
+	unsigned long g_coachCouleur = 0;
+	void cheminCoach(char* buf, size_t taille)
+	{
+		char c[MAX_PATH]; cheminTrajet(c, sizeof(c));
+		const size_t n = strlen(c);
+		snprintf(buf, taille, "%.*s_coach.txt", static_cast<int>(n > 4 ? n - 4 : n), c);
+	}
+	void journalVoix(const char* m) { journal("%s", m); }
+	int langueVoix() { static const int C[6] = {0x40C, 0x409, 0xC0A, 0x410, 0x407, 0x416}; return C[std::clamp(g_langue, 0, 5)]; }
+	void direCoach(const char* phrase)
+	{
+#ifdef _WIN32
+		if (!g_cfg.coach || !g_cfg.coachVoix) return;
+		voix::demarrer(langueVoix(), journalVoix);
+		voix::volume(g_cfg.coachVolume);
+		voix::dire(phrase);
+#else
+		(void)phrase;
+#endif
+	}
+	void sauverCoach()
+	{
+		if (!g_dossier[0]) return;
+		char d[MAX_PATH]; snprintf(d, sizeof(d), "%s\\mxb_race_team_trajets", g_dossier); CreateDirectoryA(d, nullptr);
+		char c[MAX_PATH]; cheminCoach(c, sizeof(c));
+		coach::ecrire(c, g_virages, g_nbVirages, g_coachRef);
+	}
+	void chargerCoach()
+	{
+		g_nbVirages = 0; g_coachRef.pret = false; g_coachEnreg.vider(); g_coachFin = 0;
+		if (!g_dossier[0] || g_tours.nombre() == 0) return;   // pas de tours gardés : tout est à refaire
+		char c[MAX_PATH]; cheminCoach(c, sizeof(c));
+		if (coach::lire(c, g_virages, g_nbVirages, coach::MAX_VIRAGES, g_coachRef))
+			journal("Coach : %d virage(s), référence %.1f s", g_nbVirages, g_coachRef.pret ? g_coachRef.temps : 0.0f);
+	}
+	void oublierCoach() { g_nbVirages = 0; g_coachRef.pret = false; g_coachEnreg.vider(); }
+	// Repère (ou repère à nouveau) les virages d'après les tours gardés ; faux s'il en manque
+	bool reperesVirages()
+	{
+		if (g_tours.nombre() < 3) return false;
+		const fantomes::Trajet* p[fantomes::Bibliotheque::MAX]; int n = 0;
+		for (int k = 0; k < g_tours.nombre() && n < fantomes::Bibliotheque::MAX; ++k) if (g_tours.tour(k).pret()) p[n++] = &g_tours.tour(k);
+		if (n < 3) return false;
+		g_nbVirages = coach::detecter(p, n, g_virages, coach::MAX_VIRAGES);
+		journal("Coach : %d virage(s) repéré(s) d'après %d tours", g_nbVirages, n);
+		return g_nbVirages > 0;
+	}
+	void bandeauCoach(const char* l1, const char* l2, unsigned long couleur)
+	{
+		snprintf(g_coachL1, sizeof(g_coachL1), "%s", l1); snprintf(g_coachL2, sizeof(g_coachL2), "%s", l2 ? l2 : "");
+		g_coachCouleur = couleur; g_coachFin = GetTickCount64() + 7000;
+	}
+	const char* phraseCause(coach::Cause c)
+	{
+		switch (c) {
+		case coach::FREINE_TOT: return L("tu freines trop tôt", "you brake too early");
+		case coach::TROP_VITE: return L("tu rentres trop vite", "you go in too fast");
+		case coach::LENT_MILIEU: return L("trop lent au milieu", "too slow mid-corner");
+		case coach::GAZ_TARD: return L("tu remets les gaz trop tard", "you get on the throttle too late");
+		default: return L("tu perds du temps dans ce virage", "you lose time in this turn");
+		}
+	}
+	// Temps perdu dit à voix haute : « 3 dixièmes », « 1,2 seconde »
+	void dureeParlee(float s, char* buf, size_t n)
+	{
+		if (s < 0.95f) { const int d = std::max(1, static_cast<int>(s * 10.0f + 0.5f)); snprintf(buf, n, d > 1 ? L("%d dixièmes", "%d tenths") : L("%d dixième", "%d tenth"), d); }
+		else snprintf(buf, n, L("%.1f seconde", "%.1f second"), s);
+		if (g_langue == 0) for (char* q = buf; *q; ++q) if (*q == '.') *q = ',';
+	}
+	void annoncerCoach(const coach::Conseil& c, bool meilleur, float temps, float ecart)
+	{
+		char t[32]; tempsCourse(temps, t, sizeof(t));
+		if (c.virage < 0) {
+			if (!meilleur) return;   // rien d'utile à dire
+			char l2[96]; snprintf(l2, sizeof(l2), L("Meilleur tour : %s", "Best lap: %s"), t);
+			bandeauCoach(L("Bon tour !", "Good lap!"), l2, POSITIF);
+			direCoach(L("Meilleur tour, bravo.", "Best lap, well done."));
+			return;
+		}
+		char l1[128], l2[128], dit[64], voix[200];
+		snprintf(l1, sizeof(l1), L("Virage %d : %s", "Turn %d: %s"), c.virage + 1, phraseCause(c.cause));
+		dureeParlee(c.perte, dit, sizeof(dit));
+		if (c.cause == coach::FREINE_TOT && c.metres >= 5.0f)
+			snprintf(l2, sizeof(l2), L("%s perdu(s) · freine %d m plus tard", "%s lost · brake %d m later"), dit, static_cast<int>(c.metres + 0.5f));
+		else if (c.cause == coach::TROP_VITE && c.metres >= 5.0f)
+			snprintf(l2, sizeof(l2), L("%s perdu(s) · freine %d m plus tôt", "%s lost · brake %d m earlier"), dit, static_cast<int>(c.metres + 0.5f));
+		else snprintf(l2, sizeof(l2), L("%s perdu(s)", "%s lost"), dit);
+		if (meilleur) { const size_t k = strlen(l2); snprintf(l2 + k, sizeof(l2) - k, "%s", L(" · meilleur tour !", " · best lap!")); }
+		bandeauCoach(l1, l2, meilleur ? POSITIF : ACCENT);
+		snprintf(voix, sizeof(voix), L("Virage %d. %s, %s.", "Turn %d. %s, %s."), c.virage + 1, phraseCause(c.cause), dit);
+		direCoach(voix);
+		(void)ecart;
+	}
+	// Fin d'un tour (passage de la ligne)
+	void coachFinTour(int tempsMs, bool valide, bool premiere)
+	{
+		static coach::Tour tour;
+		const bool ok = g_cfg.coach && valide && !premiere && g_coachEnreg.finir(tempsMs / 1000.0f, tour);
+		g_coachEnreg.vider();
+		if (!ok) return;
+		if (g_nbVirages == 0) reperesVirages();
+		const bool meilleur = !g_coachRef.pret || tour.temps < g_coachRef.temps;
+		if (g_nbVirages == 0) {
+			char l2[64]; snprintf(l2, sizeof(l2), L("Tour de référence %d / 3", "Reference lap %d / 3"), std::min(3, std::max(1, g_tours.nombre())));
+			bandeauCoach(L("Coach : j'apprends la piste", "Coach: learning the track"), l2, SECONDAIRE);
+		} else if (g_coachRef.pret) {
+			const float mpc = g_trajet.pret() ? g_trajet.longueur() / coach::NB : 1.0f;
+			const coach::Conseil c = coach::analyser(g_coachRef, tour, g_virages, g_nbVirages, mpc, g_cfg.coachSeuil / 100.0f);
+			if (c.virage >= 0) journal("Coach : virage %d, cause %d, %.2f s perdue(s), %.0f m", c.virage + 1, c.cause, c.perte, c.metres);
+			annoncerCoach(c, meilleur, tour.temps, tour.temps - g_coachRef.temps);
+		} else {
+			char l2[64]; snprintf(l2, sizeof(l2), L("%d virages repérés", "%d turns found"), g_nbVirages);
+			bandeauCoach(L("Coach : piste apprise", "Coach: track learned"), l2, POSITIF);
+		}
+		if (meilleur) g_coachRef = tour;
+		sauverCoach();
+	}
+	void dessinerCoach()
+	{
+		if (!g_cfg.coach || GetTickCount64() >= g_coachFin || !g_coachL1[0]) return;
+		const float reste = static_cast<float>(g_coachFin - GetTickCount64()) / 1000.0f;
+		const float a = std::clamp(reste / 0.6f, 0.0f, 1.0f);
+		const float l = 0.36f, x = 0.5f - l / 2.0f, y = 0.17f, h = 0.072f;
+		rectangle(x, y, l, h, avecAlpha(0xFF181412, 0.86f * a));
+		rectangle(x, y, 0.004f, h, avecAlpha(g_coachCouleur, a));
+		texte(g_coachL1, x + 0.014f, y + 0.012f, 0.024f, 0, avecAlpha(0xFFFFFFFF, a), POLICE_GRASSE);
+		if (g_coachL2[0]) texte(g_coachL2, x + 0.014f, y + 0.043f, 0.018f, 0, avecAlpha(0xFFCCCCCC, a));
+	}
+
 	// Télémétrie : direction de la moto et échantillon de trajectoire
 	void suivreTrajet(float x, float y, float z, float lacet, float temps, float posBrute)
 	{
@@ -7509,6 +7759,10 @@ namespace
 			}
 		} else { g_xPrec = x; g_zPrec = z; g_precOk = true; }
 		if (g_debutTourTel >= 0.0f && g_vitesse > 2.0f) g_enreg.enregistrer(posBrute, x, y, z, temps - g_debutTourTel);
+		if (g_cfg.coach && g_debutTourTel >= 0.0f && g_enreg.ligne() >= 0.0f && posBrute >= 0.0f) {   // 3.2 : coach
+			const int c = std::min(coach::NB - 1, static_cast<int>(g_enreg.depuisLigne(posBrute) * coach::NB));
+			g_coachEnreg.enregistrer(c, temps - g_debutTourTel, g_vitesse, std::max(g_freinAvantTelemetry, g_freinArriereTelemetry * 0.7f), g_gazTelemetry);
+		}
 	}
 	void ligneTrajet(int tempsMs, bool valide)
 	{
@@ -7522,8 +7776,10 @@ namespace
 			journal("Fantômes : tour %.1f s gardé (n°%d, %d tour(s), meilleur %.1f s)", g_enreg.tourRef(), k + 1, g_tours.nombre(), g_trajet.tourRef());
 		} else if (ligneAvant >= 0.0f && g_enreg.ligne() != ligneAvant && g_tours.nombre() > 0) {
 			g_tours.vider(); g_trajet.vider();   // la ligne d'arrivée a changé : autre tracé
+			oublierCoach();
 			journal("Fantômes : la ligne a changé, tours oubliés");
 		}
+		coachFinTour(tempsMs, valide, premiere);   // 3.2
 		g_debutTourTel = g_tempsTel;
 	}
 	unsigned long couleurPilote(int i)   // couleurs d'équipe inventées (ABGR)
@@ -7954,6 +8210,9 @@ void Shutdown()
 		sauverMoto();
 		sauverPilote();   // 3.0 RC7
 		Lab_Shutdown();
+#ifdef _WIN32
+		voix::arreter();   // 3.2
+#endif
 		fermerPont();
 		ini_groupe::arreter();   // 3.1 : finir les écritures en arrière-plan avant de quitter
 		journal("Arrêt");
@@ -8844,6 +9103,7 @@ void Draw(int _iState, int* _piNumQuads, void** _ppQuad, int* _piNumString, void
 			g_ns = nsLab;
 		}
 		dessinerFantomes();   // 3.1 : fantômes, radar, alertes (sous les panneaux du HUD)
+		dessinerCoach();      // 3.2 : conseil du coach
 
 		if (g_cfg.afficherWidget || g_menuOuvert) {
 			// Bêta 3.1 : menu ouvert, un panneau qui chevauche le menu n'est pas dessiné (ses textes passaient au-dessus du menu)

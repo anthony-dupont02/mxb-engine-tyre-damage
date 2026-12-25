@@ -17,6 +17,7 @@ endif()
 add_library(mxb_casse SHARED
   src/casse.cpp
   src/rendu_fantomes_gl.cpp
+  src/voix.cpp
   src/degats.cpp
   src/degats.h
   src/embrayage.h
@@ -35,9 +36,9 @@ target_compile_definitions(mxb_casse PRIVATE LAB_EMBEDDED NOMINMAX)
 set_target_properties(mxb_casse PROPERTIES OUTPUT_NAME "mxb_engine_damage" SUFFIX ".dlo" PREFIX "")
 # casse.cpp est en UTF-8 ; le jeu affiche du CP1252.
 if(MSVC)
-  set_source_files_properties(src/casse.cpp src/rendu_fantomes_gl.cpp PROPERTIES COMPILE_OPTIONS "/execution-charset:windows-1252")
+  set_source_files_properties(src/casse.cpp src/rendu_fantomes_gl.cpp src/voix.cpp PROPERTIES COMPILE_OPTIONS "/execution-charset:windows-1252")
 else()
-  set_source_files_properties(src/casse.cpp src/rendu_fantomes_gl.cpp PROPERTIES COMPILE_OPTIONS "-finput-charset=UTF-8;-fexec-charset=CP1252")
+  set_source_files_properties(src/casse.cpp src/rendu_fantomes_gl.cpp src/voix.cpp PROPERTIES COMPILE_OPTIONS "-finput-charset=UTF-8;-fexec-charset=CP1252")
 endif()
 
 # --- Plugin d'entrée : manette virtuelle qui applique les dégâts -> mxb_casse.dli
@@ -54,7 +55,7 @@ set_target_properties(mxb_casse_manette PROPERTIES
   PREFIX ""
 )
 target_link_libraries(mxb_casse_manette PRIVATE shell32)
-target_link_libraries(mxb_casse PRIVATE winmm advapi32 opengl32 gdi32)
+target_link_libraries(mxb_casse PRIVATE winmm advapi32 opengl32 gdi32 ole32 sapi)
 
 if(MSVC)
   # SetupPilot utilise les fonctions C standard avec des longueurs bornées.
@@ -143,6 +144,8 @@ if(MXB_TESTS)
   add_executable(test_reperage mods/visual_damage/tests/test_reperage.cpp)
   target_include_directories(test_reperage PRIVATE mods/visual_damage/src)
   add_test(NAME visual_damage COMMAND test_reperage)
+  add_executable(test_coach tests/test_coach.cpp)
+  add_test(NAME coach COMMAND test_coach)
 
   add_executable(test_stp tests/setuppilot_t_stp.c src/setuppilot/stp.c)
   target_include_directories(test_stp PRIVATE src/setuppilot)
