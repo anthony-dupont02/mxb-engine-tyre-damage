@@ -4,6 +4,7 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Course hébergée : le mod voit lui-même tes passages de la ligne (le jeu ne signalait pas la fin du départ : tu passais de 1er à 21e avec un tour de retard) ; manche « temps + tours » (ex. 6 min + 2 tours) : le nombre de tours compte aussi le temps.
 - Primes de course plus grosses : une victoire rapporte 1000 crédits en Amateur, 2000 en Pro, 3500 en Élite (grille pleine ; jusqu'à +30 % pour une course longue). Primes de fin de championnat : 5000 / 3500 / 2500, multipliées par le niveau.
 - Course hébergée : les pilotes virtuels partent quand ta moto part de la grille (le jeu annonce la manche avant la chute de la grille, ils partaient trop tôt).
 - Nouveau : course hébergée. Multijoueur > créer une partie, seul : la course contre les pilotes virtuels (et la manche du championnat) se cale sur le jeu : grille préparée avant le départ, lancée quand la grille du jeu tombe, finie quand le jeu finit la manche (au temps ou aux tours). Ta qualif = ton meilleur tour de l'épreuve. Seul sur ta partie, la casse agit sur les commandes comme hors ligne.
@@ -230,6 +231,7 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Hosted race: the mod sees your line crossings itself (the game did not report the end of the start: you went from 1st to 21st one lap down); "time + laps" races (e.g. 6 min + 2 laps): the lap count includes the time part.
 - Bigger race prizes: a win pays 1000 credits in Amateur, 2000 in Pro, 3500 in Elite (full grid; up to +30 % for a long race). End-of-championship prizes: 5000 / 3500 / 2500, multiplied by the level.
 - Hosted race: the virtual riders start when your bike leaves the gate (the game announces the race before the gate drops, they started too early).
 - New: hosted race. Multiplayer > create a game, alone: the race against the virtual riders (and the championship round) follows the game: grid prepared before the start, started when the game's gate drops, finished when the game ends the race (by time or laps). Your qualifying = your best lap of the event. Alone on your game, damage acts on the controls as offline.

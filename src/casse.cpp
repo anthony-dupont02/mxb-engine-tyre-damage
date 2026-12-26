@@ -7462,6 +7462,8 @@ namespace
 	int g_sessionCourse = -1;                       // manche du jeu (6 ou 7) préparée
 	bool g_grilleJeu = false;                       // la course virtuelle suit la grille du jeu
 	bool g_attenteLancement = false;                // 3.2 : la manche du jeu a commencé, on attend que tu partes de la grille
+	bool g_lignesMaison = false;                    // 3.2 : passages de la ligne vus par le mod (le jeu ne compte pas le départ)
+	float g_fracAvant = -1.0f; int g_reculs = 0;
 	ULONGLONG g_debutAttente = 0, g_arretGrille = 0;
 	void preparerCourseHebergee(int session)
 	{
@@ -7474,8 +7476,9 @@ namespace
 			journal("Course hébergée : pas de temps de référence sur cette piste, course virtuelle impossible");
 			return;
 		}
+		// 3.2 : manche « temps + tours » (ex. 6 min + 2 tours) : les tours faits pendant le temps, puis les tours en plus
 		int tours = g_sessionTours;
-		if (tours <= 0 && g_sessionDuree > 0) tours = static_cast<int>(std::ceil(g_sessionDuree / 1000.0f / (ref * 1.05f))) + 1;   // manche au temps
+		if (g_sessionDuree > 0) tours += static_cast<int>(std::ceil(g_sessionDuree / 1000.0f / (ref * 1.05f)));
 		if (tours <= 0) tours = g_cfg.courseTours;
 		tours = std::clamp(tours, 1, course::MAX_TOURS);
 		g_courseCompte = true;
@@ -7513,16 +7516,31 @@ namespace
 		else if (g_vitesse > 1.5f && g_arretGrille && t - g_arretGrille >= 500) {   // arrêté au moins 0,5 s puis lancé : la grille est tombée
 			g_attenteLancement = false;
 			lancerDepartArrete(0.0f); g_course.avancer(0.3f);
+			g_lignesMaison = g_enreg.ligne() >= 0.0f; g_fracAvant = -1.0f; g_reculs = 0;
 			journal("Course hébergée : départ (ta moto part de la grille)");
 			return;
 		} else if (g_vitesse > 1.5f) g_arretGrille = 0;   // en mouvement (va vers la grille)
-		if (t - g_debutAttente > 60000) { g_attenteLancement = false; lancerDepartArrete(0.0f); journal("Course hébergée : départ sans arrêt sur la grille (1 min)"); }
+		if (t - g_debutAttente > 60000) { g_attenteLancement = false; lancerDepartArrete(0.0f); g_lignesMaison = g_enreg.ligne() >= 0.0f; g_fracAvant = -1.0f; g_reculs = 0; journal("Course hébergée : départ sans arrêt sur la grille (1 min)"); }
+	}
+	// 3.2 : en course hébergée, le mod voit lui-même tes passages de la ligne (fin du départ compris) :
+	// les tours de la course virtuelle suivent ceux du jeu. Une marche arrière sur la ligne ne compte pas.
+	void suivreLigneMaison()
+	{
+		if (!g_lignesMaison || g_course.etat() != course::Course::EN_COURSE || g_posPiste < 0.0f) return;
+		const float f = g_enreg.depuisLigne(g_posPiste);
+		if (g_fracAvant >= 0.0f) {
+			if (g_fracAvant > 0.8f && f < 0.2f && g_vitesse > 1.0f) {
+				if (g_reculs > 0) --g_reculs;
+				else { tourCourseVirtuelle(0, true); journal("Course hébergée : ligne passée (tour %d / %d)", g_course.tourJoueur(), g_course.nbTours()); }
+			} else if (g_fracAvant < 0.2f && f > 0.8f) ++g_reculs;
+		}
+		g_fracAvant = f;
 	}
 	void finJeu(bool annulee)
 	{
 		if (!g_grilleJeu) return;
 		g_grilleJeu = false;
-		g_attenteLancement = false;
+		g_attenteLancement = false; g_lignesMaison = false;
 		if (annulee) { g_course.arreter(); journal("Course hébergée : manche annulée"); return; }
 		if (g_course.etat() == course::Course::EN_COURSE) { g_course.terminer(); finCourseVirtuelle(); }
 	}
@@ -8397,7 +8415,7 @@ void EventInit(void* _pData, int _iDataSize)
 			chargerZone();           // 3.1 : zone de réparation
 			chargerTrajet();         // 3.1 : fantômes
 			listerPistes();          // 3.1 : calendrier du championnat
-			g_grilleJeu = false; g_sessionCourse = -1; g_sessionTours = 0; g_sessionDuree = 0;   // 3.2
+			g_grilleJeu = false; g_sessionCourse = -1; g_sessionTours = 0; g_sessionDuree = 0; g_lignesMaison = false;   // 3.2
 			if (g_surServeur.load() && g_nbAutresPilotes.load() == 0 && g_cfg.actif) {   // 3.2 : partie hébergée seul
 				char ent[80], sous[160]; g_courseCompte = true;
 				char cleP[128]; clePiste(cleP, sizeof(cleP));
@@ -8562,7 +8580,7 @@ void RunLap(void* _pData, int _iDataSize)
 		if (g_cfg.actif) {   // 3.1 : meilleur tour de la piste et course virtuelle
 			ligneTrajet(t.m_iLapTime, !t.m_iInvalid);   // 3.1 : fantômes
 			if (courseAutorisee()) noterTour(t.m_iLapTime, !t.m_iInvalid);
-			tourCourseVirtuelle(t.m_iLapTime, !t.m_iInvalid);
+			if (!g_lignesMaison) tourCourseVirtuelle(t.m_iLapTime, !t.m_iInvalid);   // 3.2 : en course hébergée, le mod voit lui-même la ligne
 		}
 		if (!g_cfg.economie || !g_cfg.actif) return;
 		if (t.m_iInvalid) return;
@@ -8784,6 +8802,7 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 		g_vitesse = d.m_fSpeedometer;
 		if (g_enMarche) suivreDepart();   // 3.1 : départ arrêté (panneaux 15 et 5)
 		if (g_enMarche) suivreLancement();   // 3.2 : départ de la grille du jeu
+		if (g_enMarche) suivreLigneMaison();   // 3.2 : passages de la ligne en course hébergée
 		e.rpm = d.m_iRPM;
 		e.limiteur = g_event.m_iLimiter;
 		e.tempMoteur = d.m_fEngineTemperature;
