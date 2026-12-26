@@ -241,6 +241,23 @@ namespace course
 			for (int i = 0; i < n; ++i) l[i].place = i + 1;
 			return n;
 		}
+		// 3.2 : classement en direct (joueur compris), trié : écart au joueur (s, < 0 = devant) et tours faits
+		struct Direct { int indice; float ecart; int tours; };   // indice = pilote virtuel (-1 = joueur)
+		int enDirect(Direct* d, int max) const
+		{
+			if ((m_etat != EN_COURSE && m_etat != TERMINEE) || max <= 0) return 0;
+			const float p = progression(), t = m_etat == TERMINEE ? m_tempsFinal : m_horloge;
+			int n = 0;
+			for (int i = 0; i < m_nb && n < max; ++i) {
+				const Pilote& q = m_pilotes[i];
+				const float e = m_premierPassage ? q.debut - m_debutPrevu : q.tempsA(p, m_nbTours) - t;
+				int tours = 0; for (int k = 1; k <= m_nbTours; ++k) if (q.debut + q.cumul[k] <= m_horloge) tours = k;
+				d[n++] = Direct{i, e, tours};
+			}
+			if (n < max) d[n++] = Direct{-1, 0.0f, m_premierPassage ? 0 : m_toursJoueur};
+			std::stable_sort(d, d + n, [](const Direct& a, const Direct& b) { return a.ecart < b.ecart; });
+			return n;
+		}
 		// Prime en crédits pour une place
 		int prime(int place) const
 		{

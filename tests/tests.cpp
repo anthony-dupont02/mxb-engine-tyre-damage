@@ -384,6 +384,12 @@ int main()
 		for (int k = 0; k < 150 * 10; ++k) c.avancer(0.1f);
 		VERIFIER(c.place() >= 10);
 		float e = 0.0f; VERIFIER(c.devant(&e) >= 0 && e > 0.0f);
+		{   // 3.2 : classement en direct (pour les autres plugins) : trié, le joueur dedans, à sa place
+			Course::Direct d[MAX_PILOTES + 1]; const int nd = c.enDirect(d, MAX_PILOTES + 1);
+			int ij = -1; for (int i = 0; i < nd; ++i) { if (d[i].indice < 0) ij = i; if (i) VERIFIER(d[i].ecart >= d[i - 1].ecart); }
+			VERIFIER(nd == 13 && ij + 1 == c.place());
+			Course vide; VERIFIER(vide.enDirect(d, MAX_PILOTES + 1) == 0);
+		}
 		Course r; r.preparer(8, NIVEAU_AMATEUR, 2, 100.0f, 3);
 		VERIFIER(r.etat() == Course::ATTENTE && r.ligne(0.0f) && r.etat() == Course::EN_COURSE);
 		for (int k = 0; k < 900; ++k) r.avancer(0.1f);        // 90 s : bien plus vite que le rythme amateur

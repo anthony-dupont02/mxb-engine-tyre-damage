@@ -4,6 +4,7 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Nouveau : le classement en direct de la course virtuelle est partagé avec les autres plugins (mémoire partagée en lecture seule, format libre MIT dans partage/), pour qu'un HUD comme MXBMRP3 puisse afficher les pilotes virtuels.
 - Course hébergée : le mod voit lui-même tes passages de la ligne (le jeu ne signalait pas la fin du départ : tu passais de 1er à 21e avec un tour de retard) ; manche « temps + tours » (ex. 6 min + 2 tours) : le nombre de tours compte aussi le temps.
 - Primes de course plus grosses : une victoire rapporte 1000 crédits en Amateur, 2000 en Pro, 3500 en Élite (grille pleine ; jusqu'à +30 % pour une course longue). Primes de fin de championnat : 5000 / 3500 / 2500, multipliées par le niveau.
 - Course hébergée : les pilotes virtuels partent quand ta moto part de la grille (le jeu annonce la manche avant la chute de la grille, ils partaient trop tôt).
@@ -231,6 +232,7 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- New: the live standings of the virtual race are shared with other plugins (read-only shared memory, MIT format in partage/), so a HUD such as MXBMRP3 can show the virtual riders.
 - Hosted race: the mod sees your line crossings itself (the game did not report the end of the start: you went from 1st to 21st one lap down); "time + laps" races (e.g. 6 min + 2 laps): the lap count includes the time part.
 - Bigger race prizes: a win pays 1000 credits in Amateur, 2000 in Pro, 3500 in Elite (full grid; up to +30 % for a long race). End-of-championship prizes: 5000 / 3500 / 2500, multiplied by the level.
 - Hosted race: the virtual riders start when your bike leaves the gate (the game announces the race before the gate drops, they started too early).

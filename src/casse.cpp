@@ -49,6 +49,7 @@
 #include "sponsors.h"          // 3.1 : contrats de sponsors
 #include "fantomes.h"          // 3.1 : fantômes des pilotes virtuels
 #include "coach.h"             // 3.2 : coach de pilotage
+#include "../partage/mxb_virtual_riders.h"   // 3.2 : pilotes virtuels partagés avec d'autres plugins (MIT)
 #ifdef _WIN32
 #include "rendu_fantomes_gl.h"   // 3.1 (test) : fantômes dans la 3D du jeu
 #include "voix.h"                // 3.2 : voix du coach
@@ -7908,6 +7909,40 @@ namespace
 		return C[i % 10];
 	}
 	int numeroPilote(int i) { return 2 + (i * 37 + 11) % 97; }
+	// 3.2 : classement en direct de la course virtuelle dans une mémoire partagée (lecture seule pour les
+	// autres plugins, par exemple le classement de MXBMRP3 ; format : partage/mxb_virtual_riders.h)
+	void publierRivaux()
+	{
+#ifdef _WIN32
+		static HANDLE s_h = nullptr; static MxbVirtualRiders* s_v = nullptr; static ULONGLONG s_prochain = 0; static bool s_echec = false;
+		const ULONGLONG t = GetTickCount64();
+		if (t < s_prochain || s_echec) return;
+		s_prochain = t + 100;
+		if (!s_v) {
+			s_h = CreateFileMappingA(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(MxbVirtualRiders), MXBVR_NAME);
+			if (!s_h) { s_echec = true; return; }
+			s_v = static_cast<MxbVirtualRiders*>(MapViewOfFile(s_h, FILE_MAP_WRITE, 0, 0, sizeof(MxbVirtualRiders)));
+			if (!s_v) { CloseHandle(s_h); s_h = nullptr; s_echec = true; return; }
+			memset(s_v, 0, sizeof(*s_v)); s_v->magic = MXBVR_MAGIC; s_v->version = MXBVR_VERSION;
+			journal("Pilotes virtuels partagés : %s", MXBVR_NAME);
+		}
+		static course::Course::Direct d[course::MAX_PILOTES + 1];
+		const int n = std::min(g_cfg.actif ? g_course.enDirect(d, course::MAX_PILOTES + 1) : 0, MXBVR_MAX);
+		volatile uint32_t* seq = &s_v->seq;
+		*seq = *seq + 1; MemoryBarrier();   // impair : écriture en cours
+		s_v->count = n; s_v->total_laps = g_course.nbTours();
+		s_v->race_time_ms = static_cast<int32_t>(g_course.horloge() * 1000.0f);
+		s_v->session = g_grilleJeu ? std::max(0, g_sessionCourse) : 0;
+		for (int k = 0; k < n; ++k) {
+			MxbVirtualRiderEntry& e = s_v->entries[k];
+			e.position = k + 1; e.laps = d[k].tours; e.gap_ms = static_cast<int32_t>(d[k].ecart * 1000.0f);
+			e.flags = (d[k].indice < 0 ? MXBVR_PLAYER : 0u) | (g_course.etat() == course::Course::TERMINEE || d[k].tours >= g_course.nbTours() ? MXBVR_FINISHED : 0u);
+			if (d[k].indice < 0) { e.race_num = std::max(0, g_monNumero); snprintf(e.name, sizeof(e.name), "%s", g_event.m_szRiderName[0] ? g_event.m_szRiderName : "Toi"); }
+			else { e.race_num = numeroPilote(d[k].indice); snprintf(e.name, sizeof(e.name), "%s", g_course.pilote(d[k].indice).nom); }
+		}
+		MemoryBarrier(); *seq = *seq + 1;   // pair : prêt
+#endif
+	}
 
 	struct Fantome { float prof, sx, sy, h, lean, alpha; int i, etat; float lat, profMoto, ecart, vitesse, face, wx, wy, wz, hm, dx, dz; bool grilleOuDepart; };
 	void quadFantome(float bx, float by, float h, float lean, unsigned long c)
@@ -8803,6 +8838,7 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 		if (g_enMarche) suivreDepart();   // 3.1 : départ arrêté (panneaux 15 et 5)
 		if (g_enMarche) suivreLancement();   // 3.2 : départ de la grille du jeu
 		if (g_enMarche) suivreLigneMaison();   // 3.2 : passages de la ligne en course hébergée
+		publierRivaux();                       // 3.2 : classement en direct pour les autres plugins
 		e.rpm = d.m_iRPM;
 		e.limiteur = g_event.m_iLimiter;
 		e.tempMoteur = d.m_fEngineTemperature;
