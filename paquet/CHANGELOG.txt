@@ -4,6 +4,7 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Fantômes sur la grille : rangés des deux côtés de toi, une place tous les 2 m (avant 1,1 m, ils se chevauchaient), bien droits ; en 3D, le dessin du pilote reste visible (couleur légère au lieu d'une silhouette unie).
 - Fantômes : deux pilotes au même endroit ne se superposent plus, ils s'écartent l'un de l'autre sur le côté (dépassements plus crédibles).
 - Coach : conseils dès le 2e tour sur une nouvelle piste (virages provisoires jusqu'au 3e tour), il parle aussi après le tour de référence et après un tour propre ; la voix est préparée dès le lancement du jeu (son nom est noté dans le journal).
 - Alerte « pilote à gauche / à droite » : coupée par défaut, réglable à part (CHAMPIONNAT > Alerte pilote à côté). Le radar reste.
@@ -225,6 +226,7 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Ghosts on the grid: lined up on both sides of you, one place every 2 m (was 1.1 m, they overlapped), upright; in 3D the rider drawing stays visible (light tint instead of a solid silhouette).
 - Ghosts: two riders at the same spot no longer overlap, they move apart sideways (more believable overtakes).
 - Coach: tips from the 2nd lap on a new track (provisional turns until the 3rd lap), it also speaks after the reference lap and after a clean lap; the voice is prepared when the game starts (its name is written in the log).
 - "Rider on your left / right" alert: off by default, separate setting (CHAMPIONSHIP > Rider-beside alert). The radar stays.

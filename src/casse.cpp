@@ -7828,6 +7828,13 @@ namespace
 		return e == course::Course::EN_COURSE || e == course::Course::GRILLE;
 	}
 	// Positions des pilotes virtuels (monde), écart en temps avec le joueur (s, > 0 = devant)
+	// 3.2 : couleur du pilote mélangée à du blanc (le dessin du pilote reste visible, pas une silhouette unie)
+	unsigned long teinteLegere(unsigned long c)
+	{
+		const unsigned long r = c & 0xFF, g = (c >> 8) & 0xFF, b = (c >> 16) & 0xFF;
+		auto m = [](unsigned long v) { return (v * 35 + 255 * 65) / 100; };
+		return (c & 0xFF000000UL) | m(r) | (m(g) << 8) | (m(b) << 16);
+	}
 	int placerFantomes(Fantome* f, int max, const fantomes::Camera& cam, const fantomes::Camera& moto)
 	{
 		const course::Course::Etat e = g_course.etat();
@@ -7859,8 +7866,12 @@ namespace
 			if (etat != 0) off = (i % 2 ? 2.8f : -2.8f);
 			x += dz * off; z -= dx * off;
 			if (grille && e == course::Course::GRILLE) {   // la grille : alignée sur la moto du joueur
+				// 3.2 : une place de grille fait ~2 m ; les pilotes se rangent des deux côtés de toi
+				const int rang = std::abs((p.grille > 0 ? p.grille : i + 1) - gj);
+				const int cote = (p.grille > 0 ? p.grille : i + 1) < gj ? -1 : 1;
+				const float og = 2.0f * static_cast<float>((rang + 1) / 2) * (rang % 2 ? cote : -cote);
 				const float s = std::sin(g_cap), c = std::cos(g_cap);
-				x = g_posX + c * off; z = g_posZ - s * off; y = g_posY;
+				x = g_posX + c * og; z = g_posZ - s * og; y = g_posY;
 			}
 			// Départ arrêté : la grille est souvent à côté du tracé du tour. Chacun part de sa place à côté
 			// de toi, tout droit, puis rejoint peu à peu la trajectoire (sur ~45 m).
@@ -7871,7 +7882,9 @@ namespace
 				const float d = s < 3.33f ? 3.0f * s * s : 33.3f + 20.0f * (s - 3.33f);   // 6 m/s², puis 20 m/s
 				const float w0 = std::clamp(d / 45.0f, 0.0f, 1.0f), w = w0 * w0 * (3.0f - 2.0f * w0);
 				if (w < 1.0f) {
-					const float sc = std::sin(g_depCap), cc = std::cos(g_depCap), og = 1.1f * static_cast<float>((p.grille > 0 ? p.grille : i + 1) - gj);
+					const int rang = std::abs((p.grille > 0 ? p.grille : i + 1) - gj), cote = (p.grille > 0 ? p.grille : i + 1) < gj ? -1 : 1;
+					const float og = 2.0f * static_cast<float>((rang + 1) / 2) * (rang % 2 ? cote : -cote);   // 3.2 : même rangement que sur la grille
+					const float sc = std::sin(g_depCap), cc = std::cos(g_depCap);
 					const float gx = g_depX + sc * d + cc * og, gz = g_depZ + cc * d - sc * og;
 					x = gx + (x - gx) * w; z = gz + (z - gz) * w; y = g_depY + (y - g_depY) * w;
 					depart = w < 0.5f;
@@ -7892,7 +7905,7 @@ namespace
 				float x1, y1, z1, dx1, dz1, x2, y2, z2, dx2, dz2;
 				tr.position(fr - 0.004f, x1, y1, z1, dx1, dz1); tr.position(fr + 0.004f, x2, y2, z2, dx2, dz2);
 				float vire = dx2 * dz1 - dz2 * dx1; if (g_cfg.fantomesMiroir) vire = -vire;
-				o.lean = etat ? 0.0f : std::clamp(vire * 2.5f, -0.45f, 0.45f);
+				o.lean = etat || grille || depart ? 0.0f : std::clamp(vire * 2.5f, -0.45f, 0.45f);   // 3.2 : droit sur la grille
 				o.hm = 1.75f * g_cfg.fantomesTaille / 100.0f * (0.96f + 0.02f * static_cast<float>(i % 5));   // hauteur en mètres (3D)
 				o.dx = depart ? std::sin(g_depCap) : dx; o.dz = depart ? std::cos(g_depCap) : dz;
 			}
@@ -7967,7 +7980,7 @@ namespace
 					rgl::Fantome& g = g3[n3++];
 					g.x = o.wx; g.y = o.wy - 0.55f + 0.08f * g_cfg.fantomesHaut; g.z = o.wz; g.h = o.hm;
 					g.dx = o.dx; g.dz = o.dz; g.vitesse = o.vitesse; g.graine = o.i;   // 3.1 : ombre au sol et terre projetée
-					g.lean = o.etat == 2 ? (o.i % 2 ? 1.35f : -1.35f) : o.lean; g.couleur = avecAlpha(couleurPilote(o.i), a);
+					g.lean = o.etat == 2 ? (o.i % 2 ? 1.35f : -1.35f) : o.lean; g.couleur = avecAlpha(teinteLegere(couleurPilote(o.i)), a);   // 3.2 : les couleurs de l'image restent visibles
 					// numéro dans le dos (de près)
 					float nx, ny, np;
 					if (o.etat != 2 && pr < 22.0f && fantomes::projeterGl(V, P, var, o.wx, o.wy - 0.55f + o.hm * 0.62f, o.wz, nx, ny, np)) {
