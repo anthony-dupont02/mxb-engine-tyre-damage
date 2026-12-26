@@ -4,6 +4,7 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Course hébergée : les pilotes virtuels partent quand ta moto part de la grille (le jeu annonce la manche avant la chute de la grille, ils partaient trop tôt).
 - Nouveau : course hébergée. Multijoueur > créer une partie, seul : la course contre les pilotes virtuels (et la manche du championnat) se cale sur le jeu : grille préparée avant le départ, lancée quand la grille du jeu tombe, finie quand le jeu finit la manche (au temps ou aux tours). Ta qualif = ton meilleur tour de l'épreuve. Seul sur ta partie, la casse agit sur les commandes comme hors ligne.
 - Fantômes coupés (réglage gardé dans CHAMPIONNAT, sur Non).
 - Fantômes sur la grille : rangés des deux côtés de toi, une place tous les 2 m (avant 1,1 m, ils se chevauchaient), bien droits ; en 3D, le dessin du pilote reste visible (couleur légère au lieu d'une silhouette unie).
@@ -228,6 +229,7 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Hosted race: the virtual riders start when your bike leaves the gate (the game announces the race before the gate drops, they started too early).
 - New: hosted race. Multiplayer > create a game, alone: the race against the virtual riders (and the championship round) follows the game: grid prepared before the start, started when the game's gate drops, finished when the game ends the race (by time or laps). Your qualifying = your best lap of the event. Alone on your game, damage acts on the controls as offline.
 - Ghosts turned off (setting kept in CHAMPIONSHIP, set to No).
 - Ghosts on the grid: lined up on both sides of you, one place every 2 m (was 1.1 m, they overlapped), upright; in 3D the rider drawing stays visible (light tint instead of a solid silhouette).

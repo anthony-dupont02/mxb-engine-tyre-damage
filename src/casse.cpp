@@ -7461,6 +7461,8 @@ namespace
 	int g_sessionTours = 0, g_sessionDuree = 0;   // RaceSession : tours et durée de la manche du jeu
 	int g_sessionCourse = -1;                       // manche du jeu (6 ou 7) préparée
 	bool g_grilleJeu = false;                       // la course virtuelle suit la grille du jeu
+	bool g_attenteLancement = false;                // 3.2 : la manche du jeu a commencé, on attend que tu partes de la grille
+	ULONGLONG g_debutAttente = 0, g_arretGrille = 0;
 	void preparerCourseHebergee(int session)
 	{
 		if (!g_cfg.actif || !partieSolo()) return;
@@ -7493,16 +7495,34 @@ namespace
 		afficherTitre(session == 7 ? L("MANCHE 2", "RACE 2") : L("MANCHE 1", "RACE 1"), sous, ACCENT, 8000);
 		journal("Course hébergée : manche %d du jeu, %d pilotes virtuels, %d tours, référence %.2f s, grille P%d%s", session - 5, g_course.nbPilotes(), g_course.nbTours(), ref, g_course.grilleJoueur(), g_courseCompte ? "" : " (hors championnat)");
 	}
+	// 3.2 : le jeu dit « manche en cours » un peu avant la chute de la grille : le vrai départ, c'est
+	// quand ta moto part de la grille (arrêtée puis lancée). Les pilotes virtuels partent avec toi
+	// (0,3 s de réaction). Sans départ franc dans la minute, la course part quand même.
 	void departJeu()
 	{
-		if (!g_grilleJeu || g_course.etat() != course::Course::GRILLE) return;
-		lancerDepartArrete(0.0f);
-		journal("Course hébergée : la grille du jeu est tombée");
+		if (!g_grilleJeu || g_course.etat() != course::Course::GRILLE || g_attenteLancement) return;
+		g_attenteLancement = true; g_debutAttente = GetTickCount64(); g_arretGrille = 0;
+		journal("Course hébergée : manche en cours, départ à la chute de la grille");
+	}
+	void suivreLancement()
+	{
+		if (!g_attenteLancement) return;
+		if (!g_grilleJeu || g_course.etat() != course::Course::GRILLE) { g_attenteLancement = false; return; }
+		const ULONGLONG t = GetTickCount64();
+		if (g_vitesse < 0.5f) { if (!g_arretGrille) g_arretGrille = t; }
+		else if (g_vitesse > 1.5f && g_arretGrille && t - g_arretGrille >= 500) {   // arrêté au moins 0,5 s puis lancé : la grille est tombée
+			g_attenteLancement = false;
+			lancerDepartArrete(0.0f); g_course.avancer(0.3f);
+			journal("Course hébergée : départ (ta moto part de la grille)");
+			return;
+		} else if (g_vitesse > 1.5f) g_arretGrille = 0;   // en mouvement (va vers la grille)
+		if (t - g_debutAttente > 60000) { g_attenteLancement = false; lancerDepartArrete(0.0f); journal("Course hébergée : départ sans arrêt sur la grille (1 min)"); }
 	}
 	void finJeu(bool annulee)
 	{
 		if (!g_grilleJeu) return;
 		g_grilleJeu = false;
+		g_attenteLancement = false;
 		if (annulee) { g_course.arreter(); journal("Course hébergée : manche annulée"); return; }
 		if (g_course.etat() == course::Course::EN_COURSE) { g_course.terminer(); finCourseVirtuelle(); }
 	}
@@ -8763,6 +8783,7 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 		if (g_enMarche) g_course.avancer(dtCommandes);   // 3.1 : horloge de la course virtuelle (pas en pause)
 		g_vitesse = d.m_fSpeedometer;
 		if (g_enMarche) suivreDepart();   // 3.1 : départ arrêté (panneaux 15 et 5)
+		if (g_enMarche) suivreLancement();   // 3.2 : départ de la grille du jeu
 		e.rpm = d.m_iRPM;
 		e.limiteur = g_event.m_iLimiter;
 		e.tempMoteur = d.m_fEngineTemperature;

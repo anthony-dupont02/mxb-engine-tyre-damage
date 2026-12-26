@@ -1535,7 +1535,10 @@ int main(){
         assert(g_grilleJeu && g_course.etat() == course::Course::GRILLE && g_course.nbTours() == 3);
         g_vitesse = 0.0f; suivreDepart(); assert(g_course.etat() == course::Course::GRILLE);   // pas de panneaux du mod
         st.m_iSessionState = 16; RaceSessionState(&st, sizeof(st));
-        assert(g_course.etat() == course::Course::EN_COURSE);
+        assert(g_course.etat() == course::Course::GRILLE && g_attenteLancement);   // pas encore : la grille n'est pas tombée
+        g_vitesse = 0.0f; suivreLancement(); assert(g_course.etat() == course::Course::GRILLE);
+        g_arretGrille = GetTickCount64() - 1000; g_vitesse = 3.0f; suivreLancement();   // arrêté 1 s puis lancé
+        assert(g_course.etat() == course::Course::EN_COURSE && !g_attenteLancement);
         for (int k = 0; k < 50; ++k) g_course.avancer(0.1f);
         tourCourseVirtuelle(5000, true);   // fin du départ (première ligne)
         for (int tour = 0; tour < 3; ++tour) { for (int k = 0; k < 590; ++k) g_course.avancer(0.1f); tourCourseVirtuelle(59000, true); }
@@ -1544,6 +1547,7 @@ int main(){
         st.m_iSessionState = 256; st.m_iSession = 7; rs.m_iSession = 7; rs.m_iSessionNumLaps = 5; RaceSession(&rs, sizeof(rs)); RaceSessionState(&st, sizeof(st));
         assert(g_course.etat() == course::Course::GRILLE);
         st.m_iSessionState = 16; RaceSessionState(&st, sizeof(st));
+        g_arretGrille = GetTickCount64() - 1000; g_vitesse = 3.0f; suivreLancement(); assert(g_course.etat() == course::Course::EN_COURSE);
         for (int k = 0; k < 50; ++k) g_course.avancer(0.1f);
         tourCourseVirtuelle(5000, true);
         for (int k = 0; k < 600; ++k) g_course.avancer(0.1f); tourCourseVirtuelle(60000, true);
