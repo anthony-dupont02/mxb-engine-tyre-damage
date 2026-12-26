@@ -156,6 +156,18 @@ namespace course
 			m_debutPrevu = m_horloge + LANCEMENT + f * m_ref * 1.02f;
 			m_premierPassage = true; m_holeshot = false; m_annonceHoleshot = false;
 		}
+		// 3.2 : course hébergée : le jeu dit que la course est finie (au temps, ou le joueur a fini ses tours
+		// dans le jeu). Si le joueur a bouclé moins de tours que prévu, tout le monde est classé sur ces tours.
+		void terminer()
+		{
+			if (m_etat != EN_COURSE) return;
+			const int faits = m_premierPassage ? 0 : m_toursJoueur;
+			if (faits < m_nbTours) {
+				m_nbTours = std::max(1, faits);
+				if (faits == 0) { m_toursJoueur = 0; }   // pas un tour bouclé : classé d'après le départ
+			}
+			m_toursJoueur = m_nbTours; m_tempsFinal = m_horloge; m_etat = TERMINEE; m_premierPassage = false;
+		}
 		bool qualif() const { return m_qualif; }
 		bool arrete() const { return m_arrete; }
 		int grilleJoueur() const { return m_grilleJoueur; }

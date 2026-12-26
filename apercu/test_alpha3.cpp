@@ -897,7 +897,8 @@ int main(){
         assert(autresPilotes() == 0 && effetsActifs());                          // l'autre pilote est parti
         RaceAddEntry(&autre, sizeof(autre)); assert(!effetsActifs());
         RaceDeinit(); assert(autresPilotes() == 0 && effetsActifs());            // fin de l'épreuve
-        g_surServeur = true; assert(enLigne() && !effetsActifs() && MxbCasse_Boutons(0) == 0);   // seul sur un serveur (nom de serveur)
+        g_surServeur = true; assert(enLigne() && partieSolo() && effetsActifs());   // 3.2 : seul sur sa partie hébergée : comme hors ligne
+        RaceAddEntry(&autre, sizeof(autre)); assert(!partieSolo() && !effetsActifs() && MxbCasse_Boutons(0) == 0); RaceRemoveEntry(&r, sizeof(r));
         g_cfg.effetsEnLigne = true; assert(effetsActifs()); g_cfg.effetsEnLigne = false;
         g_surServeur = false; assert(effetsActifs());
         publier(1.0f, 0.0f, 1, 1.0f);
@@ -1525,6 +1526,34 @@ int main(){
         dessinerFantomes(); assert(g_nq == 0);
         g_nbAutresPilotes = 0; g_course.arreter(); g_cfg.fantomes = 1;
         std::cout << "OK: ghosts (line learnt on 2 laps, drawn, radar, nothing online).\n";
+    }
+    {   // 3.2 : partie hébergée seul : la course virtuelle suit la grille et les tours du jeu
+        RaceDeinit(); g_surServeur = true; g_cfg.actif = true; g_meilleurTour = 60.0f; g_champ.arreter();
+        assert(partieSolo() && courseAutorisee());
+        SPluginsRaceSession_t rs{}; rs.m_iSession = 6; rs.m_iSessionNumLaps = 3; RaceSession(&rs, sizeof(rs));
+        SPluginsRaceSessionState_t st{}; st.m_iSession = 6; st.m_iSessionState = 256; RaceSessionState(&st, sizeof(st));
+        assert(g_grilleJeu && g_course.etat() == course::Course::GRILLE && g_course.nbTours() == 3);
+        g_vitesse = 0.0f; suivreDepart(); assert(g_course.etat() == course::Course::GRILLE);   // pas de panneaux du mod
+        st.m_iSessionState = 16; RaceSessionState(&st, sizeof(st));
+        assert(g_course.etat() == course::Course::EN_COURSE);
+        for (int k = 0; k < 50; ++k) g_course.avancer(0.1f);
+        tourCourseVirtuelle(5000, true);   // fin du départ (première ligne)
+        for (int tour = 0; tour < 3; ++tour) { for (int k = 0; k < 590; ++k) g_course.avancer(0.1f); tourCourseVirtuelle(59000, true); }
+        assert(g_course.etat() == course::Course::TERMINEE && g_placeCourse >= 1 && g_placeCourse <= g_course.nbPilotes() + 1);
+        // manche au temps finie par le jeu avant les tours prévus : classés sur les tours faits
+        st.m_iSessionState = 256; st.m_iSession = 7; rs.m_iSession = 7; rs.m_iSessionNumLaps = 5; RaceSession(&rs, sizeof(rs)); RaceSessionState(&st, sizeof(st));
+        assert(g_course.etat() == course::Course::GRILLE);
+        st.m_iSessionState = 16; RaceSessionState(&st, sizeof(st));
+        for (int k = 0; k < 50; ++k) g_course.avancer(0.1f);
+        tourCourseVirtuelle(5000, true);
+        for (int k = 0; k < 600; ++k) g_course.avancer(0.1f); tourCourseVirtuelle(60000, true);
+        st.m_iSessionState = 512; RaceSessionState(&st, sizeof(st));
+        assert(g_course.etat() == course::Course::TERMINEE && g_course.nbTours() == 1 && !g_grilleJeu);
+        // annulée
+        st.m_iSession = 6; st.m_iSessionState = 256; RaceSessionState(&st, sizeof(st)); st.m_iSessionState = 2048; RaceSessionState(&st, sizeof(st));
+        assert(g_course.etat() == course::Course::ARRET);
+        g_surServeur = false; g_course.arreter(); g_grilleJeu = false;
+        std::cout << "OK: hosted solo race follows the game's gate and laps.\n";
     }
     {   // 3.0 RC6 : chaque onglet tient au-dessus des boutons avec les nouvelles lignes
         for (int o = 1; o < NB_ONGLETS; ++o) {

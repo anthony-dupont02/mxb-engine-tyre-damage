@@ -637,9 +637,13 @@ namespace
 	const char* const NOMS_TERRAINS[2][NB_TERRAINS] = {{"Normal", "Sable", "Boue", "Sol dur", "Supercross"},
 	                                                   {"Normal", "Sand", "Mud", "Hard pack", "Supercross"}};   // message « en ligne » déjà montré pour cette épreuve
 	bool enLigne() { return g_surServeur.load() || g_nbAutresPilotes.load() > 0; }
+	// 3.2 : partie hébergée où tu es seul (Multijoueur > créer une partie) : la vraie grille du jeu,
+	// la course virtuelle et le championnat comme hors ligne, la casse agit sur les commandes
+	bool partieSolo() { return g_surServeur.load() && g_nbAutresPilotes.load() == 0; }
+	bool courseAutorisee() { return !enLigne() || partieSolo(); }
 	// 3.0 : la casse agit-elle sur les commandes ? Hors ligne : selon "Casse sur gaz / frein / direction".
 	// En ligne : seulement si le joueur l'a autorisé ("En ligne : casse sur les commandes").
-	bool effetsActifs() { return g_cfg.effetsCommandes && (g_cfg.effetsEnLigne || !enLigne()); }
+	bool effetsActifs() { return g_cfg.effetsCommandes && (g_cfg.effetsEnLigne || courseAutorisee()); }   // 3.2 : seul sur sa partie = comme hors ligne
 
 	void publier(float facteur, float decalage, int valide, float frein = 1.0f, float vibG = 0.0f, float vibD = 0.0f)
 	{
@@ -851,7 +855,12 @@ namespace
 		g_cfg.coachVolume = std::clamp(static_cast<int>(GetPrivateProfileIntA("coach", "volume", 80, chemin)), 0, 100);
 		g_cfg.coachSeuil  = std::clamp(static_cast<int>(GetPrivateProfileIntA("coach", "seuil", 15, chemin)), 5, 100);
 		g_cfg.alerteCote     = GetPrivateProfileIntA("fantomes", "alerte_cote", 0, chemin) != 0;   // 3.2 : coupée par défaut
-		g_cfg.fantomes       = std::clamp(static_cast<int>(GetPrivateProfileIntA("fantomes", "actif", 1, chemin)), 0, 1);   // 3.1
+		g_cfg.fantomes       = std::clamp(static_cast<int>(GetPrivateProfileIntA("fantomes", "actif", 0, chemin)), 0, 1);   // 3.1 ; 3.2 : coupés par défaut
+		if (GetPrivateProfileIntA("fantomes", "version", 0, chemin) < 32) {   // 3.2 : on abandonne les fantômes (une fois ; le réglage reste)
+			g_cfg.fantomes = 0;
+			WritePrivateProfileStringA("fantomes", "actif", "0", chemin);
+			WritePrivateProfileStringA("fantomes", "version", "32", chemin);
+		}
 		g_cfg.fantomesDist   = std::clamp(static_cast<int>(GetPrivateProfileIntA("fantomes", "distance", 60, chemin)), 20, 150);
 		g_cfg.fantomesVue    = std::clamp(static_cast<int>(GetPrivateProfileIntA("fantomes", "vue", 0, chemin)), 0, 1);
 		g_cfg.radar          = std::clamp(static_cast<int>(GetPrivateProfileIntA("fantomes", "radar", 1, chemin)), 0, 1);
@@ -7251,7 +7260,7 @@ namespace
 	void preparerCourseVirtuelle(bool force = false)
 	{
 		g_toursDepuisDepart = 0;
-		if ((!g_cfg.courseVirtuelle && !force) || !g_cfg.actif || enLigne()) { g_course.arreter(); return; }
+		if ((!g_cfg.courseVirtuelle && !force) || !g_cfg.actif || !courseAutorisee()) { g_course.arreter(); return; }
 		if (g_course.etat() == course::Course::EN_COURSE) return;
 		if (g_course.etat() == course::Course::QUALIF || g_course.etat() == course::Course::GRILLE) { annoncerEtape(); return; }   // 3.1 : on reprend où on en était
 		g_courseCompte = true;
@@ -7329,13 +7338,13 @@ namespace
 		g_nbClassementCourse = g_course.classement(g_classementCourse, course::MAX_PILOTES + 1);
 		g_placeCourse = g_course.place();
 		for (int i = 0; i < g_nbClassementCourse; ++i) if (g_classementCourse[i].joueur) g_placeCourse = g_classementCourse[i].place;
-		g_primeCourse = g_cfg.economie && !enLigne() ? g_course.prime(g_placeCourse) : 0;
+		g_primeCourse = g_cfg.economie && courseAutorisee() ? g_course.prime(g_placeCourse) : 0;
 		if (g_primeCourse > 0) { gagnerCredits(g_primeCourse); sauverPortefeuille(); }
 		g_finClassementCourse = GetTickCount64() + 25000;
 		primeSponsor(g_sponsor.finCourse(g_placeCourse));   // 3.1
 		char msg[96];
 		snprintf(msg, sizeof(msg), L("ARRIVÉE : %de SUR %d", "FINISH: P%d OF %d"), g_placeCourse, g_course.nbPilotes() + 1);
-		if (g_champ.enCours() && !enLigne() && g_courseCompte) {   // 3.1 : la course compte comme une manche
+		if (g_champ.enCours() && courseAutorisee() && g_courseCompte) {   // 3.1 : la course compte comme une manche
 			const int pts = g_champ.compter(g_classementCourse, g_nbClassementCourse);
 			if (g_equipe.c.actif() && g_cfg.economie) {   // 3.1 : salaire de l'équipe à chaque manche
 				gagnerCredits(g_equipe.c.salaire());
@@ -7445,8 +7454,61 @@ namespace
 		if (penalite > 0.0f) afficherMessage(L("DÉPART ANTICIPÉ : +5 S", "JUMP START: +5 S"), NEGATIF, 3500);
 		journal("Course virtuelle : départ arrêté (%.0f %% du tour avant la ligne, pénalité %.0f s)", fraction * 100.0f, penalite);
 	}
+	// --- 3.2 : course hébergée seul : la vraie grille du jeu -------------------------------------
+	// Multijoueur > créer une partie, seul : le jeu fait les essais, la grille, le départ et les tours.
+	// La course virtuelle (et la manche du championnat) se cale dessus : préparée au tour de
+	// reconnaissance / avant le départ, lancée quand la grille du jeu tombe, finie quand le jeu finit.
+	int g_sessionTours = 0, g_sessionDuree = 0;   // RaceSession : tours et durée de la manche du jeu
+	int g_sessionCourse = -1;                       // manche du jeu (6 ou 7) préparée
+	bool g_grilleJeu = false;                       // la course virtuelle suit la grille du jeu
+	void preparerCourseHebergee(int session)
+	{
+		if (!g_cfg.actif || !partieSolo()) return;
+		const course::Course::Etat e = g_course.etat();
+		if (g_sessionCourse == session && g_grilleJeu && (e == course::Course::GRILLE || e == course::Course::EN_COURSE)) return;
+		const float ref = g_meilleurTour > 5.0f ? g_meilleurTour : (g_trajet.pret() ? g_trajet.tourRef() : 0.0f);
+		if (ref <= 5.0f) {
+			afficherTitre(L("COURSE HÉBERGÉE", "HOSTED RACE"), L("Fais d'abord un tour en essais : les pilotes virtuels ont besoin de ton temps", "Do one practice lap first: the virtual riders need your lap time"), ATTENTION, 9000);
+			journal("Course hébergée : pas de temps de référence sur cette piste, course virtuelle impossible");
+			return;
+		}
+		int tours = g_sessionTours;
+		if (tours <= 0 && g_sessionDuree > 0) tours = static_cast<int>(std::ceil(g_sessionDuree / 1000.0f / (ref * 1.05f))) + 1;   // manche au temps
+		if (tours <= 0) tours = g_cfg.courseTours;
+		tours = std::clamp(tours, 1, course::MAX_TOURS);
+		g_courseCompte = true;
+		char cleP[128]; clePiste(cleP, sizeof(cleP));
+		if (CALENDRIER && g_champ.enCours() && !g_cal.accepte(g_champ.courue, cleP)) g_courseCompte = false;
+		const uint32_t graine = static_cast<uint32_t>(GetTickCount64());
+		if (g_champ.enCours() && g_courseCompte) g_course.preparer(g_champ.nb, g_champ.niveau, tours, ref, graine, g_champ.graine, true, true);
+		else g_course.preparer(g_cfg.coursePilotes, g_cfg.courseNiveau, tours, ref, graine, 0, true, true);
+		g_toursDepuisDepart = 5;
+		g_course.ligne(ref);   // qualif = ton meilleur tour de l'épreuve ; la grille des pilotes virtuels suit
+		g_sessionCourse = session; g_grilleJeu = true; g_question = false;
+		char ent[80], sous[128];
+		if (g_champ.enCours() && g_courseCompte) enteteManche(ent, sizeof(ent));
+		else snprintf(ent, sizeof(ent), "%s", L("COURSE CONTRE LES PILOTES VIRTUELS", "RACE AGAINST THE VIRTUAL RIDERS"));
+		snprintf(sous, sizeof(sous), L("%s  ·  P%d sur %d  ·  %d tours  ·  départ par la grille du jeu", "%s  ·  P%d of %d  ·  %d laps  ·  start from the game's gate"),
+		         ent, g_course.grilleJoueur(), g_course.nbPilotes() + 1, g_course.nbTours());
+		afficherTitre(session == 7 ? L("MANCHE 2", "RACE 2") : L("MANCHE 1", "RACE 1"), sous, ACCENT, 8000);
+		journal("Course hébergée : manche %d du jeu, %d pilotes virtuels, %d tours, référence %.2f s, grille P%d%s", session - 5, g_course.nbPilotes(), g_course.nbTours(), ref, g_course.grilleJoueur(), g_courseCompte ? "" : " (hors championnat)");
+	}
+	void departJeu()
+	{
+		if (!g_grilleJeu || g_course.etat() != course::Course::GRILLE) return;
+		lancerDepartArrete(0.0f);
+		journal("Course hébergée : la grille du jeu est tombée");
+	}
+	void finJeu(bool annulee)
+	{
+		if (!g_grilleJeu) return;
+		g_grilleJeu = false;
+		if (annulee) { g_course.arreter(); journal("Course hébergée : manche annulée"); return; }
+		if (g_course.etat() == course::Course::EN_COURSE) { g_course.terminer(); finCourseVirtuelle(); }
+	}
 	void suivreDepart()
 	{
+		if (g_grilleJeu) return;   // 3.2 : c'est la grille du jeu qui donne le départ
 		if (g_course.etat() != course::Course::GRILLE || !g_enPiste) { g_depPhase = 0; g_depArret = 0; return; }
 		const ULONGLONG t = GetTickCount64();
 		const bool arrete = g_vitesse < 0.3f, bouge = g_vitesse > 1.0f;
@@ -7476,7 +7538,7 @@ namespace
 			texte(L("GO !", "GO!"), 0.5f, 0.13f, 4.0f * fs, 1, POSITIF, POLICE_TITRE);
 			return;
 		}
-		if (g_course.etat() != course::Course::GRILLE) return;
+		if (g_course.etat() != course::Course::GRILLE || g_grilleJeu) return;   // 3.2 : pas de panneaux 15 / 5 sur la grille du jeu
 		char b[64];
 		if (g_depPhase == 0) {
 			const float l = 0.30f, h = 0.050f, x = 0.5f - l / 2.0f, y = 0.012f;
@@ -8315,6 +8377,18 @@ void EventInit(void* _pData, int _iDataSize)
 			chargerZone();           // 3.1 : zone de réparation
 			chargerTrajet();         // 3.1 : fantômes
 			listerPistes();          // 3.1 : calendrier du championnat
+			g_grilleJeu = false; g_sessionCourse = -1; g_sessionTours = 0; g_sessionDuree = 0;   // 3.2
+			if (g_surServeur.load() && g_nbAutresPilotes.load() == 0 && g_cfg.actif) {   // 3.2 : partie hébergée seul
+				char ent[80], sous[160]; g_courseCompte = true;
+				char cleP[128]; clePiste(cleP, sizeof(cleP));
+				if (CALENDRIER && g_champ.enCours() && !g_cal.accepte(g_champ.courue, cleP)) g_courseCompte = false;
+				enteteManche(ent, sizeof(ent));
+				const float ref = g_meilleurTour > 5.0f ? g_meilleurTour : (g_trajet.pret() ? g_trajet.tourRef() : 0.0f);
+				if (ref > 5.0f) snprintf(sous, sizeof(sous), L("%s  ·  les pilotes virtuels courent avec toi dès la grille du jeu", "%s  ·  the virtual riders race with you from the game's gate"), ent);
+				else snprintf(sous, sizeof(sous), L("%s  ·  fais un tour en essais, puis la course", "%s  ·  do one practice lap, then the race"), ent);
+				afficherTitre(g_champ.enCours() && g_courseCompte ? L("CHAMPIONNAT", "CHAMPIONSHIP") : L("COURSE HÉBERGÉE", "HOSTED RACE"), sous, ACCENT, 9000);
+				journal("Partie hébergée seul : course virtuelle sur la grille du jeu (référence %.2f s)", ref);
+			}
 		}
 		chargerMoto();
 		ecrireEtatGarage();   // 3.0 RC7 : état des pièces pour le Garage du jeu
@@ -8408,7 +8482,7 @@ void RunDeinit()
 		if (g_bilan.temps > 5.0f) journalBilan("Bilan de la sortie");
 		pauseCourseVirtuelle();   // 3.1 : le stand ne fait plus abandonner la course
 		sauverTrajet();           // 3.1 : fantômes
-		if (g_cfg.actif && g_bilan.temps >= 120.0f && !enLigne())   // 3.1 : contrat de sponsor
+		if (g_cfg.actif && g_bilan.temps >= 120.0f && courseAutorisee())   // 3.1 : contrat de sponsor
 			primeSponsor(g_sponsor.finSortie(g_bilan.distance / 1000.0f, g_modele.moteurCasse(), g_bilan.crevaisons, g_bilan.chutes,
 			                                  g_terrain == TERRAIN_SABLE || g_terrain == TERRAIN_BOUE));
 		sauverMoto();
@@ -8467,7 +8541,7 @@ void RunLap(void* _pData, int _iDataSize)
 		memcpy(&t, _pData, sizeof(t));
 		if (g_cfg.actif) {   // 3.1 : meilleur tour de la piste et course virtuelle
 			ligneTrajet(t.m_iLapTime, !t.m_iInvalid);   // 3.1 : fantômes
-			if (!enLigne()) noterTour(t.m_iLapTime, !t.m_iInvalid);
+			if (courseAutorisee()) noterTour(t.m_iLapTime, !t.m_iInvalid);
 			tourCourseVirtuelle(t.m_iLapTime, !t.m_iInvalid);
 		}
 		if (!g_cfg.economie || !g_cfg.actif) return;
@@ -8482,12 +8556,29 @@ void RunLap(void* _pData, int _iDataSize)
 }
 
 // Fin de course : le bilan de la manche s'affiche 20 s
+// 3.2 : tours et durée de la manche (pour caler la course virtuelle sur la partie hébergée)
+void RaceSession(void* _pData, int _iDataSize)
+{
+	try {
+		if (!_pData || _iDataSize < static_cast<int>(sizeof(SPluginsRaceSession_t))) return;
+		SPluginsRaceSession_t s; memcpy(&s, _pData, sizeof(s));
+		g_sessionTours = std::max(0, s.m_iSessionNumLaps); g_sessionDuree = std::max(0, s.m_iSessionLength);
+		if (s.m_iSession == 6 || s.m_iSession == 7) journal("Séance du jeu : manche %d, %d tour(s), %d min", s.m_iSession - 5, g_sessionTours, g_sessionDuree / 60000);
+	} catch (...) {}
+}
 void RaceSessionState(void* _pData, int _iDataSize)
 {
 	try {
 		if (!_pData || _iDataSize < static_cast<int>(sizeof(SPluginsRaceSessionState_t))) return;
 		SPluginsRaceSessionState_t s;
 		memcpy(&s, _pData, sizeof(s));
+		if ((s.m_iSession == 6 || s.m_iSession == 7) && partieSolo()) {   // 3.2 : course hébergée seul
+			if (s.m_iSessionLength > 0) g_sessionDuree = s.m_iSessionLength;
+			if (s.m_iSessionState & 2048) finJeu(true);
+			else if (s.m_iSessionState & (512 | 32)) finJeu(false);
+			else if (s.m_iSessionState & (64 | 256)) preparerCourseHebergee(s.m_iSession);
+			else if (s.m_iSessionState & 16) { preparerCourseHebergee(s.m_iSession); departJeu(); }
+		}
 		if ((s.m_iSessionState & (16 | 256)) && s.m_iSession == g_derniereSessionClassement) g_derniereSessionClassement = -1;   // Bêta 3.1 : la manche recommence
 		if ((s.m_iSessionState & 512) && g_cfg.actif && g_enPiste && g_bilan.temps > 30.0f && !g_finPanneauBilan) {
 			gagnerCredits(GAIN_COURSE);
@@ -8596,6 +8687,7 @@ void RaceClassification(void* _pData, int _iDataSize, void* _pArray, int _iElemS
 		memcpy(&c, _pData, sizeof(c));
 		if ((c.m_iSession != 6 && c.m_iSession != 7) || !(c.m_iSessionState & 512)) return;   // manche 1 ou 2, terminée
 		if (g_derniereSessionClassement == c.m_iSession) return;                                 // déjà compté
+		if (partieSolo()) { finJeu(false); g_derniereSessionClassement = c.m_iSession; return; }   // 3.2 : seul : c'est la course virtuelle qui classe
 		const int moi = monNumeroCourse();
 		if (moi < 0) return;
 		const auto* base = static_cast<const unsigned char*>(_pArray);
