@@ -11,7 +11,7 @@ namespace champ
 {
 	constexpr int NB_CHOIX = 6;
 	constexpr int MANCHES[NB_CHOIX] = {0, 4, 6, 8, 10, 12};
-	constexpr int PRIME_FIN[3] = {1500, 1000, 700};
+	constexpr int PRIME_FIN[3] = {5000, 3500, 2500};   // 3.2 : x3,3 ; multipliée par le niveau (Pro x2, Élite x3,5)
 	constexpr int MAX = course::MAX_PILOTES + 1;
 
 	inline int pointsPlace(int place)
@@ -77,7 +77,7 @@ namespace champ
 			for (int i = 0; i < n; ++i) if (r[i].indice == nb) return i + 1;
 			return n;
 		}
-		int primeFin() const { if (!fini()) return 0; const int r = rangJoueur(); return r <= 3 ? PRIME_FIN[r - 1] : 0; }
+		int primeFin() const { if (!fini()) return 0; const int r = rangJoueur(); return r <= 3 ? static_cast<int>(std::lround(PRIME_FIN[r - 1] * course::PRIME_NIVEAU[std::clamp(niveau, 0, course::NB_NIVEAUX - 1)])) : 0; }
 		// Nom du pilote virtuel k (le même que dans les courses du championnat)
 		const char* nom(int k) const
 		{

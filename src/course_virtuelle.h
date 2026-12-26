@@ -22,10 +22,10 @@ namespace course
 	// Rythme du plus rapide et du plus lent, en multiple du tour de référence
 	constexpr float RYTHME_MIN[NB_NIVEAUX] = {1.02f, 0.99f, 0.96f};
 	constexpr float RYTHME_MAX[NB_NIVEAUX] = {1.15f, 1.09f, 1.04f};
-	constexpr float PRIME_NIVEAU[NB_NIVEAUX] = {1.0f, 1.5f, 2.0f};
+	constexpr float PRIME_NIVEAU[NB_NIVEAUX] = {1.0f, 2.0f, 3.5f};   // 3.2 : Amateur 1000, Pro 2000, Élite 3500 pour une victoire
 	constexpr float DECALAGE_PLACE = 0.25f;   // 3.1 : retard au départ par place sur la grille (s)
 	constexpr float LANCEMENT = 1.0f;         // 3.1 : temps perdu à démarrer arrêté (s)
-	constexpr int PRIME_PLACE[MAX_PILOTES + 1] = {300, 240, 200, 170, 150, 130, 110, 95, 80, 70, 60, 50, 45, 40, 35, 30, 25, 20, 15, 10, 5};
+	constexpr int PRIME_PLACE[MAX_PILOTES + 1] = {1000, 800, 660, 560, 500, 430, 370, 320, 270, 230, 200, 170, 150, 130, 115, 100, 85, 70, 55, 40, 25};   // 3.2 : x3,3
 
 	inline const char* nomPilote(int i)
 	{
@@ -245,8 +245,9 @@ namespace course
 		int prime(int place) const
 		{
 			const int p = std::clamp(place, 1, MAX_PILOTES + 1) - 1;
-			const float taille = std::clamp(static_cast<float>(m_nb) / 12.0f, 0.5f, 1.5f);
-			const float longueur = std::clamp(static_cast<float>(m_nbTours) / 8.0f, 0.5f, 1.5f);
+			// 3.2 : grille pleine (12 pilotes ou plus) = prime entière ; course longue : jusqu'à +30 %
+			const float taille = std::clamp(static_cast<float>(m_nb) / 12.0f, 0.5f, 1.0f);
+			const float longueur = std::clamp(static_cast<float>(m_nbTours) / 5.0f, 1.0f, 1.3f);
 			return static_cast<int>(std::lround(PRIME_PLACE[p] * PRIME_NIVEAU[m_niveau] * taille * longueur));
 		}
 

@@ -656,7 +656,7 @@ int main()
 		for (int i = 0; i < 6; ++i) l[i].place = i + 1;
 		l[6].place = 7;   // 7e : 14 points
 		VERIFIER(c.compter(l, 7) == 14 && c.fini() && c.points[0] == 47 && c.points[6] == 39);
-		VERIFIER(c.rangJoueur() == 3 && c.primeFin() == champ::PRIME_FIN[2]);   // 47, 42, puis toi (39)
+		VERIFIER(c.rangJoueur() == 3 && c.primeFin() == static_cast<int>(std::lround(champ::PRIME_FIN[2] * course::PRIME_NIVEAU[c.niveau])));   // 47, 42, puis toi (39)
 		VERIFIER(c.compter(l, 7) == -1 && c.courue == 2);   // fini : plus rien ne compte
 		champ::Rang r[champ::MAX]; VERIFIER(c.classement(r) == 7 && r[0].indice == 0 && r[1].indice == 1 && r[2].indice == 6);
 		c.arreter(); VERIFIER(!c.actif() && c.primeFin() == 0);
