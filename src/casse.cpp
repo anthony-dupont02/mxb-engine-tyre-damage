@@ -8637,6 +8637,15 @@ void RaceSession(void* _pData, int _iDataSize)
 		SPluginsRaceSession_t s; memcpy(&s, _pData, sizeof(s));
 		g_sessionTours = std::max(0, s.m_iSessionNumLaps); g_sessionDuree = std::max(0, s.m_iSessionLength);
 		if (s.m_iSession == 6 || s.m_iSession == 7) journal("Séance du jeu : manche %d, %d tour(s), %d min", s.m_iSession - 5, g_sessionTours, g_sessionDuree / 60000);
+		else {
+			journal("Séance du jeu : %d (hors course), %d tour(s), %d min", s.m_iSession, g_sessionTours, g_sessionDuree / 60000);
+			static int dejaDit = -1;   // 3.2 : en essais seul, on dit quand la course virtuelle partira
+			if (s.m_iSession > 0 && s.m_iSession != dejaDit && partieSolo() && g_cfg.actif) {
+				dejaDit = s.m_iSession;
+				afficherTitre(L("ESSAIS", "PRACTICE"), L("les pilotes virtuels arrivent à la Course 1 du jeu : passe à la course quand tu es prêt",
+					"the virtual riders join at the game's Race 1: go to the race when you are ready"), SECONDAIRE, 8000);
+			}
+		}
 	} catch (...) {}
 }
 void RaceSessionState(void* _pData, int _iDataSize)
