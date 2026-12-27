@@ -28,6 +28,9 @@ namespace champ
 		uint32_t graine = 1;
 		int points[MAX] = {};   // points[nb] = joueur
 		int placeManche[40] = {};   // place du joueur à chaque manche (0 = pas courue)
+		int blessure[MAX] = {};     // 3.2 : manches qu'un pilote virtuel doit encore manquer (blessé)
+		float forme[MAX] = {};      // 3.2 : forme d'un pilote virtuel, -1 (en crise) à +1 (en feu)
+		int abandons[MAX] = {};     // 3.2 : abandons dans la saison
 
 		bool actif() const { return manches > 0; }
 		bool enCours() const { return manches > 0 && courue < manches; }
@@ -41,21 +44,41 @@ namespace champ
 			graine = g ? g : 1;
 			for (int& p : points) p = 0;
 			for (int& p : placeManche) p = 0;
+			raz3_2();
 		}
-		void arreter() { manches = 0; courue = 0; for (int& p : points) p = 0; for (int& p : placeManche) p = 0; victoires = podiums = 0; }
+		void arreter() { manches = 0; courue = 0; for (int& p : points) p = 0; for (int& p : placeManche) p = 0; victoires = podiums = 0; raz3_2(); }
+		void raz3_2() { for (int& b : blessure) b = 0; for (float& f : forme) f = 0.0f; for (int& a : abandons) a = 0; }
+		bool absent(int k) const { return k >= 0 && k < nb && blessure[k] > 0; }
 
 		// Compte une manche à partir du classement de la course. Retourne les points du joueur, -1 sans championnat.
 		int compter(const course::Ligne* l, int n)
 		{
 			if (!enCours()) return -1;
 			int pj = 0;
+			bool etaitAbsent[MAX] = {};
+			for (int k = 0; k < nb; ++k) etaitAbsent[k] = blessure[k] > 0;
 			for (int i = 0; i < n; ++i) {
 				const int k = l[i].joueur ? nb : l[i].indice;
 				if (k < 0 || k > nb) continue;
+				if (!l[i].joueur && (etaitAbsent[k] || l[i].abandon)) {   // 3.2 : remplaçant ou abandon : pas de points
+					if (!etaitAbsent[k]) {
+						++abandons[k];
+						forme[k] = std::max(-1.0f, forme[k] - 0.3f);
+						if (l[i].blessure > 0) blessure[k] = l[i].blessure + 1;   // +1 : décompté juste en dessous
+					}
+					continue;
+				}
 				const int pts = pointsPlace(l[i].place);
 				points[k] += pts;
 				if (l[i].joueur) { pj = pts; if (courue < 40) placeManche[courue] = l[i].place; if (l[i].place == 1) ++victoires; if (l[i].place <= 3) ++podiums; }
+				else {   // 3.2 : la forme suit les résultats et revient doucement vers 0
+					float f = forme[k] * 0.7f;
+					if (l[i].place <= 3) f += 0.25f; else if (l[i].place <= n / 2) f += 0.08f; else f -= 0.08f;
+					forme[k] = std::clamp(f, -1.0f, 1.0f);
+				}
 			}
+			for (int k = 0; k < nb; ++k)
+				if (blessure[k] > 0) { --blessure[k]; if (blessure[k] == 0 && etaitAbsent[k]) forme[k] = -0.4f; }   // retour de blessure : en manque de rythme
 			++courue;
 			return pj;
 		}

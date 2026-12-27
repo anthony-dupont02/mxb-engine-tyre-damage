@@ -668,6 +668,55 @@ int main()
 		c.arreter(); VERIFIER(!c.actif() && c.primeFin() == 0);
 		printf("Championnat virtuel : OK\n");
 	}
+	// 21g2. 3.2 : abandons, blessures et forme des pilotes virtuels
+	{
+		using namespace course;
+		// Sur beaucoup de courses : quelques abandons, une partie blessés, jamais devant le joueur une fois arrêtés
+		int courses = 0, abandons = 0, blesses = 0;
+		for (uint32_t g = 1; g <= 400; ++g) {
+			Course c; c.preparer(20, NIVEAU_PRO, 5, 90.0f, g, 0, false, false);
+			++courses; abandons += c.nbAbandons();
+			for (int i = 0; i < c.nbPilotes(); ++i) {
+				const Pilote& p = c.pilote(i);
+				if (!p.abandonTour) continue;
+				VERIFIER(p.abandonTour >= 1 && p.abandonTour <= 5 && p.blessure >= 0 && p.blessure <= 3);
+				if (p.blessure) ++blesses;
+				VERIFIER(p.tempsA(5.0f, 5) > TEMPS_ABANDON);   // il n'arrive jamais
+				Ligne l[MAX_PILOTES + 1]; const int n = c.classement(l, MAX_PILOTES + 1);
+				for (int k = 0; k < n; ++k) if (l[k].indice == i) { VERIFIER(l[k].abandon && l[k].blessure == p.blessure); }
+				for (int k = 1; k < n; ++k) VERIFIER(l[k - 1].abandon <= l[k].abandon);   // les abandons en dernier
+			}
+		}
+		const float parCourse = static_cast<float>(abandons) / courses;
+		VERIFIER(parCourse > 0.15f && parCourse < 1.0f);           // environ un abandon toutes les 2 ou 3 courses à 20 pilotes
+		VERIFIER(blesses > 0 && blesses < abandons);
+		// Pas d'abandon -> classement inchangé (pas de drapeau)
+		Course d; d.preparer(6, NIVEAU_PRO, 3, 90.0f, 7, 0);
+		// Championnat : un abandon ne marque pas, une blessure fait manquer des manches (remplaçant sans points)
+		champ::Championnat c;
+		c.demarrer(4, 6, NIVEAU_PRO, 1234);
+		Ligne l[7];
+		for (int i = 0; i < 6; ++i) l[i] = Ligne{i + 2, c.nom(i), 0.0f, false, i};
+		l[6] = Ligne{1, nullptr, 0.0f, true};
+		l[5].abandon = true; l[5].blessure = 2;   // le pilote 5 abandonne, blessé 2 manches
+		VERIFIER(c.compter(l, 7) == 25 && c.points[5] == 0 && c.abandons[5] == 1 && c.blessure[5] == 2 && c.absent(5));
+		VERIFIER(c.forme[5] < 0.0f && c.forme[0] > 0.0f);   // podium : en forme
+		// Manche 2 : le 5 est absent ; son remplaçant (même indice) gagne : pas de points
+		Course r; r.preparer(6, NIVEAU_PRO, 3, 90.0f, 3, c.graine, false, false, c.blessure, c.forme);
+		VERIFIER(r.remplacant(5) && strcmp(r.pilote(5).nom, c.nom(5)) != 0 && !r.remplacant(0));
+		Ligne m[7];
+		m[0] = Ligne{1, r.pilote(5).nom, 0.0f, false, 5, false, 0, true};
+		for (int i = 0; i < 5; ++i) m[i + 1] = Ligne{i + 2, c.nom(i), 0.0f, false, i};
+		m[6] = Ligne{7, nullptr, 0.0f, true};
+		c.compter(m, 7);
+		VERIFIER(c.points[5] == 0 && c.blessure[5] == 1 && c.abandons[5] == 1);
+		c.compter(m, 7);
+		VERIFIER(c.points[5] == 0 && c.blessure[5] == 0 && !c.absent(5) && std::fabs(c.forme[5] + 0.4f) < 1e-4f);   // de retour, en manque de rythme
+		Course s2; s2.preparer(6, NIVEAU_PRO, 3, 90.0f, 3, c.graine, false, false, c.blessure, c.forme);
+		VERIFIER(!s2.remplacant(5) && !strcmp(s2.pilote(5).nom, c.nom(5)));
+		c.arreter(); VERIFIER(c.blessure[5] == 0 && c.forme[5] == 0.0f && c.abandons[5] == 0);
+		printf("Abandons et blessures des pilotes virtuels : OK\n");
+	}
 	// 21f. 3.1 : contrats de sponsors
 	{
 		using namespace sponsors;

@@ -25,6 +25,11 @@ namespace course
 	constexpr float PRIME_NIVEAU[NB_NIVEAUX] = {1.0f, 2.0f, 3.5f};   // 3.2 : Amateur 1000, Pro 2000, Élite 3500 pour une victoire
 	constexpr float DECALAGE_PLACE = 0.25f;   // 3.1 : retard au départ par place sur la grille (s)
 	constexpr float LANCEMENT = 1.0f;         // 3.1 : temps perdu à démarrer arrêté (s)
+	// 3.2 : abandons et blessures des pilotes virtuels
+	constexpr float ABANDON_SUR_CHUTE = 0.25f;   // une chute sur 4 finit en abandon
+	constexpr float BLESSURE_SUR_ABANDON = 0.4f; // un abandon sur 2,5 finit en blessure (1 à 3 manches)
+	constexpr float FORME_EFFET = 0.006f;        // forme +1 = 0,6 % plus vite au tour
+	constexpr float TEMPS_ABANDON = 1.0e6f;      // temps d'un pilote qui a abandonné (jamais devant)
 	constexpr int PRIME_PLACE[MAX_PILOTES + 1] = {1000, 800, 660, 560, 500, 430, 370, 320, 270, 230, 200, 170, 150, 130, 115, 100, 85, 70, 55, 40, 25};   // 3.2 : x3,3
 
 	inline const char* nomPilote(int i)
@@ -57,11 +62,17 @@ namespace course
 		float debut = 0.0f;             // 3.1 : temps du départ au premier passage de la ligne (grille, départ arrêté)
 		float qualif = 0.0f;            // 3.1 : chrono de qualification (s)
 		int grille = 0;                 // 3.1 : place sur la grille (1 = pole), 0 = pas de grille
+		int abandonTour = 0;            // 3.2 : abandon pendant ce tour (1 = premier tour), 0 = va au bout
+		float tAbandon = 0.0f;          // 3.2 : moment de l'abandon depuis son départ (s)
+		int blessure = 0;               // 3.2 : manches manquées après cette course (0 = pas blessé)
+		bool remplacant = false;        // 3.2 : remplace un pilote blessé du championnat
 		// Temps (depuis le départ) pour atteindre la progression p (en tours)
 		float tempsA(float p, int nbTours) const
 		{
 			if (p <= 0.0f) return debut;
-			return debut + tempsTours(p, nbTours);
+			const float r = tempsTours(p, nbTours);
+			if (abandonTour > 0 && r > tAbandon) return debut + TEMPS_ABANDON + p;   // 3.2 : arrêté sur la piste
+			return debut + r;
 		}
 		float tempsTours(float p, int nbTours) const
 		{
@@ -71,7 +82,7 @@ namespace course
 		}
 	};
 
-	struct Ligne { int place; const char* nom; float temps; bool joueur; int indice = -1; };   // indice = pilote virtuel (-1 = joueur)
+	struct Ligne { int place; const char* nom; float temps; bool joueur; int indice = -1; bool abandon = false; int blessure = 0; bool remplacant = false; };   // indice = pilote virtuel (-1 = joueur)
 
 	// Ordre des noms tiré d'une graine (championnat : mêmes rivaux à chaque manche)
 	inline void ordreNoms(uint32_t graine, int ordre[30])
@@ -90,8 +101,13 @@ namespace course
 		// graineGrille != 0 : noms et rythmes fixés par cette graine (championnat), seuls les tours changent.
 		// 3.1 : qualif = un tour chrono fixe la grille ; arrete = départ arrêté (demarrerArrete)
 		void preparer(int nbPilotes, int niveau, int nbTours, float refTour, uint32_t graine, uint32_t graineGrille = 0,
-		              bool qualif = false, bool arrete = false)
+		              bool qualif = false, bool arrete = false, const int* absents = nullptr, const float* forme = nullptr)
 		{
+			// 3.2 : championnat : absents[i] > 0 = pilote blessé, remplacé ; forme[i] = -1..1
+			for (int i = 0; i < MAX_PILOTES; ++i) {
+				m_absent[i] = absents && absents[i] > 0;
+				m_forme[i] = forme && std::isfinite(forme[i]) ? std::clamp(forme[i], -1.0f, 1.0f) : 0.0f;
+			}
 			m_qualif = qualif; m_arrete = arrete; m_grilleJoueur = 0; m_qualifJoueur = 0.0f;
 			m_premierPassage = false; m_holeshot = false; m_annonceHoleshot = false; m_penalite = 0.0f;
 			m_graineGrille = graineGrille;
@@ -235,7 +251,13 @@ namespace course
 		int classement(Ligne* l, int max) const
 		{
 			int n = 0;
-			for (int i = 0; i < m_nb && n < max; ++i) l[n++] = Ligne{0, m_pilotes[i].nom, m_pilotes[i].debut + m_pilotes[i].cumul[m_nbTours], false, i};
+			for (int i = 0; i < m_nb && n < max; ++i) {
+				const Pilote& q = m_pilotes[i];
+				const bool ab = q.abandonTour > 0 && q.abandonTour <= m_nbTours;
+				// 3.2 : un abandon est classé derrière ceux qui finissent, d'après les tours faits
+				const float t = ab ? TEMPS_ABANDON + 1000.0f * (m_nbTours - q.abandonTour) + q.tAbandon : q.debut + q.cumul[m_nbTours];
+				l[n++] = Ligne{0, q.nom, t, false, i, ab, ab ? q.blessure : 0, q.remplacant};
+			}
 			if (n < max) l[n++] = Ligne{0, nullptr, m_tempsFinal, true};
 			std::sort(l, l + n, [](const Ligne& a, const Ligne& b) { return a.temps < b.temps; });
 			for (int i = 0; i < n; ++i) l[i].place = i + 1;
@@ -258,6 +280,15 @@ namespace course
 			std::stable_sort(d, d + n, [](const Direct& a, const Direct& b) { return a.ecart < b.ecart; });
 			return n;
 		}
+		// 3.2 : le pilote i a-t-il déjà abandonné (en course) ?
+		bool aAbandonne(int i) const
+		{
+			if (i < 0 || i >= m_nb || (m_etat != EN_COURSE && m_etat != TERMINEE)) return false;
+			const Pilote& q = m_pilotes[i];
+			return q.abandonTour > 0 && q.abandonTour <= m_nbTours && m_horloge >= q.debut + q.tAbandon;
+		}
+		bool remplacant(int i) const { return i >= 0 && i < m_nb && m_pilotes[i].remplacant; }
+		int nbAbandons() const { int a = 0; for (int i = 0; i < m_nb; ++i) if (m_pilotes[i].abandonTour > 0 && m_pilotes[i].abandonTour <= m_nbTours) ++a; return a; }
 		// Prime en crédits pour une place
 		int prime(int place) const
 		{
@@ -324,19 +355,34 @@ namespace course
 			const float lo = RYTHME_MIN[m_niveau], hi = RYTHME_MAX[m_niveau];
 			for (int i = 0; i < m_nb; ++i) {
 				Pilote& p = m_pilotes[i];
-				snprintf(p.nom, sizeof(p.nom), "%s", nomPilote(ordre[i]));
+				p.remplacant = m_absent[i];
+				if (p.remplacant) snprintf(p.nom, sizeof(p.nom), "%s", nomPilote(ordre[std::min(29, MAX_PILOTES + (i % (30 - MAX_PILOTES)))]));   // 3.2 : remplaçant
+				else snprintf(p.nom, sizeof(p.nom), "%s", nomPilote(ordre[i]));
 				const float u = m_nb > 1 ? static_cast<float>(i) / (m_nb - 1) : 0.5f;
 				p.rythme = m_ref * (lo + (hi - lo) * u) * (1.0f + 0.005f * (m_graineGrille ? hg.normal() : h.normal()));
+				if (p.remplacant) p.rythme *= 1.02f;                     // un remplaçant va un peu moins vite
+				else p.rythme *= 1.0f - FORME_EFFET * m_forme[i];        // 3.2 : forme du championnat
 				p.incidents = 0; p.cumul[0] = 0.0f; p.debut = 0.0f; p.qualif = 0.0f; p.grille = 0;
+				p.abandonTour = 0; p.tAbandon = 0.0f; p.blessure = 0;
 				for (int k = 0; k < m_nbTours; ++k) {
 					float t = p.rythme * (1.0f + 0.012f * h.normal());
 					if (k == 0) { const float lent = 1.5f + 2.0f * h(); if (!m_arrete) t += lent; }   // départ lancé : premier tour un peu plus lent
 					const float r = h();
-					if (r < 0.015f) { t += 10.0f + 8.0f * h(); ++p.incidents; }         // chute
+					if (r < 0.015f) {   // chute
+						t += 10.0f + 8.0f * h(); ++p.incidents;
+						const float a = h(), b = h();   // 3.2 : abandon, parfois blessé
+						if (!p.abandonTour && a < ABANDON_SUR_CHUTE) {
+							p.abandonTour = k + 1;
+							p.tAbandon = p.cumul[k] + (0.2f + 0.6f * b) * p.rythme;
+							if (b < BLESSURE_SUR_ABANDON) { const float g = h(); p.blessure = g < 0.5f ? 1 : g < 0.85f ? 2 : 3; }
+						}
+					}
 					else if (r < 0.065f) { t += 2.0f + 4.0f * h(); ++p.incidents; }     // faute
 					p.tours[k] = std::max(t, m_ref * 0.9f);
 					p.cumul[k + 1] = p.cumul[k] + p.tours[k];
 				}
+				if (p.abandonTour)   // 3.2 : après l'abandon, il n'avance plus (jamais devant le joueur)
+					for (int k = p.abandonTour; k <= m_nbTours; ++k) p.cumul[k] = TEMPS_ABANDON + k;
 			}
 		}
 		int voisin(bool avant, float* ecart) const
@@ -358,6 +404,8 @@ namespace course
 		float m_ref = 0.0f, m_horloge = 0.0f, m_tempsLigne = 0.0f, m_tempsFinal = 0.0f, m_fracJoueur = -1.0f;
 		bool m_qualif = false, m_arrete = false, m_premierPassage = false, m_holeshot = false, m_annonceHoleshot = false;   // 3.1
 		int m_grilleJoueur = 0;
+		bool m_absent[MAX_PILOTES] = {};   // 3.2
+		float m_forme[MAX_PILOTES] = {};   // 3.2
 		float m_qualifJoueur = 0.0f, m_debutPrevu = 0.0f, m_penalite = 0.0f;
 	};
 }

@@ -4,6 +4,7 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Championnat : les pilotes virtuels peuvent abandonner sur une grosse chute (message en course, « Abandon » au classement, pas de points). Certains se blessent et manquent 1 à 3 manches : un remplaçant prend leur place sans marquer de points. Chaque pilote a une forme qui suit ses résultats (« en forme », « en crise » au classement général). Les absents sont annoncés au début de la manche, et dans le panneau du menu du jeu.
 - Partie hébergée seul : en essais, un titre dit que les pilotes virtuels arrivent à la Course 1 du jeu (avant, rien ne s'affichait et on ne savait pas combien on était), dès l'arrivée sur la piste.
 - Nouveau : le classement en direct de la course virtuelle est partagé avec les autres plugins (mémoire partagée en lecture seule, format libre MIT dans partage/), pour qu'un HUD comme MXBMRP3 puisse afficher les pilotes virtuels.
 - Course hébergée : le mod voit lui-même tes passages de la ligne (le jeu ne signalait pas la fin du départ : tu passais de 1er à 21e avec un tour de retard) ; manche « temps + tours » (ex. 6 min + 2 tours) : le nombre de tours compte aussi le temps.
@@ -233,6 +234,7 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Championship: virtual riders can retire after a big crash (message during the race, "DNF" in the results, no points). Some get injured and miss 1 to 3 rounds: a fill-in rider takes their place without scoring. Each rider has a form that follows their results ("on form", "struggling" in the standings). Riders who are out are announced at the start of the round, and in the game menu panel.
 - Hosted solo game: in practice, a title says the virtual riders join at the game's Race 1 (before, nothing showed and you could not tell how many riders there were), right when you join the track.
 - New: the live standings of the virtual race are shared with other plugins (read-only shared memory, MIT format in partage/), so a HUD such as MXBMRP3 can show the virtual riders.
 - Hosted race: the mod sees your line crossings itself (the game did not report the end of the start: you went from 1st to 21st one lap down); "time + laps" races (e.g. 6 min + 2 laps): the lap count includes the time part.

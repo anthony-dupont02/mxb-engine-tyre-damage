@@ -1756,6 +1756,18 @@ namespace
 			pts[0] = '\0';
 			for (int k = 0; k < std::min(g_champ.manches, 40); ++k) { char b[16]; snprintf(b, sizeof(b), k ? ",%d" : "%d", g_champ.placeManche[k]); strncat(pts, b, sizeof(pts) - strlen(pts) - 1); }
 			WritePrivateProfileStringA("championnat_virtuel", "places", pts, chemin);
+			{   // 3.2 : blessures, forme et abandons des pilotes virtuels
+				char bl[256] = "", fo[256] = "", ab[256] = "";
+				for (int k = 0; k < g_champ.nb; ++k) {
+					char b[16];
+					snprintf(b, sizeof(b), k ? ",%d" : "%d", g_champ.blessure[k]); strncat(bl, b, sizeof(bl) - strlen(bl) - 1);
+					snprintf(b, sizeof(b), k ? ",%d" : "%d", static_cast<int>(std::lround(g_champ.forme[k] * 100.0f))); strncat(fo, b, sizeof(fo) - strlen(fo) - 1);
+					snprintf(b, sizeof(b), k ? ",%d" : "%d", g_champ.abandons[k]); strncat(ab, b, sizeof(ab) - strlen(ab) - 1);
+				}
+				WritePrivateProfileStringA("championnat_virtuel", "blessures", bl, chemin);
+				WritePrivateProfileStringA("championnat_virtuel", "forme", fo, chemin);
+				WritePrivateProfileStringA("championnat_virtuel", "abandons", ab, chemin);
+			}
 			WritePrivateProfileStringA("championnat_virtuel", "calendrier", g_cal.pistes ? "1" : "0", chemin);
 			snprintf(v, sizeof(v), "%d", g_budgetChoix); WritePrivateProfileStringA("championnat_virtuel", "budget", v, chemin);
 			WritePrivateProfileStringA("championnat_virtuel", "budget_verse", g_budgetVerse ? "1" : "0", chemin);
@@ -2087,6 +2099,22 @@ namespace
 				q = strchr(q, ',');
 				if (!q) break;
 				++q;
+			}
+			{   // 3.2 : blessures, forme et abandons (absents des anciennes sauvegardes : 0)
+				const char* const cl[3] = {"blessures", "forme", "abandons"};
+				for (int c = 0; c < 3; ++c) {
+					GetPrivateProfileStringA("championnat_virtuel", cl[c], "", pts, sizeof(pts), chemin);
+					q = pts;
+					for (int k = 0; k < g_champ.nb && *q; ++k) {
+						const int v = atoi(q);
+						if (c == 0) g_champ.blessure[k] = std::clamp(v, 0, 3);
+						else if (c == 1) g_champ.forme[k] = std::clamp(v, -100, 100) / 100.0f;
+						else g_champ.abandons[k] = std::clamp(v, 0, 40);
+						q = strchr(q, ',');
+						if (!q) break;
+						++q;
+					}
+				}
 			}
 			g_cal.pistes = CALENDRIER && GetPrivateProfileIntA("championnat_virtuel", "calendrier", 0, chemin) != 0;
 			g_budgetChoix = std::clamp(static_cast<int>(GetPrivateProfileIntA("championnat_virtuel", "budget", 2, chemin)), 0, NB_BUDGETS - 1);
@@ -5980,6 +6008,24 @@ namespace
 	// 3.1 : classement général du championnat virtuel (onglet CHAMPIONNAT)
 	// 3.1 : rival au championnat = le pilote juste devant toi au général (le 2e si tu mènes).
 	// ecart > 0 : il a ce nombre de points de plus que toi.
+	// 3.2 : pilotes virtuels blessés (absents à la prochaine manche) : « W. Janssen (blessé, 2 manches), ... »
+	int texteAbsents(char* out, size_t taille, int menu = 0)   // menu : 0 = écran (traduit), 1 = menu du jeu fr, 2 = en
+	{
+		if (!out || !taille) return 0;
+		out[0] = '\0';
+		if (!g_champ.enCours()) return 0;
+		int n = 0;
+		for (int k = 0; k < g_champ.nb; ++k) {
+			if (!g_champ.absent(k)) continue;
+			char b[64];
+			const int m = g_champ.blessure[k];
+			if (menu) snprintf(b, sizeof(b), m > 1 ? (menu == 2 ? "%s%s (injured, %d rounds)" : "%s%s (blesse, %d manches)") : (menu == 2 ? "%s%s (injured, %d round)" : "%s%s (blesse, %d manche)"), n ? ", " : "", g_champ.nom(k), m);
+			else snprintf(b, sizeof(b), m > 1 ? L("%s%s (blessé, %d manches)", "%s%s (injured, %d rounds)") : L("%s%s (blessé, %d manche)", "%s%s (injured, %d round)"), n ? ", " : "", g_champ.nom(k), m);
+			strncat(out, b, taille - strlen(out) - 1);
+			++n;
+		}
+		return n;
+	}
 	int rivalChampionnat(int* ecart)
 	{
 		if (!g_champ.actif() || g_champ.courue == 0) return -1;
@@ -6021,6 +6067,10 @@ namespace
 			if (g_cfg.economie) snprintf(l[2], sizeof(l[2]), fr ? "Equipe : %s  -  Credits : %d" : "Team: %s  -  Credits: %d", eq, g_credits);
 			else snprintf(l[2], sizeof(l[2]), fr ? "Equipe : %s" : "Team: %s", eq);
 			snprintf(l[3], sizeof(l[3]), "%s", fr ? "Choisis ta piste et Lancer : la course te sera proposee en arrivant" : "Pick your track and Start: the race will be offered when you arrive");
+			{   // 3.2 : pilotes blessés
+				char ab[120];
+				if (texteAbsents(ab, sizeof(ab), fr ? 1 : 2)) snprintf(l[3], sizeof(l[3]), fr ? "Absents : %s" : "Out: %s", ab);
+			}
 			for (int i = 0; i < 4; ++i) {
 				char cle[8]; snprintf(cle, sizeof(cle), "l%d", i);
 				WritePrivateProfileStringA(fr ? "fr" : "en", cle, l[i], chemin);
@@ -6054,8 +6104,14 @@ namespace
 			const bool joueur = r[i].indice == g_champ.nb;
 			if (k >= lignes - 1 && !joueur && rangJ > lignes - 1) continue;   // la dernière ligne reste pour toi
 			if (k >= lignes) break;
-			snprintf(noms[k], sizeof(noms[k]), "%d. %s", i + 1, joueur ? L("Toi", "You") : g_champ.nom(r[i].indice));
-			snprintf(ligne(noms[k], joueur ? ACCENT : i < 3 ? PRIMAIRE : SECONDAIRE), T, "%d pts", r[i].points);
+			const int ki = r[i].indice;
+			if (joueur) snprintf(noms[k], sizeof(noms[k]), "%d. %s", i + 1, L("Toi", "You"));
+			else if (g_champ.absent(ki)) snprintf(noms[k], sizeof(noms[k]), L("%d. %s (blessé)", "%d. %s (injured)"), i + 1, g_champ.nom(ki));   // 3.2
+			else snprintf(noms[k], sizeof(noms[k]), "%d. %s", i + 1, g_champ.nom(ki));
+			char* v = ligne(noms[k], joueur ? ACCENT : g_champ.absent(ki) ? MUET : i < 3 ? PRIMAIRE : SECONDAIRE);
+			// 3.2 : forme du pilote : ▲ en forme, ▼ en crise
+			const float fo = joueur ? 0.0f : g_champ.forme[ki];
+			snprintf(v, T, "%d pts%s", r[i].points, fo >= 0.3f ? L("  en forme", "  on form") : fo <= -0.3f ? L("  en crise", "  struggling") : "");
 			++k;
 		}
 		snprintf(ligne(L("Victoires / podiums", "Wins / podiums"), PRIMAIRE), T, "%d / %d", g_champ.victoires, g_champ.podiums);
@@ -7226,7 +7282,7 @@ namespace
 	void tempsCourse(float s, char* buf, size_t n);
 	bool g_titreFinChamp = false;
 	// 3.1 : écran titre au centre (week-end de course : qualifications, grille, arrivée)
-	char g_titre[48] = "", g_sousTitre[112] = "";
+	char g_titre[48] = "", g_sousTitre[112] = "", g_ligneTitre[160] = "";   // 3.2 : 3e ligne (absents, blessés)
 	unsigned long g_couleurTitre = 0;
 	ULONGLONG g_finTitre = 0;
 	void afficherTitre(const char* titre, const char* sous, unsigned long couleur, DWORD ms)
@@ -7234,6 +7290,31 @@ namespace
 		snprintf(g_titre, sizeof(g_titre), "%s", titre);
 		snprintf(g_sousTitre, sizeof(g_sousTitre), "%s", sous ? sous : "");
 		g_couleurTitre = couleur; g_finTitre = GetTickCount64() + ms;
+		g_ligneTitre[0] = '\0';
+	}
+	void ligneTitre(const char* t) { snprintf(g_ligneTitre, sizeof(g_ligneTitre), "%s", t ? t : ""); }   // 3.2 : après afficherTitre
+	// 3.2 : au début d'une manche du championnat, les pilotes blessés (remplacés, sans points)
+	void annoncerAbsents()
+	{
+		char ab[140];
+		if (!texteAbsents(ab, sizeof(ab))) return;
+		char t[160]; snprintf(t, sizeof(t), L("Absents : %s", "Out: %s"), ab);
+		ligneTitre(t);
+		journal("Championnat virtuel : absents : %s", ab);
+	}
+	// 3.2 : un pilote virtuel abandonne pendant la course (grosse chute)
+	bool g_abandonAnnonce[course::MAX_PILOTES] = {};
+	void suivreAbandons()
+	{
+		const course::Course::Etat e = g_course.etat();
+		if (e != course::Course::EN_COURSE) { if (e != course::Course::TERMINEE) for (bool& b : g_abandonAnnonce) b = false; return; }
+		for (int i = 0; i < g_course.nbPilotes(); ++i) {
+			if (g_abandonAnnonce[i] || !g_course.aAbandonne(i)) continue;
+			g_abandonAnnonce[i] = true;
+			char m[80]; snprintf(m, sizeof(m), L("%s A CHUTÉ : ABANDON", "%s CRASHED: OUT OF THE RACE"), g_course.pilote(i).nom);
+			afficherMessage(m, ATTENTION, 4000);
+			journal("Course virtuelle : %s abandonne (chute)", g_course.pilote(i).nom);
+		}
 	}
 	// « MANCHE 2 / 8 · Calatayud » ou « COURSE · piste »
 	void enteteManche(char* b, size_t n)
@@ -7242,7 +7323,13 @@ namespace
 		if (g_champ.enCours() && g_courseCompte) snprintf(b, n, L("MANCHE %d / %d  ·  %.40s", "ROUND %d / %d  ·  %.40s"), g_champ.courue + 1, g_champ.manches, cle);
 		else snprintf(b, n, L("COURSE  ·  %.40s", "RACE  ·  %.40s"), cle);
 	}
+	void annoncerEtapeTitre();
 	void annoncerEtape()
+	{
+		annoncerEtapeTitre();
+		if (g_champ.enCours() && g_courseCompte && (g_course.etat() == course::Course::QUALIF || g_course.etat() == course::Course::REFERENCE || g_course.etat() == course::Course::GRILLE)) annoncerAbsents();   // 3.2
+	}
+	void annoncerEtapeTitre()
 	{
 		char sous[112], ent[80]; enteteManche(ent, sizeof(ent));
 		const course::Course::Etat e = g_course.etat();
@@ -7268,7 +7355,7 @@ namespace
 		char cleP[128]; clePiste(cleP, sizeof(cleP));
 		if (CALENDRIER && g_champ.enCours() && !g_cal.accepte(g_champ.courue, cleP)) g_courseCompte = false;   // 3.1 : pas la piste de la manche
 		if (g_champ.enCours() && g_courseCompte)   // 3.1 : mêmes rivaux à chaque manche
-			g_course.preparer(g_champ.nb, g_champ.niveau, g_cfg.courseTours, g_meilleurTour, static_cast<uint32_t>(GetTickCount64()), g_champ.graine, g_cfg.courseQualif, g_cfg.courseDepart != 0);
+			g_course.preparer(g_champ.nb, g_champ.niveau, g_cfg.courseTours, g_meilleurTour, static_cast<uint32_t>(GetTickCount64()), g_champ.graine, g_cfg.courseQualif, g_cfg.courseDepart != 0, g_champ.blessure, g_champ.forme);
 		else g_course.preparer(g_cfg.coursePilotes, g_cfg.courseNiveau, g_cfg.courseTours, g_meilleurTour, static_cast<uint32_t>(GetTickCount64()), 0, g_cfg.courseQualif, g_cfg.courseDepart != 0);
 		char msg[128];
 		if (g_course.etat() == course::Course::REFERENCE)
@@ -7396,6 +7483,24 @@ namespace
 			else snprintf(t, sizeof(t), L("ARRIVÉE : %de", "FINISH: P%d"), g_placeCourse);
 			afficherTitre(t, ent, g_placeCourse <= 3 ? POSITIF : ACCENT, 5000);
 		}
+		{   // 3.2 : abandons et blessures à l'arrivée
+			char bl[150] = ""; int nb = 0;
+			for (int i = 0; i < g_nbClassementCourse; ++i) {
+				const course::Ligne& c = g_classementCourse[i];
+				if (!c.abandon || c.blessure <= 0 || c.remplacant) continue;
+				char b[64]; snprintf(b, sizeof(b), c.blessure > 1 ? L("%s%s blessé : absent %d manches", "%s%s injured: out %d rounds") : L("%s%s blessé : absent %d manche", "%s%s injured: out %d round"), nb ? "  ·  " : "", c.nom, c.blessure);
+				strncat(bl, b, sizeof(bl) - strlen(bl) - 1); ++nb;
+				journal("Course virtuelle : %s blessé, %d manche(s)", c.nom, c.blessure);
+			}
+			const int ab = g_course.nbAbandons();
+			if (ab > 0 || nb > 0) {
+				char t[160];
+				if (nb && g_champ.actif()) snprintf(t, sizeof(t), "%s", bl);
+				else snprintf(t, sizeof(t), ab > 1 ? L("%d abandons", "%d DNFs") : L("%d abandon", "%d DNF"), ab);
+				ligneTitre(t);
+				journal("Course virtuelle : %d abandon(s)", ab);
+			}
+		}
 		journal("Course virtuelle : %de sur %d en %.1f s, prime %d cr", g_placeCourse, g_course.nbPilotes() + 1, g_course.horloge(), g_primeCourse);
 	}
 	// Ligne passée (RunLap)
@@ -7486,7 +7591,7 @@ namespace
 		char cleP[128]; clePiste(cleP, sizeof(cleP));
 		if (CALENDRIER && g_champ.enCours() && !g_cal.accepte(g_champ.courue, cleP)) g_courseCompte = false;
 		const uint32_t graine = static_cast<uint32_t>(GetTickCount64());
-		if (g_champ.enCours() && g_courseCompte) g_course.preparer(g_champ.nb, g_champ.niveau, tours, ref, graine, g_champ.graine, true, true);
+		if (g_champ.enCours() && g_courseCompte) g_course.preparer(g_champ.nb, g_champ.niveau, tours, ref, graine, g_champ.graine, true, true, g_champ.blessure, g_champ.forme);
 		else g_course.preparer(g_cfg.coursePilotes, g_cfg.courseNiveau, tours, ref, graine, 0, true, true);
 		g_toursDepuisDepart = 5;
 		g_course.ligne(ref);   // qualif = ton meilleur tour de l'épreuve ; la grille des pilotes virtuels suit
@@ -7497,6 +7602,7 @@ namespace
 		snprintf(sous, sizeof(sous), L("%s  ·  P%d sur %d  ·  %d tours  ·  départ par la grille du jeu", "%s  ·  P%d of %d  ·  %d laps  ·  start from the game's gate"),
 		         ent, g_course.grilleJoueur(), g_course.nbPilotes() + 1, g_course.nbTours());
 		afficherTitre(session == 7 ? L("MANCHE 2", "RACE 2") : L("MANCHE 1", "RACE 1"), sous, ACCENT, 8000);
+		if (g_champ.enCours() && g_courseCompte) annoncerAbsents();   // 3.2
 		journal("Course hébergée : manche %d du jeu, %d pilotes virtuels, %d tours, référence %.2f s, grille P%d%s", session - 5, g_course.nbPilotes(), g_course.nbTours(), ref, g_course.grilleJoueur(), g_courseCompte ? "" : " (hors championnat)");
 	}
 	// 3.2 : le jeu dit « manche en cours » un peu avant la chute de la grille : le vrai départ, c'est
@@ -7604,13 +7710,17 @@ namespace
 	void dessinerTitre()
 	{
 		if (GetTickCount64() >= g_finTitre || !g_titre[0]) return;
-		const float fs = TAILLE_POLICE, l = 0.52f, h = 0.105f, x = 0.5f - l / 2.0f, y = 0.27f;
+		const float fs = TAILLE_POLICE, l = 0.52f, h = g_ligneTitre[0] ? 0.105f + 1.3f * fs : 0.105f, x = 0.5f - l / 2.0f, y = 0.27f;
 		rectangle(x, y, l, h, avecAlpha(FOND_UI, 0.90f));
 		rectangle(x, y, 0.005f, h, g_couleurTitre);
 		rectangle(x, y + h - 0.003f, l, 0.003f, g_couleurTitre);
 		texte(g_titre, 0.5f, y + 0.012f, 2.4f * fs, 1, PRIMAIRE, POLICE_TITRE);
 		const float fsous = std::min(fs, fs * (l - 0.03f) / (std::max<size_t>(1, strlen(g_sousTitre)) * LARGEUR_CAR));
 		texte(g_sousTitre, 0.5f, y + 0.012f + 2.6f * fs, fsous, 1, SECONDAIRE);
+		if (g_ligneTitre[0]) {   // 3.2
+			const float f3 = std::min(fs, fs * (l - 0.03f) / (std::max<size_t>(1, strlen(g_ligneTitre)) * LARGEUR_CAR));
+			texte(g_ligneTitre, 0.5f, y + 0.012f + 3.9f * fs, f3, 1, ATTENTION);
+		}
 	}
 	// 3.1 : retour au stand pendant la course : elle continue sans toi (le chrono tourne), reprise à la sortie
 	bool g_coursePause = false;
@@ -7936,7 +8046,9 @@ namespace
 		for (int k = 0; k < n; ++k) {
 			MxbVirtualRiderEntry& e = s_v->entries[k];
 			e.position = k + 1; e.laps = d[k].tours; e.gap_ms = static_cast<int32_t>(d[k].ecart * 1000.0f);
-			e.flags = (d[k].indice < 0 ? MXBVR_PLAYER : 0u) | (g_course.etat() == course::Course::TERMINEE || d[k].tours >= g_course.nbTours() ? MXBVR_FINISHED : 0u);
+			const bool dnf = d[k].indice >= 0 && g_course.aAbandonne(d[k].indice);   // 3.2 : drapeau déjà prévu dans le format v1
+			e.flags = (d[k].indice < 0 ? MXBVR_PLAYER : 0u) | (dnf ? MXBVR_DNF : (g_course.etat() == course::Course::TERMINEE || d[k].tours >= g_course.nbTours() ? MXBVR_FINISHED : 0u));
+			if (dnf) e.gap_ms = 0;
 			if (d[k].indice < 0) { e.race_num = std::max(0, g_monNumero); snprintf(e.name, sizeof(e.name), "%s", g_event.m_szRiderName[0] ? g_event.m_szRiderName : "Toi"); }
 			else { e.race_num = numeroPilote(d[k].indice); snprintf(e.name, sizeof(e.name), "%s", g_course.pilote(d[k].indice).nom); }
 		}
@@ -8269,9 +8381,10 @@ namespace
 			if (i >= montres - 1 && !c.joueur && !(i < montres && joueurMontre)) continue;
 			if (i >= montres && !c.joueur) continue;
 			joueurMontre = joueurMontre || c.joueur;
-			snprintf(a, sizeof(a), "%2d. %s", c.place, c.joueur ? L("Toi", "You") : c.nom);
-			tempsCourse(c.temps, b, sizeof(b));
-			const unsigned long col = c.joueur ? ACCENT : PRIMAIRE;
+			snprintf(a, sizeof(a), c.remplacant ? L("%2d. %s (remplaçant)", "%2d. %s (fill-in)") : "%2d. %s", c.place, c.joueur ? L("Toi", "You") : c.nom);
+			if (c.abandon) snprintf(b, sizeof(b), "%s", c.blessure > 0 ? L("Abandon, blessé", "DNF, injured") : L("Abandon", "DNF"));   // 3.2
+			else tempsCourse(c.temps, b, sizeof(b));
+			const unsigned long col = c.joueur ? ACCENT : c.abandon ? MUET : PRIMAIRE;
 			texte(a, x + MENU_PAD, yy, fs, 0, col, c.joueur ? POLICE_GRASSE : POLICE_NORMALE);
 			texte(b, x + l - MENU_PAD, yy, fs, 2, col);
 			yy += hl;
@@ -8852,6 +8965,7 @@ void RunTelemetry(void* _pData, int _iDataSize, float _fTime, float _fPos)
 		if (g_enMarche) suivreDepart();   // 3.1 : départ arrêté (panneaux 15 et 5)
 		if (g_enMarche) suivreLancement();   // 3.2 : départ de la grille du jeu
 		if (g_enMarche) suivreLigneMaison();   // 3.2 : passages de la ligne en course hébergée
+		suivreAbandons();                      // 3.2 : abandons des pilotes virtuels
 		publierRivaux();                       // 3.2 : classement en direct pour les autres plugins
 		e.rpm = d.m_iRPM;
 		e.limiteur = g_event.m_iLimiter;
