@@ -8408,6 +8408,7 @@ void Shutdown()
 // ============================================================================
 // Événements
 // ============================================================================
+int g_seanceJeu = -1, g_seanceAnnoncee = -1;   // 3.2 : séance du jeu hors course (essais, qualif…)
 void EventInit(void* _pData, int _iDataSize)
 {
 	Lab_EventInit(_pData, _iDataSize);
@@ -8457,7 +8458,10 @@ void EventInit(void* _pData, int _iDataSize)
 				if (CALENDRIER && g_champ.enCours() && !g_cal.accepte(g_champ.courue, cleP)) g_courseCompte = false;
 				enteteManche(ent, sizeof(ent));
 				const float ref = g_meilleurTour > 5.0f ? g_meilleurTour : (g_trajet.pret() ? g_trajet.tourRef() : 0.0f);
-				if (ref > 5.0f) snprintf(sous, sizeof(sous), L("%s  ·  les pilotes virtuels courent avec toi dès la grille du jeu", "%s  ·  the virtual riders race with you from the game's gate"), ent);
+				if (ref > 5.0f && g_seanceJeu >= 1 && g_seanceJeu <= 5) {   // 3.2 : on arrive en essais
+					g_seanceAnnoncee = g_seanceJeu;
+					snprintf(sous, sizeof(sous), L("%s  ·  ESSAIS : les pilotes virtuels arrivent à la Course 1 du jeu", "%s  ·  PRACTICE: the virtual riders join at the game's Race 1"), ent);
+				} else if (ref > 5.0f) snprintf(sous, sizeof(sous), L("%s  ·  les pilotes virtuels courent avec toi dès la grille du jeu", "%s  ·  the virtual riders race with you from the game's gate"), ent);
 				else snprintf(sous, sizeof(sous), L("%s  ·  fais un tour en essais, puis la course", "%s  ·  do one practice lap, then the race"), ent);
 				afficherTitre(g_champ.enCours() && g_courseCompte ? L("CHAMPIONNAT", "CHAMPIONSHIP") : L("COURSE HÉBERGÉE", "HOSTED RACE"), sous, ACCENT, 9000);
 				journal("Partie hébergée seul : course virtuelle sur la grille du jeu (référence %.2f s)", ref);
@@ -8636,12 +8640,13 @@ void RaceSession(void* _pData, int _iDataSize)
 		if (!_pData || _iDataSize < static_cast<int>(sizeof(SPluginsRaceSession_t))) return;
 		SPluginsRaceSession_t s; memcpy(&s, _pData, sizeof(s));
 		g_sessionTours = std::max(0, s.m_iSessionNumLaps); g_sessionDuree = std::max(0, s.m_iSessionLength);
+		g_seanceJeu = s.m_iSession;
 		if (s.m_iSession == 6 || s.m_iSession == 7) journal("Séance du jeu : manche %d, %d tour(s), %d min", s.m_iSession - 5, g_sessionTours, g_sessionDuree / 60000);
 		else {
 			journal("Séance du jeu : %d (hors course), %d tour(s), %d min", s.m_iSession, g_sessionTours, g_sessionDuree / 60000);
-			static int dejaDit = -1;   // 3.2 : en essais seul, on dit quand la course virtuelle partira
-			if (s.m_iSession > 0 && s.m_iSession != dejaDit && partieSolo() && g_cfg.actif) {
-				dejaDit = s.m_iSession;
+			// 3.2 : en essais seul, on dit quand la course virtuelle partira
+			if (s.m_iSession > 0 && s.m_iSession != g_seanceAnnoncee && partieSolo() && g_cfg.actif) {   // (à l'ouverture, EventInit le dit)
+				g_seanceAnnoncee = s.m_iSession;
 				afficherTitre(L("ESSAIS", "PRACTICE"), L("les pilotes virtuels arrivent à la Course 1 du jeu : passe à la course quand tu es prêt",
 					"the virtual riders join at the game's Race 1: go to the race when you are ready"), SECONDAIRE, 8000);
 			}

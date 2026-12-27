@@ -1001,6 +1001,7 @@ T = {
 "%s  ·  fais un tour en essais, puis la course": ("%s  ·  haz una vuelta en entrenamientos, luego la carrera", "%s  ·  fai un giro in prova, poi la gara", "%s  ·  fahre eine Trainingsrunde, dann das Rennen", "%s  ·  faça uma volta no treino, depois a corrida"),
 "ESSAIS": ("ENTRENAMIENTOS", "PROVE", "TRAINING", "TREINO"),
 "les pilotes virtuels arrivent à la Course 1 du jeu : passe à la course quand tu es prêt": ("los pilotos virtuales llegan en la Carrera 1 del juego: pasa a la carrera cuando estés listo", "i piloti virtuali arrivano alla Gara 1 del gioco: passa alla gara quando sei pronto", "die virtuellen Fahrer kommen im Rennen 1 des Spiels: wechsle zum Rennen, wenn du bereit bist", "os pilotos virtuais chegam na Corrida 1 do jogo: vá para a corrida quando estiver pronto"),
+"%s  ·  ESSAIS : les pilotes virtuels arrivent à la Course 1 du jeu": ("%s  ·  ENTRENAMIENTOS: los pilotos virtuales llegan en la Carrera 1 del juego", "%s  ·  PROVE: i piloti virtuali arrivano alla Gara 1 del gioco", "%s  ·  TRAINING: die virtuellen Fahrer kommen im Rennen 1 des Spiels", "%s  ·  TREINO: os pilotos virtuais chegam na Corrida 1 do jogo"),
 "PRESSION DES PNEUS": ("PRESIÓN DE LOS NEUMÁTICOS", "PRESSIONE GOMME", "REIFENDRUCK", "PRESSÃO DOS PNEUS"),
 "Pression pneu AV (bar)": ("Presión neumático del. (bar)", "Pressione gomma ant. (bar)", "Reifendruck vorne (bar)", "Pressão pneu diant. (bar)"),
 "Pression pneu AR (bar)": ("Presión neumático tras. (bar)", "Pressione gomma post. (bar)", "Reifendruck hinten (bar)", "Pressão pneu tras. (bar)"),
