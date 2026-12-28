@@ -20,7 +20,7 @@ void dessiner(Img& im,const Cam& c,const Modele& m,const Pose& po,float eq[3],fl
 void sauver(const Img& im,const char* f){ FILE* o=fopen(f,"wb"); fprintf(o,"P6 %d %d 255\n",im.w,im.h); fwrite(im.c.data(),1,im.c.size(),o); fclose(o);}
 int main(){ static Modele m; printf("tris %d hauteur %.2f\n",m.nb(),m.hauteur());
  struct Sc{ V3 eye,cible; const char* f; int nbp; } sc[3]={{{-2.6f,1.7f,2.4f},{0,0.9f,0},"/tmp/m3/a.ppm",1},{{3.4f,1.1f,0.2f},{0,0.8f,0},"/tmp/m3/b.ppm",1},{{0.6f,2.0f,-7.5f},{0,0.9f,3},"/tmp/m3/c.ppm",3}};
- float eqs[3][3]={{0.85f,0.12f,0.10f},{0.10f,0.35f,0.85f},{0.95f,0.70f,0.05f}};
+ float eqs[3][3]={{0.02f,0.55f,0.58f},{0.45f,0.16f,0.70f},{0.55f,0.80f,0.08f}};
  for(auto& s:sc){ Img im{1920,1200}; im.z.assign(1920*1200,1e9f); im.c.assign(1920*1200*3,0); Cam c=regarder(s.eye,s.cible,0.85f); fond(im,c);
   Pose ps[3]; ps[0]=Pose{}; if(s.nbp==3){ ps[0]=Pose{-0.9f,0,0.5f,0.25f,1,0.45f}; ps[1]=Pose{1.3f,0,3.2f,0.3f,1,0.55f}; ps[2]=Pose{-0.3f,0,7.0f,0.35f,1,0.5f}; }
   for(int k=s.nbp-1;k>=0;--k) ombre(im,c,ps[k]);

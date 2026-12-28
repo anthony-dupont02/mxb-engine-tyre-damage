@@ -243,9 +243,9 @@ private:
 		boite(V3{0, 0.92f, 0.56f}, 0.11f, 0.02f, 0.045f, METAL, -0.47f);
 		boite(V3{0, 1.02f, 0.51f}, 0.11f, 0.02f, 0.045f, METAL, -0.47f);
 		// guidon, poignées, protège-mains
-		cylindre(V3{-0.40f, 1.09f, 0.45f}, V3{0.40f, 1.09f, 0.45f}, 0.013f, 0.013f, 8, METAL);
+		cylindre(V3{-0.415f, 1.09f, 0.45f}, V3{0.415f, 1.09f, 0.45f}, 0.013f, 0.013f, 8, METAL);
 		for (int s = -1; s <= 1; s += 2) {
-			cylindre(V3{0.29f * s, 1.09f, 0.45f}, V3{0.40f * s, 1.09f, 0.45f}, 0.020f, 0.020f, 8, SOMBRE);
+			cylindre(V3{0.30f * s, 1.09f, 0.45f}, V3{0.415f * s, 1.09f, 0.45f}, 0.020f, 0.020f, 8, SOMBRE);
 			const Sec pm[3] = {{V3{0.27f * s, 1.10f, 0.50f}, 0.012f, 0.035f}, {V3{0.36f * s, 1.11f, 0.52f}, 0.012f, 0.045f}, {V3{0.42f * s, 1.10f, 0.47f}, 0.010f, 0.030f}};
 			loft(pm, 3, 8, 3.0f, EQUIPE2);
 			cylindre(V3{0.05f * s, 1.03f, 0.50f}, V3{0.05f * s, 1.09f, 0.46f}, 0.015f, 0.015f, 6, METAL);
@@ -255,18 +255,18 @@ private:
 			const Sec gb[5] = {{V3{0, 0.865f, 0.46f}, 0.070f, 0.022f}, {V3{0, 0.88f, 0.62f}, 0.080f, 0.026f}, {V3{0, 0.875f, 0.80f}, 0.080f, 0.024f},
 			                   {V3{0, 0.855f, 0.96f}, 0.070f, 0.018f}, {V3{0, 0.815f, 1.10f}, 0.050f, 0.010f}};
 			loft(gb, 5, 14, 3.0f, EQUIPE);
-			const Sec pl[3] = {{V3{0, 0.86f, 0.66f}, 0.11f, 0.012f}, {V3{0, 0.97f, 0.615f}, 0.135f, 0.014f}, {V3{0, 1.08f, 0.57f}, 0.10f, 0.012f}};
-			loft(pl, 3, 14, 4.0f, BLANC);
+			const Sec pl[4] = {{V3{0, 0.84f, 0.67f}, 0.06f, 0.012f}, {V3{0, 0.90f, 0.645f}, 0.13f, 0.014f}, {V3{0, 1.00f, 0.60f}, 0.135f, 0.014f}, {V3{0, 1.08f, 0.565f}, 0.09f, 0.012f}};
+			loft(pl, 4, 14, 4.0f, BLANC);
 		}
 		// cadre, moteur, radiateurs, bras oscillant, amortisseur, chaîne
-		cylindre(V3{0, 0.95f, 0.50f}, V3{0, 0.42f, 0.20f}, 0.030f, 0.030f, 8, CADRE);
+		cylindre(V3{0, 0.95f, 0.50f}, V3{0, 0.46f, 0.22f}, 0.030f, 0.030f, 8, CADRE);
 		for (int s = -1; s <= 1; s += 2) cylindre(V3{0.05f * s, 0.95f, 0.48f}, V3{0.07f * s, 0.78f, -0.12f}, 0.026f, 0.026f, 8, CADRE);
 		{
-			const Sec mo[4] = {{V3{0, 0.44f, -0.16f}, 0.11f, 0.13f}, {V3{0, 0.43f, -0.02f}, 0.135f, 0.15f}, {V3{0, 0.44f, 0.12f}, 0.13f, 0.14f}, {V3{0, 0.46f, 0.22f}, 0.09f, 0.10f}};
+			const Sec mo[4] = {{V3{0, 0.47f, -0.16f}, 0.11f, 0.12f}, {V3{0, 0.47f, -0.02f}, 0.135f, 0.14f}, {V3{0, 0.48f, 0.12f}, 0.13f, 0.13f}, {V3{0, 0.50f, 0.22f}, 0.09f, 0.09f}};
 			loft(mo, 4, 16, 4.0f, CADRE);                                                         // carter moteur
 			const Sec cu[3] = {{V3{0, 0.56f, 0.02f}, 0.075f, 0.06f}, {V3{0, 0.64f, 0.06f}, 0.085f, 0.07f}, {V3{0, 0.70f, 0.08f}, 0.075f, 0.05f}};
 			loft(cu, 3, 12, 4.0f, METAL);                                                         // cylindre, culasse
-			boite(V3{0.14f, 0.43f, 0.02f}, 0.012f, 0.085f, 0.10f, METAL);                        // couvercle d'embrayage
+			boite(V3{0.14f, 0.47f, 0.02f}, 0.012f, 0.080f, 0.10f, METAL);                        // couvercle d'embrayage
 			for (int s = -1; s <= 1; s += 2) boite(V3{0.105f * s, 0.74f, 0.32f}, 0.03f, 0.11f, 0.07f, SOMBRE, 0.30f);   // radiateurs
 		}
 		for (int s = -1; s <= 1; s += 2) {
@@ -277,23 +277,26 @@ private:
 		cylindre(V3{0, 0.62f, -0.165f}, V3{0, 0.80f, -0.125f}, 0.05f, 0.05f, 10, EQUIPE2, false);   // ressort
 		cylindre(V3{-0.10f, 0.40f, 0.10f}, V3{-0.10f, rr, zr}, 0.010f, 0.010f, 4, SOMBRE, false);    // chaîne
 		// échappement (à droite)
-		cylindre(V3{0.04f, 0.60f, 0.20f}, V3{0.12f, 0.63f, -0.12f}, 0.024f, 0.028f, 8, METAL);
+		cylindre(V3{0.03f, 0.66f, 0.16f}, V3{0.11f, 0.62f, 0.00f}, 0.022f, 0.024f, 8, METAL);
+		cylindre(V3{0.11f, 0.62f, 0.00f}, V3{0.125f, 0.68f, -0.20f}, 0.024f, 0.028f, 8, METAL);
 		{
-			const Sec ec[4] = {{V3{0.13f, 0.64f, -0.14f}, 0.032f, 0.032f}, {V3{0.14f, 0.70f, -0.38f}, 0.046f, 0.046f}, {V3{0.145f, 0.76f, -0.62f}, 0.044f, 0.044f}, {V3{0.145f, 0.79f, -0.74f}, 0.030f, 0.030f}};
-			loft(ec, 4, 12, 2.0f, METAL);
+			const Sec ec[5] = {{V3{0.125f, 0.69f, -0.22f}, 0.030f, 0.030f}, {V3{0.135f, 0.74f, -0.40f}, 0.042f, 0.042f}, {V3{0.14f, 0.79f, -0.58f}, 0.042f, 0.042f},
+			                   {V3{0.14f, 0.83f, -0.72f}, 0.036f, 0.036f}, {V3{0.14f, 0.845f, -0.78f}, 0.020f, 0.020f}};
+			loft(ec, 5, 12, 2.0f, METAL);
 		}
 		// réservoir et ouïes de radiateur (une seule forme lisse), selle, garde-boue arrière et plaques latérales
 		{
-			const Sec ta[6] = {{V3{0, 0.92f, 0.02f}, 0.11f, 0.06f}, {V3{0, 0.92f, 0.16f}, 0.15f, 0.09f}, {V3{0, 0.89f, 0.32f}, 0.19f, 0.13f},
-			                   {V3{0, 0.85f, 0.44f}, 0.20f, 0.15f}, {V3{0, 0.80f, 0.53f}, 0.17f, 0.13f}, {V3{0, 0.76f, 0.57f}, 0.10f, 0.07f}};
-			loft(ta, 6, 18, 3.0f, EQUIPE);
-			const Sec ar[6] = {{V3{0, 0.98f, -1.04f}, 0.04f, 0.010f}, {V3{0, 0.95f, -0.86f}, 0.10f, 0.022f}, {V3{0, 0.92f, -0.66f}, 0.13f, 0.05f},
-			                   {V3{0, 0.88f, -0.46f}, 0.145f, 0.10f}, {V3{0, 0.86f, -0.24f}, 0.14f, 0.11f}, {V3{0, 0.87f, -0.04f}, 0.12f, 0.08f}};
-			loft(ar, 6, 18, 3.0f, EQUIPE);
-			for (int s = -1; s <= 1; s += 2) {   // plaques numéro latérales, blanches
-				const Sec pn[3] = {{V3{0.0f, 0.86f, -0.58f}, 0.006f, 0.07f}, {V3{0.0f, 0.82f, -0.42f}, 0.006f, 0.11f}, {V3{0.0f, 0.78f, -0.26f}, 0.006f, 0.08f}};
-				loft(pn, 3, 8, 4.0f, BLANC, true, 0.147f * s);
+			const Sec ta[6] = {{V3{0, 0.93f, 0.00f}, 0.11f, 0.05f}, {V3{0, 0.925f, 0.14f}, 0.14f, 0.08f}, {V3{0, 0.89f, 0.30f}, 0.185f, 0.13f},
+			                   {V3{0, 0.83f, 0.42f}, 0.205f, 0.17f}, {V3{0, 0.75f, 0.50f}, 0.19f, 0.16f}, {V3{0, 0.68f, 0.53f}, 0.12f, 0.09f}};
+			loft(ta, 6, 18, 3.2f, EQUIPE);                                                             // réservoir et ouïes
+			const Sec ar[6] = {{V3{0, 0.99f, -1.05f}, 0.04f, 0.010f}, {V3{0, 0.96f, -0.88f}, 0.10f, 0.022f}, {V3{0, 0.93f, -0.68f}, 0.13f, 0.05f},
+			                   {V3{0, 0.88f, -0.48f}, 0.15f, 0.11f}, {V3{0, 0.86f, -0.26f}, 0.145f, 0.12f}, {V3{0, 0.88f, -0.04f}, 0.12f, 0.07f}};
+			loft(ar, 6, 18, 3.2f, EQUIPE);                                                             // garde-boue arrière et plaques latérales d'une pièce
+			for (int s2 = -1; s2 <= 1; s2 += 2) {   // zone numéro sur la plaque latérale
+				const Sec pn[3] = {{V3{0.0f, 0.88f, -0.56f}, 0.005f, 0.06f}, {V3{0.0f, 0.85f, -0.42f}, 0.005f, 0.10f}, {V3{0.0f, 0.82f, -0.28f}, 0.005f, 0.075f}};
+				loft(pn, 3, 8, 4.0f, BLANC, true, 0.153f * s2);
 			}
+			boite(V3{0, 0.74f, -0.30f}, 0.10f, 0.07f, 0.13f, SOMBRE);                                // boîte à air
 			const Sec se[5] = {{V3{0, 0.985f, -0.72f}, 0.07f, 0.018f}, {V3{0, 0.995f, -0.52f}, 0.105f, 0.035f}, {V3{0, 0.985f, -0.20f}, 0.115f, 0.040f},
 			                   {V3{0, 0.985f, 0.05f}, 0.10f, 0.035f}, {V3{0, 1.00f, 0.24f}, 0.06f, 0.020f}};
 			loft(se, 5, 16, 3.5f, SOMBRE);
