@@ -1,4 +1,5 @@
 // Tests de la logique de dégâts, sans MX Bikes.
+#include "moto3d.h"
 #include <cmath>
 #include <cstdio>
 
@@ -667,6 +668,30 @@ int main()
 		champ::Rang r[champ::MAX]; VERIFIER(c.classement(r) == 7 && r[0].indice == 0 && r[1].indice == 1 && r[2].indice == 6);
 		c.arreter(); VERIFIER(!c.actif() && c.primeFin() == 0);
 		printf("Championnat virtuel : OK\n");
+	}
+	// 21g3. 3.2 : modèle 3D des fantômes (moto + pilote), et moto lue dans un fichier
+	{
+		static moto3d::Modele m;
+		VERIFIER(m.nb() > 3000 && m.nb() < moto3d::MAX_TRIS && m.hauteur() > 1.6f && m.hauteur() < 2.0f);
+		for (int i = 0; i < m.nb(); i += 97) { const moto3d::Tri& t = m.tri(i); for (int k = 0; k < 3; ++k) VERIFIER(t.ao[k] >= 0.25f && t.ao[k] <= 1.0f && std::fabs(moto3d::longueur(t.n[k]) - 1.0f) < 1e-3f); }
+		VERIFIER(!m.charger("/nexiste/pas.txt", moto3d::V3{0, 0, 0}));
+		FILE* f = fopen("test_moto.txt", "w");
+		fprintf(f, "MXBRT-MOTO 1\nm 0 0.9 0.1 0.1\nm 1 0.2 0.2 0.2\n");
+		for (int i = 0; i < 60; ++i) fprintf(f, "v %f 0 %f\nv %f 0.5 %f\nv %f 0 %f\n", i * 0.01f, 0.0f, i * 0.01f, 0.1f, i * 0.01f + 0.01f, 0.2f);
+		for (int i = 0; i < 60; ++i) fprintf(f, "f %d %d %d %d\n", i % 2, 3 * i, 3 * i + 1, 3 * i + 2);
+		fclose(f);
+		VERIFIER(!m.charger("test_moto.txt", moto3d::V3{0, 0, 0}) && m.nb() > 3000);   // trop petit : on garde la moto du mod
+		f = fopen("test_moto.txt", "w");
+		fprintf(f, "MXBRT-MOTO 1\nm 0 0.9 0.1 0.1\nm 1 0.2 0.2 0.2\n");
+		for (int i = 0; i < 300; ++i) fprintf(f, "v %f 0 %f\nv %f 0.5 %f\nv %f 0 %f\n", i * 0.003f, 0.0f, i * 0.003f, 0.1f, i * 0.003f + 0.01f, 0.2f);
+		for (int i = 0; i < 300; ++i) fprintf(f, "f %d %d %d %d\n", i % 2, 3 * i, 3 * i + 1, 3 * i + 2);
+		fclose(f);
+		VERIFIER(m.charger("test_moto.txt", moto3d::V3{0, 0, 0}));
+		int equipe = 0, pal = 0;
+		for (int i = 0; i < 300; ++i) { if (m.tri(i).m == moto3d::EQUIPE && m.tri(i).pal == 255) ++equipe; if (m.tri(i).pal == 1) ++pal; }
+		VERIFIER(equipe == 150 && pal == 150 && m.nb() > 300);   // rouge -> couleur de l'équipe, pilote ajouté
+		remove("test_moto.txt");
+		printf("Modèle 3D des fantômes : OK\n");
 	}
 	// 21g2. 3.2 : abandons, blessures et forme des pilotes virtuels
 	{

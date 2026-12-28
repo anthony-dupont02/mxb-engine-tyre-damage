@@ -26,6 +26,10 @@ constexpr int MAX = 24;
 bool installer(const char* fichierImage, void (*journal)(const char*));
 void retirer();
 bool installe();
+// 3.2 : modèle 3D des fantômes (moto + pilote). fichier : moto du joueur (format MXBRT-MOTO), facultatif.
+// 0 = échec (on garde les images), 1 = modèle du mod, 2 = moto du fichier. Une seule fois.
+int chargerModele(const char* fichier);
+bool modele3d();
 // Compteurs d'appels (pour le journal quand la caméra n'est pas trouvée)
 void diagnostic(char* buf, size_t taille);
 // Depuis le plugin, à chaque image : la moto du joueur (pour trouver la caméra) et les fantômes à dessiner.

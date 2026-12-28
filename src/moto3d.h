@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <cstring>
 
 namespace moto3d {
 
@@ -35,9 +37,9 @@ inline V3 cross(V3 a, V3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b
 inline float longueur(V3 a) { return std::sqrt(dot(a, a)); }
 inline V3 unitaire(V3 a) { const float l = longueur(a); return l > 1e-9f ? a * (1.0f / l) : V3{0, 1, 0}; }
 
-struct Tri { V3 p[3]; V3 n[3]; Matiere m; float ao[3]; };   // n : normale à chaque sommet (ombrage lisse), ao : lumière ambiante reçue (0..1)
+struct Tri { V3 p[3]; V3 n[3]; Matiere m; float ao[3]; uint8_t pal = 255; };   // pal : couleur lue dans un fichier (255 = celle de la matière)   // n : normale à chaque sommet (ombrage lisse), ao : lumière ambiante reçue (0..1)
 
-constexpr int MAX_TRIS = 12000;
+constexpr int MAX_TRIS = 40000;
 
 // Couleur de base des matières fixes (r, g, b de 0 à 1) ; EQUIPE et EQUIPE_FONCE viennent du pilote
 inline void couleurMatiere(Matiere m, float equipe[3], float out[3])
@@ -68,11 +70,78 @@ class Modele
 public:
 	Modele() { construire(); occlusion(); }
 	int nb() const { return m_n; }
+	const float* palette(int i) const { return m_pal[i]; }
+	// Moto lue dans un fichier « MXBRT-MOTO 1 » (repère du modèle, mètres), plus notre pilote posé dessus.
+	// Les couleurs rouges saturées deviennent la couleur de l'équipe. Faux si le fichier est absent ou abîmé.
+	bool charger(const char* chemin, V3 decalagePilote)
+	{
+		FILE* f = std::fopen(chemin, "r");
+		if (!f) return false;
+		char l[160];
+		if (!std::fgets(l, sizeof(l), f) || std::strncmp(l, "MXBRT-MOTO 1", 12)) { std::fclose(f); return false; }
+		static V3 v[200000]; int nv = 0;
+		m_n = 0; m_haut = 0.0f; m_nPal = 0;
+		Matiere matPal[32] = {};
+		while (std::fgets(l, sizeof(l), f)) {
+			if (l[0] == 'm') {
+				int i; float r, g, b;
+				if (std::sscanf(l + 1, "%d %f %f %f", &i, &r, &g, &b) == 4 && i >= 0 && i < 32) {
+					m_pal[i][0] = r; m_pal[i][1] = g; m_pal[i][2] = b; m_nPal = std::max(m_nPal, i + 1);
+					const float mx = std::max({r, g, b}), mn = std::min({r, g, b}), lum = 0.30f * r + 0.59f * g + 0.11f * b;
+					matPal[i] = (r > 0.6f && g < 0.35f && b < 0.35f) ? EQUIPE : (mx - mn < 0.12f && lum > 0.85f) ? BLANC : (mx - mn < 0.15f && lum > 0.45f) ? METAL : lum < 0.25f ? SOMBRE : CADRE;
+				}
+			} else if (l[0] == 'v' && nv < 200000) {
+				V3 p; if (std::sscanf(l + 1, "%f %f %f", &p.x, &p.y, &p.z) == 3) v[nv++] = p;
+			} else if (l[0] == 'f') {
+				int m, a, b, c;
+				if (std::sscanf(l + 1, "%d %d %d %d", &m, &a, &b, &c) == 4 && m >= 0 && m < 32 && a >= 0 && b >= 0 && c >= 0 && a < nv && b < nv && c < nv) {
+					const int avant = m_n;
+					tri3(v[a], v[b], v[c], matPal[m]);
+					if (m_n > avant && matPal[m] != EQUIPE) m_t[m_n - 1].pal = static_cast<uint8_t>(m);
+				}
+			}
+		}
+		std::fclose(f);
+		if (m_n < 100) { construire(); occlusion(); return false; }
+		lisser();
+		construirePilote(decalagePilote);
+		occlusion();
+		return true;
+	}
 	const Tri& tri(int i) const { return m_t[i]; }
 	float hauteur() const { return m_haut; }
 
 private:
 	Tri m_t[MAX_TRIS];
+	float m_pal[32][3] = {};
+	int m_nPal = 0;
+	// Normales lissées des triangles lus (mêmes sommets, angle < 45°)
+	void lisser()
+	{
+		// regroupe les sommets identiques (même position, même matière) par tri des clés
+		struct K { int x, y, z, m; int t, k; };
+		static K cle[MAX_TRIS * 3];
+		int n = 0;
+		for (int t = 0; t < m_n; ++t) for (int k = 0; k < 3; ++k) {
+			const V3 p = m_t[t].p[k];
+			cle[n++] = K{static_cast<int>(std::lround(p.x * 2000)), static_cast<int>(std::lround(p.y * 2000)), static_cast<int>(std::lround(p.z * 2000)), m_t[t].pal * 16 + m_t[t].m, t, k};
+		}
+		std::sort(cle, cle + n, [](const K& a, const K& b) { return a.x != b.x ? a.x < b.x : a.y != b.y ? a.y < b.y : a.z != b.z ? a.z < b.z : a.m < b.m; });
+		for (int i = 0; i < n;) {
+			int j = i;
+			while (j < n && cle[j].x == cle[i].x && cle[j].y == cle[i].y && cle[j].z == cle[i].z && cle[j].m == cle[i].m) ++j;
+			for (int a = i; a < j; ++a) {
+				const V3 fa = m_t[cle[a].t].n[cle[a].k];
+				V3 s{0, 0, 0};
+				for (int b = i; b < j; ++b) { const V3 fb = m_t[cle[b].t].n[cle[b].k]; if (dot(fa, fb) > 0.70f) s = s + fb; }
+				m_t[cle[a].t].ao[cle[a].k] = 1.0f;
+				m_lisse[cle[a].t * 3 + cle[a].k] = unitaire(s);
+			}
+			i = j;
+		}
+		for (int t = 0; t < m_n; ++t) for (int k = 0; k < 3; ++k) m_t[t].n[k] = m_lisse[t * 3 + k];
+	}
+	V3 m_lisse[MAX_TRIS * 3];
 	int m_n = 0;
 	float m_haut = 0.0f;
 
@@ -82,7 +151,7 @@ private:
 		const V3 n = cross(b - a, c - a);
 		if (longueur(n) < 1e-10f) return;
 		const V3 f = unitaire(n);
-		m_t[m_n++] = Tri{{a, b, c}, {na ? unitaire(*na) : f, nb ? unitaire(*nb) : f, nc ? unitaire(*nc) : f}, m, {1, 1, 1}};
+		m_t[m_n++] = Tri{{a, b, c}, {na ? unitaire(*na) : f, nb ? unitaire(*nb) : f, nc ? unitaire(*nc) : f}, m, {1, 1, 1}, 255};
 		m_haut = std::max({m_haut, a.y, b.y, c.y});
 	}
 	void quad(V3 a, V3 b, V3 c, V3 d, Matiere m) { tri3(a, b, c, m); tri3(a, c, d, m); }
@@ -234,9 +303,9 @@ private:
 		}
 	}
 
-	void construire()
+	void construire() { m_n = 0; m_haut = 0.0f; construireMoto(); construirePilote(V3{0, 0, 0}); }
+	void construireMoto()
 	{
-		m_n = 0; m_haut = 0.0f;
 		// ===== La moto (empattement 1,48 m, roues 21" et 19") =====
 		const float zr = -0.72f, zf = 0.76f, rr = 0.335f, rf = 0.355f;
 		roue(zr, rr, 0.13f, rr);
@@ -336,6 +405,16 @@ private:
 		}
 		cylindre(V3{-0.21f, 0.40f, -0.02f}, V3{0.21f, 0.40f, -0.02f}, 0.013f, 0.013f, 6, METAL);   // repose-pieds
 
+	}
+	// Le pilote, décalé de « d » (pour une moto chargée d'un fichier)
+	void construirePilote(V3 d)
+	{
+		const int debut = m_n;
+		construirePiloteIci();
+		for (int i = debut; i < m_n; ++i) for (V3& p : m_t[i].p) p = p + d;
+	}
+	void construirePiloteIci()
+	{
 		// ===== Le pilote, debout en position d'attaque =====
 		for (int s = -1; s <= 1; s += 2) {
 			const float x = static_cast<float>(s);
@@ -471,9 +550,10 @@ inline float eclairage(V3 n)
 	return 0.26f + 0.64f * d + 0.24f * ciel;
 }
 // Couleur finale d'un sommet : n (monde, tournée vers la caméra), v = direction du sommet vers la caméra
-inline void teinte(Matiere m, float equipe[3], V3 n, V3 v, float out[3], float ao = 1.0f)
+inline void teinte(Matiere m, float equipe[3], V3 n, V3 v, float out[3], float ao = 1.0f, const float* propre = nullptr)
 {
 	float base[3]; couleurMatiere(m, equipe, base);
+	if (propre) for (int c = 0; c < 3; ++c) base[c] = propre[c];   // couleur lue dans le fichier
 	const float L = eclairage(n) * (0.35f + 0.65f * ao);
 	const V3 soleil = unitaire(V3{0.35f, 0.85f, 0.40f});
 	const V3 h = unitaire(soleil + v);

@@ -8070,7 +8070,7 @@ namespace
 	}
 	bool fantomesActifs()
 	{
-		if (!g_cfg.actif || enLigne() || !g_enPiste || !g_trajet.pret() || !g_capConnu) return false;
+		if (!g_cfg.actif || (enLigne() && !partieSolo()) || !g_enPiste || !g_trajet.pret() || !g_capConnu) return false;   // 3.2 : aussi en course hébergée seul
 		const course::Course::Etat e = g_course.etat();
 		return e == course::Course::EN_COURSE || e == course::Course::GRILLE;
 	}
@@ -8210,7 +8210,11 @@ namespace
 			s_essai3d = true;
 			char img[MAX_PATH]; dossierDuPlugin(img, sizeof(img));
 			strncat_s(img, sizeof(img), "\\mxb_engine_damage_data\\icons\\rider-ghost.tga", _TRUNCATE);
-			rgl::installer(img, [](const char* m) { journal("%s", m); });
+			if (rgl::installer(img, [](const char* m) { journal("%s", m); })) {   // 3.2 : modèle 3D (moto du joueur si elle est là)
+				char mo[MAX_PATH]; dossierDuPlugin(mo, sizeof(mo));
+				strncat_s(mo, sizeof(mo), "\\mxb_engine_damage_data\\fantome\\moto.txt", _TRUNCATE);
+				rgl::chargerModele(mo);
+			}
 		}
 		if (rgl::installe()) {
 			float V[16], P[16]; int var = 0; unsigned long long age = 0;
@@ -8222,12 +8226,12 @@ namespace
 				for (int k = 0; k < n && n3 < rgl::MAX; ++k) {
 					Fantome& o = f[k];
 					float sx, sy, pr;
-					if (!fantomes::projeterGl(V, P, var, o.wx, o.wy, o.wz, sx, sy, pr) || pr > dmax || pr < 0.5f || (o.face <= 0.26f && o.etat != 2)) { o.prof = -1.0f; continue; }
+					if (!fantomes::projeterGl(V, P, var, o.wx, o.wy, o.wz, sx, sy, pr) || pr > dmax || pr < 0.5f || (!rgl::modele3d() && o.face <= 0.26f && o.etat != 2)) { o.prof = -1.0f; continue; }   // 3.2 : le modèle 3D se voit sous tous les angles
 					const float a = 0.92f * std::clamp((dmax - pr) / 12.0f, 0.0f, 1.0f);
 					rgl::Fantome& g = g3[n3++];
 					g.x = o.wx; g.y = o.wy - 0.55f + 0.08f * g_cfg.fantomesHaut; g.z = o.wz; g.h = o.hm;
 					g.dx = o.dx; g.dz = o.dz; g.vitesse = o.vitesse; g.graine = o.i;   // 3.1 : ombre au sol et terre projetée
-					g.lean = o.etat == 2 ? (o.i % 2 ? 1.35f : -1.35f) : o.lean; g.couleur = avecAlpha(teinteLegere(couleurPilote(o.i)), a);   // 3.2 : les couleurs de l'image restent visibles
+					g.lean = o.etat == 2 ? (o.i % 2 ? 1.35f : -1.35f) : o.lean; g.couleur = avecAlpha(rgl::modele3d() ? couleurPilote(o.i) : teinteLegere(couleurPilote(o.i)), a);   // 3.2 : les couleurs de l'image restent visibles ; vraie couleur sur le modèle 3D
 					// numéro dans le dos (de près)
 					float nx, ny, np;
 					if (o.etat != 2 && pr < 22.0f && fantomes::projeterGl(V, P, var, o.wx, o.wy - 0.55f + o.hm * 0.62f, o.wz, nx, ny, np)) {

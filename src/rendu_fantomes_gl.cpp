@@ -11,11 +11,16 @@
 #include <vector>
 #include "rendu_fantomes_gl.h"
 #include "fantomes.h"
+#include "moto3d.h"
 
 namespace rgl {
 namespace {
 
 void (*g_journal)(const char*) = nullptr;
+// 3.2 : modèle 3D (moto et pilote) : construit par le mod, ou lu dans un fichier du joueur
+moto3d::Modele* g_modele = nullptr;
+GLuint g_listes = 0;          // 4 listes : équipe, foncé, rappel, couleurs fixes
+bool g_listesFaites = false;
 void log(const char* m) { if (g_journal) g_journal(m); }
 
 // --- Table d'imports de mxbikes.exe
@@ -180,6 +185,82 @@ void chercherExtensions()
 }
 
 // Dessine les fantômes avec la caméra de l'image (fil de rendu, contexte du jeu actif)
+// 3.2 : listes OpenGL du modèle (faites une fois, dans le contexte du jeu)
+void faireListes()
+{
+	g_listesFaites = true;
+	g_listes = glGenLists(4);
+	if (!g_listes) return;
+	const moto3d::Matiere quoi[3] = {moto3d::EQUIPE, moto3d::EQUIPE_FONCE, moto3d::EQUIPE2};
+	for (int l = 0; l < 4; ++l) {
+		glNewList(g_listes + l, GL_COMPILE);
+		glBegin(GL_TRIANGLES);
+		for (int i = 0; i < g_modele->nb(); ++i) {
+			const moto3d::Tri& t = g_modele->tri(i);
+			const bool equipe = t.pal == 255 && (t.m == moto3d::EQUIPE || t.m == moto3d::EQUIPE_FONCE || t.m == moto3d::EQUIPE2);
+			if (l < 3 ? !(equipe && t.m == quoi[l]) : equipe) continue;
+			float c[3];
+			if (l == 3) { float bidon[3] = {1, 1, 1}; moto3d::couleurMatiere(t.m, bidon, c); if (t.pal != 255) for (int k = 0; k < 3; ++k) c[k] = g_modele->palette(t.pal)[k]; }
+			for (int k = 0; k < 3; ++k) {
+				const float ao = 0.45f + 0.55f * t.ao[k];
+				if (l == 3) glColor4f(c[0] * ao, c[1] * ao, c[2] * ao, 1.0f);
+				glNormal3f(t.n[k].x, t.n[k].y, t.n[k].z);
+				glVertex3f(t.p[k].x, t.p[k].y, t.p[k].z);
+			}
+		}
+		glEnd();
+		glEndList();
+	}
+	log("Fantômes 3D : modèle 3D prêt");
+}
+// Dessine les fantômes avec le modèle 3D, éclairé par un soleil fixe. Faux si impossible (on garde les images).
+bool dessinerModeles(const Fantome* f, int n)
+{
+	if (!g_listesFaites) faireListes();
+	if (!g_listes) return false;
+	glDisable(GL_TEXTURE_2D); glDisable(GL_ALPHA_TEST); glDisable(GL_BLEND);
+	glDepthMask(GL_TRUE); glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL);
+	glEnable(GL_LIGHTING); glEnable(GL_LIGHT0); glEnable(GL_NORMALIZE); glShadeModel(GL_SMOOTH);
+	for (int l = 1; l < 8; ++l) glDisable(GL_LIGHT0 + l);
+	glEnable(GL_COLOR_MATERIAL); glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE);
+	glLightModeli(GL_LIGHT_MODEL_TWO_SIDE, GL_TRUE);
+	const float amb[4] = {0.42f, 0.42f, 0.45f, 1}, dif[4] = {0.80f, 0.78f, 0.72f, 1}, spe[4] = {0.35f, 0.35f, 0.35f, 1}, zero[4] = {0, 0, 0, 1};
+	glLightModelfv(GL_LIGHT_MODEL_AMBIENT, zero);
+	glLightfv(GL_LIGHT0, GL_AMBIENT, amb); glLightfv(GL_LIGHT0, GL_DIFFUSE, dif); glLightfv(GL_LIGHT0, GL_SPECULAR, spe);
+	glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, spe); glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 32.0f);
+	{   // soleil : direction fixe dans le monde (repère de la télémétrie -> OpenGL)
+		float sx, sy, sz; fantomes::versGl(g_variante, 0.35f, 0.85f, 0.40f, sx, sy, sz);
+		const float pos[4] = {sx, sy, sz, 0.0f};
+		glLightfv(GL_LIGHT0, GL_POSITION, pos);   // la vue du jeu est chargée : direction du monde
+	}
+	for (int k = 0; k < n; ++k) {
+		const Fantome& g = f[k];
+		moto3d::Pose po; po.x = g.x; po.y = g.y; po.z = g.z; po.dx = g.dx; po.dz = g.dz; po.lean = g.lean;
+		po.echelle = std::clamp(g.h / 1.80f, 0.8f, 1.2f);
+		// matrice du modèle : axes du modèle placés dans le monde, puis vers OpenGL
+		float m[16];
+		const moto3d::V3 o = po.monde(moto3d::V3{0, 0, 0});
+		const moto3d::V3 ax[3] = {po.monde(moto3d::V3{1, 0, 0}), po.monde(moto3d::V3{0, 1, 0}), po.monde(moto3d::V3{0, 0, 1})};
+		float ox, oy, oz; fantomes::versGl(g_variante, o.x, o.y, o.z, ox, oy, oz);
+		for (int c = 0; c < 3; ++c) {
+			float x, y, z; fantomes::versGl(g_variante, ax[c].x, ax[c].y, ax[c].z, x, y, z);
+			m[c * 4 + 0] = x - ox; m[c * 4 + 1] = y - oy; m[c * 4 + 2] = z - oz; m[c * 4 + 3] = 0.0f;
+		}
+		m[12] = ox; m[13] = oy; m[14] = oz; m[15] = 1.0f;
+		glPushMatrix();
+		glMultMatrixf(m);
+		float eq[3] = {(g.couleur & 0xFF) / 255.0f, ((g.couleur >> 8) & 0xFF) / 255.0f, ((g.couleur >> 16) & 0xFF) / 255.0f};
+		float c[3];
+		moto3d::couleurMatiere(moto3d::EQUIPE, eq, c); glColor4f(c[0], c[1], c[2], 1.0f); glCallList(g_listes + 0);
+		moto3d::couleurMatiere(moto3d::EQUIPE_FONCE, eq, c); glColor4f(c[0], c[1], c[2], 1.0f); glCallList(g_listes + 1);
+		moto3d::couleurMatiere(moto3d::EQUIPE2, eq, c); glColor4f(c[0], c[1], c[2], 1.0f); glCallList(g_listes + 2);
+		glCallList(g_listes + 3);
+		glPopMatrix();
+	}
+	glDisable(GL_LIGHTING); glDisable(GL_COLOR_MATERIAL); glDisable(GL_NORMALIZE);
+	return true;
+}
+
 void dessiner()
 {
 	g_dessine = true; ++g_n[9];
@@ -260,6 +341,16 @@ void dessiner()
 		}
 		glEnd();
 		glAlphaFunc(GL_GREATER, 0.06f);
+	}
+	if (g_modele && dessinerModeles(f, n)) {   // 3.2 : vrais modèles 3D à la place des images
+		v_MatrixMode(GL_MODELVIEW); glPopMatrix();
+		v_MatrixMode(GL_PROJECTION); glPopMatrix();
+		v_MatrixMode(GL_TEXTURE); glPopMatrix();
+		glPopAttrib();
+		if (g_activeTexture) g_activeTexture(static_cast<GLenum>(uniteActive));
+		if (g_useProgram) g_useProgram(static_cast<GLuint>(progCourant)); else if (g_useProgramArb && progArb) g_useProgramArb(progArb);
+		v_MatrixMode(g_mode);
+		return;
 	}
 	const bool tex = texture();
 	if (g_activeTexture) g_activeTexture(0x84C0);
@@ -415,6 +506,19 @@ void retirer()
 	g_installe = false;
 }
 bool installe() { return g_installe; }
+int chargerModele(const char* fichier)
+{
+	if (g_modele) return 1;
+	g_modele = new (std::nothrow) moto3d::Modele();   // moto et pilote du mod
+	if (!g_modele) return 0;
+	if (fichier && g_modele->charger(fichier, moto3d::V3{0, 0, 0})) {
+		char b[160]; snprintf(b, sizeof(b), "Fantômes 3D : moto lue dans le fichier du joueur (%d triangles)", g_modele->nb()); log(b);
+		return 2;
+	}
+	char b[120]; snprintf(b, sizeof(b), "Fantômes 3D : modèle du mod (%d triangles)", g_modele->nb()); log(b);
+	return 1;
+}
+bool modele3d() { return g_modele != nullptr; }
 void diagnostic(char* b, size_t taille)
 {
 	snprintf(b, taille, "Fantômes 3D (diag) : mode %ld, proj %ld, vue %ld (en persp %ld), identité %ld, mult %ld (proj %ld), frustum %ld (hors proj %ld), ortho %ld, swap %ld, tests %ld, dessins %ld, oeil le plus proche %.1f %.1f %.1f (w %.1f, écran %.2f %.2f, P11 %.1f)",
