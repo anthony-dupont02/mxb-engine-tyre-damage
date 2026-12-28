@@ -2587,6 +2587,7 @@ namespace
 	float g_fracDepart = 0.0f;   // 3.1 : grille du départ arrêté (fraction depuis la ligne)
 	float g_posY = 0.0f, g_cap = 0.0f, g_lacet = 0.0f;   // cap = direction de la moto (radians, d'après le mouvement)
 	float g_depX = 0.0f, g_depY = 0.0f, g_depZ = 0.0f, g_depCap = 0.0f; bool g_depPose = false;   // 3.1 : où tu étais à la chute de la grille
+	float capMoto();   // 3.2 : cap de la moto, juste même à l'arrêt (plus bas)
 	bool g_zoneArret = false;        // l'arrêt dans la zone a déjà été traité (on attend d'en sortir)
 	bool g_reparationZone = false;   // la réparation en cours a été lancée dans la zone
 	void chargerZone()
@@ -7555,7 +7556,7 @@ namespace
 		else if (g_posPiste >= 0.0f && std::isfinite(g_posPiste)) fraction = 1.0f - (g_posPiste - std::floor(g_posPiste));
 		g_course.demarrerArrete(fraction, penalite);
 		g_fracDepart = g_trajet.depuisLigne(g_pointDepart.posee ? g_pointDepart.pos : g_posPiste);   // 3.1 : fantômes
-		g_depX = g_posX; g_depY = g_posY; g_depZ = g_posZ; g_depCap = g_cap; g_depPose = true;   // la grille réelle (souvent hors du tracé du tour)
+		g_depX = g_posX; g_depY = g_posY; g_depZ = g_posZ; g_depCap = capMoto(); g_depPose = true;   // la grille réelle (souvent hors du tracé du tour)
 		g_depPhase = 0; g_finGo = GetTickCount64() + 1500;
 		if (penalite > 0.0f) afficherMessage(L("DÉPART ANTICIPÉ : +5 S", "JUMP START: +5 S"), NEGATIF, 3500);
 		journal("Course virtuelle : départ arrêté (%.0f %% du tour avant la ligne, pénalité %.0f s)", fraction * 100.0f, penalite);
@@ -7587,6 +7588,7 @@ namespace
 		if (g_sessionDuree > 0) tours += static_cast<int>(std::ceil(g_sessionDuree / 1000.0f / (ref * 1.05f)));
 		if (tours <= 0) tours = g_cfg.courseTours;
 		tours = std::clamp(tours, 1, course::MAX_TOURS);
+		journal("Course hébergée : manche du jeu %d tour(s) + %d s -> %d tours virtuels (tour de référence %.1f s)", g_sessionTours, g_sessionDuree / 1000, tours, ref);
 		g_courseCompte = true;
 		char cleP[128]; clePiste(cleP, sizeof(cleP));
 		if (CALENDRIER && g_champ.enCours() && !g_cal.accepte(g_champ.courue, cleP)) g_courseCompte = false;
@@ -7782,6 +7784,18 @@ namespace
 	// Le jeu ne permet pas d'ajouter des motos : on dessine une image de pilote là où il serait,
 	// d'après la trajectoire enregistrée du joueur (fantomes.h) et une caméra estimée.
 	bool g_capConnu = false;
+	constexpr float ECART_GRILLE = 1.25f;   // 3.2 : écart entre deux places de la grille (m)
+	float g_lacetErr[2] = {3.0f, 3.0f}; int g_lacetN = 0;   // 3.2 : lacet du jeu -> cap (pour la grille, moto arrêtée)
+	// Cap de la moto, juste même à l'arrêt : le lacet du jeu une fois son sens appris, sinon le cap du mouvement
+	float capMoto()
+	{
+		if (g_lacetN > 40) {
+			const float yr = g_lacet * 0.01745329f;
+			if (g_lacetErr[0] < 0.25f && g_lacetErr[0] <= g_lacetErr[1]) return yr;
+			if (g_lacetErr[1] < 0.25f) return -yr;
+		}
+		return g_cap;
+	}
 	float g_xPrec = 0.0f, g_zPrec = 0.0f; bool g_precOk = false;
 	float g_tempsTel = 0.0f, g_debutTourTel = -1.0f;      // temps de la télémétrie, et au dernier passage de la ligne
 	bool g_alerteGauche = false, g_alerteDroite = false;
@@ -7986,6 +8000,13 @@ namespace
 				const float c = std::atan2(dx, dz);
 				if (!g_capConnu) { g_cap = c; g_capConnu = true; }
 				else { float e = c - g_cap; while (e > 3.14159265f) e -= 6.2831853f; while (e < -3.14159265f) e += 6.2831853f; g_cap += 0.35f * e; }
+				if (g_vitesse > 6.0f) {   // 3.2 : on apprend comment le lacet du jeu se lit (même sens ou sens inverse que le cap)
+					auto ecart = [](float a) { while (a > 3.14159265f) a -= 6.2831853f; while (a < -3.14159265f) a += 6.2831853f; return std::fabs(a); };
+					const float yr = lacet * 0.01745329f;
+					g_lacetErr[0] += 0.05f * (ecart(c - yr) - g_lacetErr[0]);
+					g_lacetErr[1] += 0.05f * (ecart(c + yr) - g_lacetErr[1]);
+					++g_lacetN;
+				}
 				g_xPrec = x; g_zPrec = z;
 			}
 		} else { g_xPrec = x; g_zPrec = z; g_precOk = true; }
@@ -8107,6 +8128,7 @@ namespace
 				grille = g_course.arrete() && t <= attente;
 			}
 			float x, y, z, dx, dz; tr.position(fr, x, y, z, dx, dz);
+			float dxGrille = 0.0f, dzGrille = 0.0f;   // 3.2 : sur la grille, tournés comme ta moto
 			// Sur la grille : côte à côte ; en course : chacun son couloir
 			// Sur la grille : côte à côte. En course : chacun sa trajectoire ; arrêté (faute, chute) : sur le côté
 			float off = grille || (prog < -0.02f && !g_course.arrete()) ? 1.1f * static_cast<float>((p.grille > 0 ? p.grille : i + 1) - gj) : 0.3f * fantomes::couloir(i) + (g_tours.nombre() > 2 ? 0.35f : 0.6f) * fantomes::ecartLigne(i, fr);
@@ -8116,9 +8138,10 @@ namespace
 				// 3.2 : une place de grille fait ~2 m ; les pilotes se rangent des deux côtés de toi
 				const int rang = std::abs((p.grille > 0 ? p.grille : i + 1) - gj);
 				const int cote = (p.grille > 0 ? p.grille : i + 1) < gj ? -1 : 1;
-				const float og = 2.0f * static_cast<float>((rang + 1) / 2) * (rang % 2 ? cote : -cote);
-				const float s = std::sin(g_cap), c = std::cos(g_cap);
+				const float og = ECART_GRILLE * static_cast<float>((rang + 1) / 2) * (rang % 2 ? cote : -cote);
+				const float cg = capMoto(), s = std::sin(cg), c = std::cos(cg);   // 3.2 : une seule rangée, perpendiculaire à ta moto
 				x = g_posX + c * og; z = g_posZ - s * og; y = g_posY;
+				dxGrille = s; dzGrille = c;
 			}
 			// Départ arrêté : la grille est souvent à côté du tracé du tour. Chacun part de sa place à côté
 			// de toi, tout droit, puis rejoint peu à peu la trajectoire (sur ~45 m).
@@ -8130,7 +8153,7 @@ namespace
 				const float w0 = std::clamp(d / 45.0f, 0.0f, 1.0f), w = w0 * w0 * (3.0f - 2.0f * w0);
 				if (w < 1.0f) {
 					const int rang = std::abs((p.grille > 0 ? p.grille : i + 1) - gj), cote = (p.grille > 0 ? p.grille : i + 1) < gj ? -1 : 1;
-					const float og = 2.0f * static_cast<float>((rang + 1) / 2) * (rang % 2 ? cote : -cote);   // 3.2 : même rangement que sur la grille
+					const float og = ECART_GRILLE * static_cast<float>((rang + 1) / 2) * (rang % 2 ? cote : -cote);   // 3.2 : même rangement que sur la grille
 					const float sc = std::sin(g_depCap), cc = std::cos(g_depCap);
 					const float gx = g_depX + sc * d + cc * og, gz = g_depZ + cc * d - sc * og;
 					x = gx + (x - gx) * w; z = gz + (z - gz) * w; y = g_depY + (y - g_depY) * w;
@@ -8154,7 +8177,7 @@ namespace
 				float vire = dx2 * dz1 - dz2 * dx1; if (g_cfg.fantomesMiroir) vire = -vire;
 				o.lean = etat || grille || depart ? 0.0f : std::clamp(vire * 2.5f, -0.45f, 0.45f);   // 3.2 : droit sur la grille
 				o.hm = 1.75f * g_cfg.fantomesTaille / 100.0f * (0.96f + 0.02f * static_cast<float>(i % 5));   // hauteur en mètres (3D)
-				o.dx = depart ? std::sin(g_depCap) : dx; o.dz = depart ? std::cos(g_depCap) : dz;
+				o.dx = depart ? std::sin(g_depCap) : (dxGrille != 0.0f || dzGrille != 0.0f) ? dxGrille : dx; o.dz = depart ? std::cos(g_depCap) : (dxGrille != 0.0f || dzGrille != 0.0f) ? dzGrille : dz;
 			}
 			o.wx = x; o.wy = y; o.wz = z;
 			// écart en temps : progression (tours) convertie avec le tour de référence
@@ -8777,7 +8800,7 @@ void RaceSessionState(void* _pData, int _iDataSize)
 		SPluginsRaceSessionState_t s;
 		memcpy(&s, _pData, sizeof(s));
 		if ((s.m_iSession == 6 || s.m_iSession == 7) && partieSolo()) {   // 3.2 : course hébergée seul
-			if (s.m_iSessionLength > 0) g_sessionDuree = s.m_iSessionLength;
+			if (s.m_iSessionLength > 0 && g_sessionDuree <= 0) g_sessionDuree = s.m_iSessionLength;   // 3.2 : la durée vient de RaceSession ; ici, valeur de secours
 			if (s.m_iSessionState & 2048) finJeu(true);
 			else if (s.m_iSessionState & (512 | 32)) finJeu(false);
 			else if (s.m_iSessionState & (64 | 256)) preparerCourseHebergee(s.m_iSession);
