@@ -40,7 +40,7 @@ inline V3 unitaire(V3 a) { const float l = longueur(a); return l > 1e-9f ? a * (
 
 struct Tri { V3 p[3]; V3 n[3]; Matiere m; float ao[3]; uint8_t pal = 255; };   // pal : couleur lue dans un fichier (255 = celle de la matière)   // n : normale à chaque sommet (ombrage lisse), ao : lumière ambiante reçue (0..1)
 
-constexpr int MAX_TRIS = 40000;
+constexpr int MAX_TRIS = 60000;
 
 // Couleur de base des matières fixes (r, g, b de 0 à 1) ; EQUIPE et EQUIPE_FONCE viennent du pilote
 inline void couleurMatiere(Matiere m, float equipe[3], float out[3])
@@ -83,13 +83,14 @@ public:
 		std::vector<V3> v(200000); int nv = 0;
 		m_n = 0; m_haut = 0.0f; m_nPal = 0;
 		Matiere matPal[32] = {};
+		const bool propres = std::strstr(l, "couleurs") != nullptr;   // « MXBRT-MOTO 1 couleurs » : garder les couleurs du fichier
 		while (std::fgets(l, sizeof(l), f)) {
 			if (l[0] == 'm') {
 				int i; float r, g, b;
 				if (std::sscanf(l + 1, "%d %f %f %f", &i, &r, &g, &b) == 4 && i >= 0 && i < 32) {
 					m_pal[i][0] = r; m_pal[i][1] = g; m_pal[i][2] = b; m_nPal = std::max(m_nPal, i + 1);
 					const float mx = std::max({r, g, b}), mn = std::min({r, g, b}), lum = 0.30f * r + 0.59f * g + 0.11f * b;
-					matPal[i] = (r > 0.6f && g < 0.35f && b < 0.35f) ? EQUIPE : (mx - mn < 0.12f && lum > 0.85f) ? BLANC : (mx - mn < 0.15f && lum > 0.45f) ? METAL : lum < 0.25f ? SOMBRE : CADRE;
+					matPal[i] = (!propres && r > 0.6f && g < 0.35f && b < 0.35f) ? EQUIPE : (mx - mn < 0.12f && lum > 0.85f) ? BLANC : (mx - mn < 0.15f && lum > 0.45f) ? METAL : lum < 0.25f ? SOMBRE : CADRE;
 				}
 			} else if (l[0] == 'v' && nv < 200000) {
 				V3 p; if (std::sscanf(l + 1, "%f %f %f", &p.x, &p.y, &p.z) == 3) v[nv++] = p;
