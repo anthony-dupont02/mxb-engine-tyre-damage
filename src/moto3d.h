@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 namespace moto3d {
 
@@ -79,7 +80,7 @@ public:
 		if (!f) return false;
 		char l[160];
 		if (!std::fgets(l, sizeof(l), f) || std::strncmp(l, "MXBRT-MOTO 1", 12)) { std::fclose(f); return false; }
-		static V3 v[200000]; int nv = 0;
+		std::vector<V3> v(200000); int nv = 0;
 		m_n = 0; m_haut = 0.0f; m_nPal = 0;
 		Matiere matPal[32] = {};
 		while (std::fgets(l, sizeof(l), f)) {
@@ -120,13 +121,13 @@ private:
 	{
 		// regroupe les sommets identiques (même position, même matière) par tri des clés
 		struct K { int x, y, z, m; int t, k; };
-		static K cle[MAX_TRIS * 3];
+		std::vector<K> cle(static_cast<size_t>(m_n) * 3);
 		int n = 0;
 		for (int t = 0; t < m_n; ++t) for (int k = 0; k < 3; ++k) {
 			const V3 p = m_t[t].p[k];
 			cle[n++] = K{static_cast<int>(std::lround(p.x * 2000)), static_cast<int>(std::lround(p.y * 2000)), static_cast<int>(std::lround(p.z * 2000)), m_t[t].pal * 16 + m_t[t].m, t, k};
 		}
-		std::sort(cle, cle + n, [](const K& a, const K& b) { return a.x != b.x ? a.x < b.x : a.y != b.y ? a.y < b.y : a.z != b.z ? a.z < b.z : a.m < b.m; });
+		std::sort(cle.begin(), cle.begin() + n, [](const K& a, const K& b) { return a.x != b.x ? a.x < b.x : a.y != b.y ? a.y < b.y : a.z != b.z ? a.z < b.z : a.m < b.m; });
 		for (int i = 0; i < n;) {
 			int j = i;
 			while (j < n && cle[j].x == cle[i].x && cle[j].y == cle[i].y && cle[j].z == cle[i].z && cle[j].m == cle[i].m) ++j;
@@ -476,8 +477,8 @@ private:
 		constexpr float PAS = 0.02f;
 		constexpr int NX = 60, NY = 100, NZ = 120;   // 1,2 x 2,0 x 2,4 m
 		const V3 o{-0.60f, -0.05f, -1.20f};
-		static uint8_t g[NX][NY][NZ];
-		for (auto& a : g) for (auto& b : a) for (auto& c : b) c = 0;
+		std::vector<uint8_t> grille(static_cast<size_t>(NX) * NY * NZ, 0);
+		auto G = [&](int x, int y, int z) -> uint8_t& { return grille[(static_cast<size_t>(x) * NY + y) * NZ + z]; };
 		auto cellule = [&](V3 p, int& x, int& y, int& z) {
 			x = static_cast<int>((p.x - o.x) / PAS); y = static_cast<int>((p.y - o.y) / PAS); z = static_cast<int>((p.z - o.z) / PAS);
 			return x >= 0 && x < NX && y >= 0 && y < NY && z >= 0 && z < NZ;
@@ -490,7 +491,7 @@ private:
 				for (int j = 0; i + j <= k; ++j) {
 					const float a = static_cast<float>(i) / k, b = static_cast<float>(j) / k;
 					const V3 p = q.p[0] + (q.p[1] - q.p[0]) * a + (q.p[2] - q.p[0]) * b;
-					int x, y, z; if (cellule(p, x, y, z)) g[x][y][z] = 1;
+					int x, y, z; if (cellule(p, x, y, z)) G(x, y, z) = 1;
 				}
 		}
 		V3 dir[20];
@@ -511,7 +512,7 @@ private:
 					for (float st = 2.5f * PAS; st < 0.40f && !bloque; st += PAS) {
 						const V3 p = q.p[v] + d * st;
 						if (p.y < 0.0f) { bloque = true; break; }
-						int x, y, z; if (cellule(p, x, y, z) && g[x][y][z]) bloque = true;
+						int x, y, z; if (cellule(p, x, y, z) && G(x, y, z)) bloque = true;
 					}
 					if (!bloque) vu += c;
 				}
