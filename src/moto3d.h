@@ -21,6 +21,8 @@ enum Matiere : uint8_t {
 	BLANC,           // plaques numéro, bottes
 	SOMBRE,          // selle, gants, jantes
 	VERRE,           // masque
+	JANTE,           // jantes et moyeux anodisés foncés
+	ECRAN,           // verre du masque (reflet orangé)
 	NB_MATIERES
 };
 
@@ -33,7 +35,7 @@ inline V3 cross(V3 a, V3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b
 inline float longueur(V3 a) { return std::sqrt(dot(a, a)); }
 inline V3 unitaire(V3 a) { const float l = longueur(a); return l > 1e-9f ? a * (1.0f / l) : V3{0, 1, 0}; }
 
-struct Tri { V3 p[3]; V3 n[3]; Matiere m; };   // n : normale à chaque sommet (ombrage lisse)
+struct Tri { V3 p[3]; V3 n[3]; Matiere m; float ao[3]; };   // n : normale à chaque sommet (ombrage lisse), ao : lumière ambiante reçue (0..1)
 
 constexpr int MAX_TRIS = 12000;
 
@@ -48,9 +50,11 @@ inline void couleurMatiere(Matiere m, float equipe[3], float out[3])
 		{0.93f, 0.93f, 0.92f},   // blanc
 		{0.13f, 0.13f, 0.14f},   // sombre
 		{0.05f, 0.07f, 0.10f},   // masque
+		{0.07f, 0.07f, 0.08f},   // jante
+		{0.85f, 0.45f, 0.10f},   // écran du masque
 	};
 	if (m == EQUIPE) { for (int c = 0; c < 3; ++c) out[c] = equipe[c]; return; }
-	if (m == EQUIPE_FONCE) { for (int c = 0; c < 3; ++c) out[c] = 0.10f + 0.28f * equipe[c]; return; }
+	if (m == EQUIPE_FONCE) { for (int c = 0; c < 3; ++c) out[c] = 0.07f + 0.12f * equipe[c]; return; }   // pantalon presque noir
 	if (m == EQUIPE2) {   // rappel : blanc sur une couleur foncée, noir sur une couleur claire
 		const float l = 0.30f * equipe[0] + 0.59f * equipe[1] + 0.11f * equipe[2];
 		for (int c = 0; c < 3; ++c) out[c] = l > 0.62f ? 0.12f : 0.94f;
@@ -62,7 +66,7 @@ inline void couleurMatiere(Matiere m, float equipe[3], float out[3])
 class Modele
 {
 public:
-	Modele() { construire(); }
+	Modele() { construire(); occlusion(); }
 	int nb() const { return m_n; }
 	const Tri& tri(int i) const { return m_t[i]; }
 	float hauteur() const { return m_haut; }
@@ -78,7 +82,7 @@ private:
 		const V3 n = cross(b - a, c - a);
 		if (longueur(n) < 1e-10f) return;
 		const V3 f = unitaire(n);
-		m_t[m_n++] = Tri{{a, b, c}, {na ? unitaire(*na) : f, nb ? unitaire(*nb) : f, nc ? unitaire(*nc) : f}, m};
+		m_t[m_n++] = Tri{{a, b, c}, {na ? unitaire(*na) : f, nb ? unitaire(*nb) : f, nc ? unitaire(*nc) : f}, m, {1, 1, 1}};
 		m_haut = std::max({m_haut, a.y, b.y, c.y});
 	}
 	void quad(V3 a, V3 b, V3 c, V3 d, Matiere m) { tri3(a, b, c, m); tri3(a, c, d, m); }
@@ -172,8 +176,8 @@ private:
 			}
 			quadN(Q(t0, rj, -w * 0.8f), Q(t1, rj, -w * 0.8f), Q(t1, r, -w), Q(t0, r, -w), R(t0, -2.0f), R(t1, -2.0f), R(t1, -0.6f), R(t0, -0.6f), PNEU);   // flancs
 			quadN(Q(t0, r, w), Q(t1, r, w), Q(t1, rj, w * 0.8f), Q(t0, rj, w * 0.8f), R(t0, 0.6f), R(t1, 0.6f), R(t1, 2.0f), R(t0, 2.0f), PNEU);
-			quad(Q(t0, rj * 0.96f, -w * 0.5f), Q(t1, rj * 0.96f, -w * 0.5f), Q(t1, rj, -w * 0.8f), Q(t0, rj, -w * 0.8f), METAL);   // jante
-			quad(Q(t0, rj, w * 0.8f), Q(t1, rj, w * 0.8f), Q(t1, rj * 0.96f, w * 0.5f), Q(t0, rj * 0.96f, w * 0.5f), METAL);
+			quad(Q(t0, rj * 0.96f, -w * 0.5f), Q(t1, rj * 0.96f, -w * 0.5f), Q(t1, rj, -w * 0.8f), Q(t0, rj, -w * 0.8f), JANTE);   // jante
+			quad(Q(t0, rj, w * 0.8f), Q(t1, rj, w * 0.8f), Q(t1, rj * 0.96f, w * 0.5f), Q(t0, rj * 0.96f, w * 0.5f), JANTE);
 		}
 		// rayons : quelques fines barres, et le moyeu
 		for (int i = 0; i < 32; ++i) {   // 32 rayons croisés
@@ -181,7 +185,7 @@ private:
 			const float cx = (i % 2 ? 0.45f : -0.45f) * w;
 			cylindre(V3{cx, yc + 0.045f * std::sin(t2), z + 0.045f * std::cos(t2)}, V3{cx * 0.6f, yc + rj * 0.95f * std::sin(t), z + rj * 0.95f * std::cos(t)}, 0.0035f, 0.0035f, 3, METAL, false);
 		}
-		cylindre(V3{-w * 0.75f, yc, z}, V3{w * 0.75f, yc, z}, 0.055f, 0.055f, 10, CADRE);
+		cylindre(V3{-w * 0.75f, yc, z}, V3{w * 0.75f, yc, z}, 0.055f, 0.055f, 10, JANTE);
 	}
 
 	// Section d'une forme lissée : centre, demi-largeur (x) et demi-hauteur (perpendiculaire à l'axe, dans le plan y-z)
@@ -280,7 +284,7 @@ private:
 			const Sec mo[4] = {{V3{0, 0.47f, -0.16f}, 0.11f, 0.12f}, {V3{0, 0.47f, -0.02f}, 0.135f, 0.14f}, {V3{0, 0.48f, 0.12f}, 0.13f, 0.13f}, {V3{0, 0.50f, 0.22f}, 0.09f, 0.09f}};
 			loft(mo, 4, 16, 4.0f, CADRE);                                                         // carter moteur
 			const Sec cu[3] = {{V3{0, 0.56f, 0.02f}, 0.075f, 0.06f}, {V3{0, 0.64f, 0.06f}, 0.085f, 0.07f}, {V3{0, 0.70f, 0.08f}, 0.075f, 0.05f}};
-			loft(cu, 3, 12, 4.0f, METAL);                                                         // cylindre, culasse
+			loft(cu, 3, 12, 4.0f, CADRE);                                                         // cylindre, culasse
 			boite(V3{0.14f, 0.47f, 0.02f}, 0.012f, 0.080f, 0.10f, METAL);                        // couvercle d'embrayage
 			for (int s = -1; s <= 1; s += 2) boite(V3{0.11f * s, 0.76f, 0.36f}, 0.035f, 0.13f, 0.07f, SOMBRE, 0.25f);   // radiateurs
 		}
@@ -344,6 +348,7 @@ private:
 			// genou (genouillère) et cuisse
 			ellipsoideAxe(cheville + (genou - cheville) * 0.66f, genou + (hanche - genou) * 0.15f, 0.072f, 0.072f, 6, 10, EQUIPE_FONCE);
 			ellipsoideAxe(genou, hanche, 0.088f, 0.095f, 8, 12, EQUIPE_FONCE);
+			ellipsoideAxe(genou + (hanche - genou) * 0.25f + V3{0.045f * x, 0.01f, 0}, genou + (hanche - genou) * 0.80f + V3{0.050f * x, 0.01f, 0}, 0.050f, 0.075f, 5, 8, EQUIPE);   // panneau du pantalon
 			ellipsoide(genou + V3{0.01f * x, 0.0f, 0.04f}, 0.07f, 0.07f, 0.05f, 5, 8, EQUIPE2);
 			// bras : épaule, coude, main sur la poignée
 			const V3 epaule{0.21f * x, 1.46f, 0.02f}, coude{0.34f * x, 1.28f, 0.21f}, main{0.35f * x, 1.10f, 0.45f};
@@ -367,19 +372,72 @@ private:
 			loft(nd, 2, 8, 6.0f, BLANC);
 		}
 		cylindre(V3{0, 1.49f, 0.05f}, V3{0, 1.58f, 0.10f}, 0.055f, 0.055f, 10, SOMBRE, false);
+		{   // minerve (protection du cou), sur les épaules
+			const Sec mi[2] = {{V3{0, 1.50f, 0.04f}, 0.135f, 0.095f}, {V3{0, 1.545f, 0.06f}, 0.115f, 0.085f}};
+			loft(mi, 2, 16, 2.4f, SOMBRE, false);
+		}
 		// casque : coque allongée, mentonnière en pointe, visière, masque et son élastique
 		{
 			const Sec ca[6] = {{V3{0, 1.64f, -0.03f}, 0.08f, 0.08f}, {V3{0, 1.665f, 0.03f}, 0.125f, 0.125f}, {V3{0, 1.67f, 0.12f}, 0.140f, 0.140f},
 			                   {V3{0, 1.66f, 0.21f}, 0.130f, 0.125f}, {V3{0, 1.62f, 0.28f}, 0.095f, 0.095f}, {V3{0, 1.57f, 0.33f}, 0.040f, 0.045f}};
-			loft(ca, 6, 18, 2.2f, EQUIPE);
-			const Sec bd[3] = {{V3{0, 1.79f, 0.10f}, 0.035f, 0.008f}, {V3{0, 1.80f, 0.16f}, 0.040f, 0.010f}, {V3{0, 1.79f, 0.22f}, 0.035f, 0.008f}};
-			loft(bd, 3, 8, 3.0f, EQUIPE2);                                                             // bande sur le casque
-			const Sec vi[3] = {{V3{0, 1.775f, 0.17f}, 0.10f, 0.012f}, {V3{0, 1.755f, 0.28f}, 0.115f, 0.012f}, {V3{0, 1.725f, 0.37f}, 0.10f, 0.008f}};
+			loft(ca, 6, 18, 2.2f, EQUIPE2);
+			const Sec bd[4] = {{V3{0, 1.70f, -0.03f}, 0.045f, 0.010f}, {V3{0, 1.79f, 0.05f}, 0.050f, 0.012f}, {V3{0, 1.813f, 0.13f}, 0.050f, 0.012f}, {V3{0, 1.79f, 0.22f}, 0.045f, 0.010f}};
+			loft(bd, 4, 8, 3.0f, EQUIPE);                                                              // bande sur le casque
+			const Sec vi[3] = {{V3{0, 1.785f, 0.16f}, 0.09f, 0.012f}, {V3{0, 1.728f, 0.28f}, 0.125f, 0.012f}, {V3{0, 1.700f, 0.39f}, 0.11f, 0.008f}};
 			loft(vi, 3, 10, 4.0f, EQUIPE);                                                             // visière
-			const Sec ma[2] = {{V3{0, 1.665f, 0.255f}, 0.108f, 0.034f}, {V3{0, 1.665f, 0.305f}, 0.10f, 0.031f}};
-			loft(ma, 2, 14, 4.0f, VERRE);
-			cylindre(V3{-0.142f, 1.67f, 0.10f}, V3{0.142f, 1.67f, 0.10f}, 0.030f, 0.030f, 10, SOMBRE, false);
+			const Sec ma[2] = {{V3{0, 1.665f, 0.255f}, 0.110f, 0.036f}, {V3{0, 1.665f, 0.300f}, 0.104f, 0.033f}};
+			loft(ma, 2, 14, 4.0f, SOMBRE);                                                             // monture du masque
+			const Sec ec2[2] = {{V3{0, 1.665f, 0.300f}, 0.094f, 0.026f}, {V3{0, 1.665f, 0.312f}, 0.090f, 0.024f}};
+			loft(ec2, 2, 14, 4.0f, ECRAN);                                                             // écran
 		}
+	}
+	// Occlusion ambiante cuite une fois : les creux (sous la selle, entre les jambes, au fond des roues) reçoivent moins de lumière.
+	void occlusion()
+	{
+		constexpr float PAS = 0.02f;
+		constexpr int NX = 60, NY = 100, NZ = 120;   // 1,2 x 2,0 x 2,4 m
+		const V3 o{-0.60f, -0.05f, -1.20f};
+		static uint8_t g[NX][NY][NZ];
+		for (auto& a : g) for (auto& b : a) for (auto& c : b) c = 0;
+		auto cellule = [&](V3 p, int& x, int& y, int& z) {
+			x = static_cast<int>((p.x - o.x) / PAS); y = static_cast<int>((p.y - o.y) / PAS); z = static_cast<int>((p.z - o.z) / PAS);
+			return x >= 0 && x < NX && y >= 0 && y < NY && z >= 0 && z < NZ;
+		};
+		for (int t = 0; t < m_n; ++t) {
+			const Tri& q = m_t[t];
+			const float l = std::max({longueur(q.p[1] - q.p[0]), longueur(q.p[2] - q.p[0]), longueur(q.p[2] - q.p[1])});
+			const int k = std::max(1, static_cast<int>(l / (PAS * 0.7f)));
+			for (int i = 0; i <= k; ++i)
+				for (int j = 0; i + j <= k; ++j) {
+					const float a = static_cast<float>(i) / k, b = static_cast<float>(j) / k;
+					const V3 p = q.p[0] + (q.p[1] - q.p[0]) * a + (q.p[2] - q.p[0]) * b;
+					int x, y, z; if (cellule(p, x, y, z)) g[x][y][z] = 1;
+				}
+		}
+		V3 dir[20];
+		for (int i = 0; i < 20; ++i) {
+			const float yy = 1.0f - 2.0f * (i + 0.5f) / 20.0f, r = std::sqrt(std::max(0.0f, 1.0f - yy * yy)), ph = 2.39996f * i;
+			dir[i] = V3{r * std::cos(ph), yy, r * std::sin(ph)};
+		}
+		for (int t = 0; t < m_n; ++t)
+			for (int v = 0; v < 3; ++v) {
+				Tri& q = m_t[t];
+				float vu = 0.0f, tot = 0.0f;
+				for (const V3& d0 : dir) {
+					V3 d = d0; float c = dot(d, q.n[v]);
+					if (std::fabs(c) < 0.05f) continue;
+					if (c < 0) { d = d * -1.0f; c = -c; }
+					tot += c;
+					bool bloque = false;
+					for (float st = 2.5f * PAS; st < 0.40f && !bloque; st += PAS) {
+						const V3 p = q.p[v] + d * st;
+						if (p.y < 0.0f) { bloque = true; break; }
+						int x, y, z; if (cellule(p, x, y, z) && g[x][y][z]) bloque = true;
+					}
+					if (!bloque) vu += c;
+				}
+				q.ao[v] = tot > 0.0f ? std::clamp(0.25f + 0.75f * vu / tot, 0.25f, 1.0f) : 1.0f;
+			}
 	}
 };
 
@@ -413,13 +471,13 @@ inline float eclairage(V3 n)
 	return 0.26f + 0.64f * d + 0.24f * ciel;
 }
 // Couleur finale d'un sommet : n (monde, tournée vers la caméra), v = direction du sommet vers la caméra
-inline void teinte(Matiere m, float equipe[3], V3 n, V3 v, float out[3])
+inline void teinte(Matiere m, float equipe[3], V3 n, V3 v, float out[3], float ao = 1.0f)
 {
 	float base[3]; couleurMatiere(m, equipe, base);
-	const float L = eclairage(n);
+	const float L = eclairage(n) * (0.35f + 0.65f * ao);
 	const V3 soleil = unitaire(V3{0.35f, 0.85f, 0.40f});
 	const V3 h = unitaire(soleil + v);
-	const float brillance = m == METAL ? 0.55f : (m == EQUIPE || m == EQUIPE2 || m == BLANC) ? 0.30f : m == VERRE ? 0.8f : 0.06f;
+	const float brillance = (m == METAL ? 0.55f : (m == EQUIPE || m == EQUIPE2 || m == BLANC) ? 0.30f : (m == VERRE || m == ECRAN) ? 0.8f : m == JANTE ? 0.25f : 0.06f) * ao;
 	const float expo = m == METAL ? 24.0f : 40.0f;
 	const float sp = brillance * std::pow(std::max(0.0f, dot(n, h)), expo);
 	const float bord = 0.10f * std::pow(1.0f - std::max(0.0f, dot(n, v)), 3.0f);   // liseré clair sur les bords
