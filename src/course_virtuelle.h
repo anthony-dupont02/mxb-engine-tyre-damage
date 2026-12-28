@@ -184,6 +184,8 @@ namespace course
 			}
 			m_toursJoueur = m_nbTours; m_tempsFinal = m_horloge; m_etat = TERMINEE; m_premierPassage = false;
 		}
+		// 3.2 : secondes depuis le dernier passage de ligne compté (ou depuis le départ)
+		float depuisLigne() const { return m_horloge - m_tempsLigne; }
 		bool qualif() const { return m_qualif; }
 		bool arrete() const { return m_arrete; }
 		int grilleJoueur() const { return m_grilleJoueur; }

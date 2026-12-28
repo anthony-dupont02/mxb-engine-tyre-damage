@@ -693,6 +693,22 @@ int main()
 		remove("test_moto.txt");
 		printf("Modèle 3D des fantômes : OK\n");
 	}
+	// 21g4. 3.2 : course hébergée : le jeu finit la manche au passage de la ligne, avant que le mod l'ait compté
+	{
+		using namespace course;
+		Course c; c.preparer(20, NIVEAU_AMATEUR, 5, 95.0f, 11, 0, false, true);
+		VERIFIER(c.etat() == Course::GRILLE);
+		c.demarrerArrete(0.86f, 0.0f);
+		auto rouler = [&](float s) { for (float t = 0; t < s; t += 0.5f) c.avancer(0.5f); };
+		rouler(82.0f); c.ligne(0.0f);                                    // holeshot
+		for (int k = 0; k < 3; ++k) { rouler(97.0f); c.ligne(97.0f); }   // 3 tours comptés
+		rouler(97.0f);                                                     // 4e tour bouclé : le jeu finit, le mod n'a pas vu la ligne
+		const int placeEnDirect = c.place();
+		if (c.depuisLigne() > 10.0f) c.ligne(0.0f);
+		if (c.etat() == Course::EN_COURSE) c.terminer();
+		VERIFIER(c.etat() == Course::TERMINEE && c.place() == placeEnDirect && c.place() < 21);
+		printf("Arrivée de la course hébergée : OK (place %d)\n", c.place());
+	}
 	// 21g2. 3.2 : abandons, blessures et forme des pilotes virtuels
 	{
 		using namespace course;

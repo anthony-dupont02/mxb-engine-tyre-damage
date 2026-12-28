@@ -7651,7 +7651,16 @@ namespace
 		g_grilleJeu = false;
 		g_attenteLancement = false; g_lignesMaison = false;
 		if (annulee) { g_course.arreter(); journal("Course hébergée : manche annulée"); return; }
-		if (g_course.etat() == course::Course::EN_COURSE) { g_course.terminer(); finCourseVirtuelle(); }
+		if (g_course.etat() == course::Course::EN_COURSE) {
+			// 3.2 : le jeu finit la manche quand tu passes la ligne : ce dernier passage arrive souvent avant
+			// que le mod l'ait vu. On le compte ici (sauf s'il vient d'être compté), puis on classe tout le monde.
+			if (!g_course.premierPassage() && g_course.depuisLigne() > 10.0f) {
+				g_course.ligne(0.0f);
+				journal("Course hébergée : dernier passage de la ligne compté à l'arrivée du jeu");
+			}
+			if (g_course.etat() == course::Course::EN_COURSE) g_course.terminer();
+			finCourseVirtuelle();
+		}
 	}
 	void suivreDepart()
 	{

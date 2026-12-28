@@ -4,6 +4,7 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Course hébergée : ta place d'arrivée est juste. Le jeu finit la manche au moment où tu passes la ligne, souvent avant que le mod voie ce passage : ton dernier tour n'était pas compté et tu finissais dernier.
 - Course hébergée : le nombre de tours suit la durée réglée dans le jeu (ex. 10 min + 1 tour), et les pilotes sont rangés sur une seule ligne de grille, à côté de toi, tournés comme ta moto.
 - Fantômes en 3D : les pilotes virtuels sont de vrais modèles 3D (moto et pilote, éclairés, visibles sous tous les angles) au lieu d'une image plate. On peut mettre sa propre moto dans mxb_engine_damage_data\fantome\moto.txt (format MXBRT-MOTO). Les fantômes marchent aussi en course hébergée seul.
 - Championnat : les pilotes virtuels peuvent abandonner sur une grosse chute (message en course, « Abandon » au classement, pas de points). Certains se blessent et manquent 1 à 3 manches : un remplaçant prend leur place sans marquer de points. Chaque pilote a une forme qui suit ses résultats (« en forme », « en crise » au classement général). Les absents sont annoncés au début de la manche, et dans le panneau du menu du jeu.
@@ -236,6 +237,7 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Hosted race: your finishing place is right. The game ends the race as you cross the line, often before the mod sees it: your last lap was not counted and you finished last.
 - Hosted race: the lap count follows the length set in the game (e.g. 10 min + 1 lap), and riders line up in a single gate row next to you, facing like your bike.
 - 3D ghosts: virtual riders are real 3D models (bike and rider, lit, visible from every angle) instead of a flat picture. You can put your own bike in mxb_engine_damage_data\fantome\moto.txt (MXBRT-MOTO format). Ghosts also work in a solo hosted race.
 - Championship: virtual riders can retire after a big crash (message during the race, "DNF" in the results, no points). Some get injured and miss 1 to 3 rounds: a fill-in rider takes their place without scoring. Each rider has a form that follows their results ("on form", "struggling" in the standings). Riders who are out are announced at the start of the round, and in the game menu panel.
