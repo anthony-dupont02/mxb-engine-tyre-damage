@@ -7585,7 +7585,7 @@ namespace
 		}
 		// 3.2 : manche « temps + tours » (ex. 6 min + 2 tours) : les tours faits pendant le temps, puis les tours en plus
 		int tours = g_sessionTours;
-		if (g_sessionDuree > 0) tours += static_cast<int>(std::ceil(g_sessionDuree / 1000.0f / (ref * 1.05f)));
+		if (g_sessionDuree > 0) tours += static_cast<int>(std::floor(g_sessionDuree / 1000.0f / (ref * 1.05f)));   // 3.2 : comme le jeu (5 min + 1 tour à 97 s = 4 tours)
 		if (tours <= 0) tours = g_cfg.courseTours;
 		tours = std::clamp(tours, 1, course::MAX_TOURS);
 		journal("Course hébergée : manche du jeu %d tour(s) + %d s -> %d tours virtuels (tour de référence %.1f s)", g_sessionTours, g_sessionDuree / 1000, tours, ref);
