@@ -2588,6 +2588,7 @@ namespace
 	float g_posY = 0.0f, g_cap = 0.0f, g_lacet = 0.0f;   // cap = direction de la moto (radians, d'après le mouvement)
 	float g_depX = 0.0f, g_depY = 0.0f, g_depZ = 0.0f, g_depCap = 0.0f; bool g_depPose = false;   // 3.1 : où tu étais à la chute de la grille
 	float capMoto();   // 3.2 : cap de la moto, juste même à l'arrêt (plus bas)
+	void abandonCourseVirtuelle();   // 3.2 (plus bas)
 	bool g_zoneArret = false;        // l'arrêt dans la zone a déjà été traité (on attend d'en sortir)
 	bool g_reparationZone = false;   // la réparation en cours a été lancée dans la zone
 	void chargerZone()
@@ -7652,6 +7653,14 @@ namespace
 		g_attenteLancement = false; g_lignesMaison = false;
 		if (annulee) { g_course.arreter(); journal("Course hébergée : manche annulée"); return; }
 		if (g_course.etat() == course::Course::EN_COURSE) {
+			// 3.2 : fin bien trop tôt (retour au stand, sortie de la course) : ce n'est pas une arrivée
+			const float duree = g_sessionDuree > 0 ? g_sessionDuree / 1000.0f : 0.0f;
+			const bool tropTot = duree > 0.0f ? g_course.horloge() < 0.9f * duree : g_course.tourJoueur() + 1 < std::max(1, g_sessionTours);
+			if (tropTot) {
+				journal("Course hébergée : manche quittée au bout de %.0f s (durée %.0f s) : abandon, pas d'arrivée", g_course.horloge(), duree);
+				abandonCourseVirtuelle();
+				return;
+			}
 			// 3.2 : le jeu finit la manche quand tu passes la ligne : ce dernier passage arrive souvent avant
 			// que le mod l'ait vu. On le compte ici (sauf s'il vient d'être compté), puis on classe tout le monde.
 			if (!g_course.premierPassage() && g_course.depuisLigne() > 10.0f) {
