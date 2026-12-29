@@ -4,6 +4,7 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Départ arrêté : quand la grille est à côté du tracé, le mod mesure la vraie distance roulée jusqu'à la ligne. Avant, tu pouvais passer la ligne en tête et te retrouver 21e.
 - Course hébergée : rentrer au stand ou quitter la manche avant la fin n'est plus compté comme une victoire (c'est un abandon, sans points ni prime).
 - Course hébergée : ta place d'arrivée est juste. Le jeu finit la manche au moment où tu passes la ligne, souvent avant que le mod voie ce passage : ton dernier tour n'était pas compté et tu finissais dernier.
 - Course hébergée : le nombre de tours suit la durée réglée dans le jeu (ex. 10 min + 1 tour), et les pilotes sont rangés sur une seule ligne de grille, à côté de toi, tournés comme ta moto.
@@ -238,6 +239,7 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Standing start: when the gate is off the racing line, the mod measures the real distance ridden to the line. Before, you could cross the line first and be shown 21st.
 - Hosted race: going back to the pits or leaving the race before the end no longer counts as a win (it is a retirement, no points or prize).
 - Hosted race: your finishing place is right. The game ends the race as you cross the line, often before the mod sees it: your last lap was not counted and you finished last.
 - Hosted race: the lap count follows the length set in the game (e.g. 10 min + 1 lap), and riders line up in a single gate row next to you, facing like your bike.

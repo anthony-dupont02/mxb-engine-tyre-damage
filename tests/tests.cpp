@@ -709,6 +709,21 @@ int main()
 		VERIFIER(c.etat() == Course::TERMINEE && c.place() == placeEnDirect && c.place() < 21);
 		printf("Arrivée de la course hébergée : OK (place %d)\n", c.place());
 	}
+	// 21g5. 3.2 : grille à côté du tracé : départ recalé sur la vraie distance jusqu'à la ligne
+	{
+		using namespace course;
+		Course c; c.preparer(20, NIVEAU_AMATEUR, 5, 70.0f, 5, 0, false, true);
+		c.demarrerArrete(0.02f, 0.0f);                          // le jeu croit la grille juste avant la ligne
+		for (float t = 0; t < 12.0f; t += 0.1f) c.avancer(0.1f);   // en tête, il met 12 s pour atteindre la ligne
+		Course d = c;                                             // même course, sans recalage
+		VERIFIER(c.recalerDepart(0.17f) && !c.recalerDepart(0.17f));
+		c.ligne(0.0f); d.ligne(0.0f);
+		VERIFIER(d.place() == 21 && c.place() <= 8);              // avant : dernier à la ligne, comme dans le jeu
+		for (float t = 0; t < 72.0f; t += 0.1f) { c.avancer(0.1f); d.avancer(0.1f); }
+		c.ligne(72.0f); d.ligne(72.0f);
+		VERIFIER(c.place() < d.place());
+		printf("Départ recalé sur la vraie distance : OK (place %d)\n", c.place());
+	}
 	// 21g2. 3.2 : abandons, blessures et forme des pilotes virtuels
 	{
 		using namespace course;

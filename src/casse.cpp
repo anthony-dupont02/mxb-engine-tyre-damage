@@ -2585,6 +2585,7 @@ namespace
 	fantomes::Trajet g_enreg;    // 3.1 : le tour en cours d'enregistrement
 	fantomes::Bibliotheque g_tours;   // 3.1 : tes derniers tours propres (un par niveau de pilote)
 	float g_fracDepart = 0.0f;   // 3.1 : grille du départ arrêté (fraction depuis la ligne)
+	float g_distDepart = 0.0f;   // 3.2 : mètres roulés depuis la chute de la grille, jusqu'à la ligne
 	float g_posY = 0.0f, g_cap = 0.0f, g_lacet = 0.0f;   // cap = direction de la moto (radians, d'après le mouvement)
 	float g_depX = 0.0f, g_depY = 0.0f, g_depZ = 0.0f, g_depCap = 0.0f; bool g_depPose = false;   // 3.1 : où tu étais à la chute de la grille
 	float capMoto();   // 3.2 : cap de la moto, juste même à l'arrêt (plus bas)
@@ -7516,6 +7517,11 @@ namespace
 			if (avant == course::Course::QUALIF && g_toursDepuisDepart >= 2) afficherMessage(L("TOUR NON VALABLE : QUALIF AU TOUR SUIVANT", "LAP NOT VALID: QUALIFYING ON THE NEXT LAP"), ATTENTION, 3000);
 			return;
 		}
+		if (avant == course::Course::EN_COURSE && g_course.premierPassage() && g_trajet.pret() && g_trajet.longueur() > 100.0f && g_distDepart > 5.0f) {
+			// 3.2 : la grille est souvent à côté du tracé : on prend la vraie distance roulée jusqu'à la ligne
+			const float fr = std::min(1.0f, g_distDepart / g_trajet.longueur()), ancien = g_course.fracDepart();
+			if (g_course.recalerDepart(fr)) journal("Course virtuelle : départ recalé, %.0f m jusqu'à la ligne (%.0f %% du tour au lieu de %.0f %%)", g_distDepart, fr * 100.0f, ancien * 100.0f);
+		}
 		const bool change = g_course.ligne(ms / 1000.0f);
 		if (g_course.prendreHoleshot()) {   // 3.1 : premier à la ligne après un départ arrêté
 			++g_holeshots;
@@ -7556,6 +7562,7 @@ namespace
 		if (g_pointDepart.posee) fraction = 1.0f - g_pointDepart.pos;   // 3.1 : point de départ choisi
 		else if (g_posPiste >= 0.0f && std::isfinite(g_posPiste)) fraction = 1.0f - (g_posPiste - std::floor(g_posPiste));
 		g_course.demarrerArrete(fraction, penalite);
+		g_distDepart = 0.0f;   // 3.2 : distance roulée depuis la grille
 		g_fracDepart = g_trajet.depuisLigne(g_pointDepart.posee ? g_pointDepart.pos : g_posPiste);   // 3.1 : fantômes
 		g_depX = g_posX; g_depY = g_posY; g_depZ = g_posZ; g_depCap = capMoto(); g_depPose = true;   // la grille réelle (souvent hors du tracé du tour)
 		g_depPhase = 0; g_finGo = GetTickCount64() + 1500;
@@ -8032,6 +8039,7 @@ namespace
 					}
 				}
 				g_xPrec = x; g_zPrec = z;
+				if (g_course.etat() == course::Course::EN_COURSE && g_course.premierPassage()) g_distDepart += std::sqrt(d2);   // 3.2
 			}
 		} else { g_xPrec = x; g_zPrec = z; g_precOk = true; }
 		if (g_debutTourTel >= 0.0f && g_vitesse > 2.0f) g_enreg.enregistrer(posBrute, x, y, z, temps - g_debutTourTel);

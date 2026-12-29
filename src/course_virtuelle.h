@@ -169,6 +169,7 @@ namespace course
 			}
 			m_etat = EN_COURSE; m_toursJoueur = 0; m_tempsLigne = 0.0f;
 			m_horloge = decalageJoueur() + m_penalite;
+			m_horlogeDepart = m_horloge; m_fracDepart = f;
 			m_debutPrevu = m_horloge + LANCEMENT + f * m_ref * 1.02f;
 			m_premierPassage = true; m_holeshot = false; m_annonceHoleshot = false;
 		}
@@ -184,6 +185,22 @@ namespace course
 			}
 			m_toursJoueur = m_nbTours; m_tempsFinal = m_horloge; m_etat = TERMINEE; m_premierPassage = false;
 		}
+		// 3.2 : la vraie longueur du départ (grille -> ligne), mesurée en roulant, remplace celle devinée
+		// d'après la position sur le tour (fausse quand la grille est à côté du tracé). Avant la ligne seulement.
+		bool recalerDepart(float fraction)
+		{
+			if (m_etat != EN_COURSE || !m_premierPassage || !std::isfinite(fraction)) return false;
+			const float f = std::clamp(fraction, 0.0f, 1.0f);
+			if (std::fabs(f - m_fracDepart) < 0.03f) return false;
+			for (int i = 0; i < m_nb; ++i) {
+				Pilote& p = m_pilotes[i];
+				p.debut = DECALAGE_PLACE * (p.grille - 1) + LANCEMENT + f * p.rythme * 1.02f;
+			}
+			m_debutPrevu = m_horlogeDepart + LANCEMENT + f * m_ref * 1.02f;
+			m_fracDepart = f;
+			return true;
+		}
+		float fracDepart() const { return m_fracDepart; }
 		// 3.2 : secondes depuis le dernier passage de ligne compté (ou depuis le départ)
 		float depuisLigne() const { return m_horloge - m_tempsLigne; }
 		bool qualif() const { return m_qualif; }
@@ -407,6 +424,7 @@ namespace course
 		bool m_qualif = false, m_arrete = false, m_premierPassage = false, m_holeshot = false, m_annonceHoleshot = false;   // 3.1
 		int m_grilleJoueur = 0;
 		bool m_absent[MAX_PILOTES] = {};   // 3.2
+		float m_horlogeDepart = 0.0f, m_fracDepart = 0.0f;   // 3.2 : départ arrêté
 		float m_forme[MAX_PILOTES] = {};   // 3.2
 		float m_qualifJoueur = 0.0f, m_debutPrevu = 0.0f, m_penalite = 0.0f;
 	};
