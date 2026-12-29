@@ -1544,7 +1544,7 @@ int main(){
         for (int tour = 0; tour < 3; ++tour) { for (int k = 0; k < 590; ++k) g_course.avancer(0.1f); tourCourseVirtuelle(59000, true); }
         assert(g_course.etat() == course::Course::TERMINEE && g_placeCourse >= 1 && g_placeCourse <= g_course.nbPilotes() + 1);
         // manche au temps finie par le jeu avant les tours prévus : classés sur les tours faits
-        st.m_iSessionState = 256; st.m_iSession = 7; rs.m_iSession = 7; rs.m_iSessionNumLaps = 5; RaceSession(&rs, sizeof(rs)); RaceSessionState(&st, sizeof(st));
+        st.m_iSessionState = 256; st.m_iSession = 7; rs.m_iSession = 7; rs.m_iSessionNumLaps = 5; rs.m_iSessionLength = 60000; RaceSession(&rs, sizeof(rs)); RaceSessionState(&st, sizeof(st));
         assert(g_course.etat() == course::Course::GRILLE);
         st.m_iSessionState = 16; RaceSessionState(&st, sizeof(st));
         g_arretGrille = GetTickCount64() - 1000; g_vitesse = 3.0f; suivreLancement(); assert(g_course.etat() == course::Course::EN_COURSE);
@@ -1553,6 +1553,13 @@ int main(){
         for (int k = 0; k < 600; ++k) g_course.avancer(0.1f); tourCourseVirtuelle(60000, true);
         st.m_iSessionState = 512; RaceSessionState(&st, sizeof(st));
         assert(g_course.etat() == course::Course::TERMINEE && g_course.nbTours() == 1 && !g_grilleJeu);
+        // 3.2 : manche quittée bien avant la fin (retour au stand) : abandon, pas une victoire
+        rs.m_iSessionNumLaps = 1; rs.m_iSessionLength = 300000; RaceSession(&rs, sizeof(rs));
+        st.m_iSessionState = 256; RaceSessionState(&st, sizeof(st)); st.m_iSessionState = 16; RaceSessionState(&st, sizeof(st));
+        g_arretGrille = GetTickCount64() - 1000; g_vitesse = 3.0f; suivreLancement(); assert(g_course.etat() == course::Course::EN_COURSE);
+        for (int k = 0; k < 350; ++k) g_course.avancer(0.1f); tourCourseVirtuelle(5000, true);
+        st.m_iSessionState = 512; RaceSessionState(&st, sizeof(st));
+        assert(g_course.etat() == course::Course::ARRET && !g_grilleJeu);
         // annulée
         st.m_iSession = 6; st.m_iSessionState = 256; RaceSessionState(&st, sizeof(st)); st.m_iSessionState = 2048; RaceSessionState(&st, sizeof(st));
         assert(g_course.etat() == course::Course::ARRET);
