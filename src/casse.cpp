@@ -8454,7 +8454,9 @@ namespace
 			rgl::Fantome g3[rgl::MAX]; int n3 = 0;
 			if (cam && g_cfg.fantomes) {
 				en3d = true;
-				const float dmax = static_cast<float>(g_cfg.fantomesDist);
+				// 3.2 : le modèle 3D est caché par le décor comme une vraie moto : on le voit de bien plus loin que l'image
+				const float dmax = rgl::modele3d() ? std::max(static_cast<float>(g_cfg.fantomesDist), 150.0f) : static_cast<float>(g_cfg.fantomesDist);
+				const float dEtiquette = static_cast<float>(g_cfg.fantomesDist) * 0.7f;
 				for (int k = 0; k < n && n3 < rgl::MAX; ++k) {
 					Fantome& o = f[k];
 					float sx, sy, pr;
@@ -8472,7 +8474,7 @@ namespace
 					}
 					// étiquette au-dessus de la tête, à la vraie place
 					float tx, ty, tp;
-					if (pr < dmax * 0.7f && fantomes::projeterGl(V, P, var, o.wx, o.wy - 0.55f + o.hm * 1.12f, o.wz, tx, ty, tp)) {
+					if (pr < std::max(dEtiquette, 20.0f) && fantomes::projeterGl(V, P, var, o.wx, o.wy - 0.55f + o.hm * 1.12f, o.wz, tx, ty, tp)) {
 						char b[64];
 						if (o.etat == 2) snprintf(b, sizeof(b), "#%d %s  %s", numeroPilote(o.i), g_course.pilote(o.i).nom, L("CHUTE", "CRASH"));
 						else snprintf(b, sizeof(b), "#%d %s  %+.1f s", numeroPilote(o.i), g_course.pilote(o.i).nom, o.ecart);
