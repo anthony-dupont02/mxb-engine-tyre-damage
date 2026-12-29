@@ -7803,14 +7803,19 @@ namespace
 	// d'après la trajectoire enregistrée du joueur (fantomes.h) et une caméra estimée.
 	bool g_capConnu = false;
 	constexpr float ECART_GRILLE = 1.25f;   // 3.2 : écart entre deux places de la grille (m)
-	float g_lacetErr[2] = {3.0f, 3.0f}; int g_lacetN = 0;   // 3.2 : lacet du jeu -> cap (pour la grille, moto arrêtée)
+	float g_lacetErr[8] = {3, 3, 3, 3, 3, 3, 3, 3}; int g_lacetN = 0;   // 3.2 : lacet du jeu -> cap (pour la grille, moto arrêtée)
+	// 8 façons possibles de lire le lacet du jeu (sens, quart de tour) : on garde celle qui suit le mouvement
+	float lacetVersCap(float lacetDeg, int k)
+	{
+		const float yr = lacetDeg * 0.01745329f;
+		return (k & 1 ? -yr : yr) + 1.5707963f * static_cast<float>(k >> 1);
+	}
 	// Cap de la moto, juste même à l'arrêt : le lacet du jeu une fois son sens appris, sinon le cap du mouvement
 	float capMoto()
 	{
 		if (g_lacetN > 40) {
-			const float yr = g_lacet * 0.01745329f;
-			if (g_lacetErr[0] < 0.25f && g_lacetErr[0] <= g_lacetErr[1]) return yr;
-			if (g_lacetErr[1] < 0.25f) return -yr;
+			int b = 0; for (int k = 1; k < 8; ++k) if (g_lacetErr[k] < g_lacetErr[b]) b = k;
+			if (g_lacetErr[b] < 0.30f) return lacetVersCap(g_lacet, b);
 		}
 		return g_cap;
 	}
@@ -8020,10 +8025,11 @@ namespace
 				else { float e = c - g_cap; while (e > 3.14159265f) e -= 6.2831853f; while (e < -3.14159265f) e += 6.2831853f; g_cap += 0.35f * e; }
 				if (g_vitesse > 6.0f) {   // 3.2 : on apprend comment le lacet du jeu se lit (même sens ou sens inverse que le cap)
 					auto ecart = [](float a) { while (a > 3.14159265f) a -= 6.2831853f; while (a < -3.14159265f) a += 6.2831853f; return std::fabs(a); };
-					const float yr = lacet * 0.01745329f;
-					g_lacetErr[0] += 0.05f * (ecart(c - yr) - g_lacetErr[0]);
-					g_lacetErr[1] += 0.05f * (ecart(c + yr) - g_lacetErr[1]);
-					++g_lacetN;
+					for (int k = 0; k < 8; ++k) g_lacetErr[k] += 0.05f * (ecart(c - lacetVersCap(lacet, k)) - g_lacetErr[k]);
+					if (++g_lacetN == 200) {
+						int b = 0; for (int k = 1; k < 8; ++k) if (g_lacetErr[k] < g_lacetErr[b]) b = k;
+						journal("Cap de la moto : lacet du jeu lu de la façon %d (écart %.2f rad)", b, g_lacetErr[b]);
+					}
 				}
 				g_xPrec = x; g_zPrec = z;
 			}
