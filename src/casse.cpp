@@ -49,7 +49,7 @@
 #include "sponsors.h"          // 3.1 : contrats de sponsors
 #include "fantomes.h"          // 3.1 : fantômes des pilotes virtuels
 #include "coach.h"             // 3.2 : coach de pilotage
-#include "../partage/mxb_virtual_riders.h"   // 3.2 : pilotes virtuels partagés avec d'autres plugins (MIT)
+#include "../partage/mxbmrp3_outside_riders.h"   // 3.2 : pilotes virtuels montrés par MXBMRP3 (format de thomas4f, MIT)
 #ifdef _WIN32
 #include "rendu_fantomes_gl.h"   // 3.1 (test) : fantômes dans la 3D du jeu
 #include "voix.h"                // 3.2 : voix du coach
@@ -67,6 +67,7 @@
 #define WritePrivateProfileStringA ini_groupe::ecrire
 #define GetPrivateProfileIntA ini_groupe::lireInt
 #define GetPrivateProfileStringA ini_groupe::lireTexte
+extern int g_seanceJeu;   // 3.2 (plus bas)
 
 namespace
 {
@@ -434,6 +435,7 @@ namespace
 	const int PRIX_LITRE[] = {0, 2, 4, 6, 8, 10, 12, 15, 20};
 	float g_tempMoteurReel = 0.0f;   // température du jeu (g_tempMoteur = estimée avec le liquide)
 	// Bêta 3.1 : place à l'arrivée (classement reçu du jeu)
+	int monNumeroCourse();   // 3.2 (plus bas)
 	int g_monNumero = -1, g_derniereSessionClassement = -1, g_dernierePlace = 0, g_derniersPartants = 0, g_gainPlace = 0;
 	float g_charge = 0.0f;           // 0..1 : charge du moteur (vapeur)
 	// 2.1 : pont (état partagé en lecture seule avec les autres plugins)
@@ -8071,41 +8073,195 @@ namespace
 		static const unsigned long C[10] = {0xFF2828D8, 0xFFD06028, 0xFF1890F0, 0xFF40B040, 0xFF20D0E8, 0xFFB04898, 0xFFF0F0F0, 0xFF808080, 0xFF9090FF, 0xFFE0C060};
 		return C[i % 10];
 	}
-	int numeroPilote(int i) { return 2 + (i * 37 + 11) % 97; }
-	// 3.2 : classement en direct de la course virtuelle dans une mémoire partagée (lecture seule pour les
-	// autres plugins, par exemple le classement de MXBMRP3 ; format : partage/mxb_virtual_riders.h)
+	// 3.2 : les pilotes virtuels dans MXBMRP3 (classement, carte, radar, journal), au format « outside riders »
+	// de thomas4f (partage/mxbmrp3_outside_riders.h, docs/outside-riders.md de MXBMRP3). Les structures
+	// PiBoSo que le jeu envoie pour les autres pilotes, dans un bloc que nous créons ; MXBMRP3 le lit seul.
+#ifdef _WIN32
+	namespace mrp3 {
+		constexpr int CAP = course::MAX_PILOTES, RING = 256;
+		struct Bloc {
+			MRP3_OutsideHeader h;
+			SPluginsRaceAddEntry_t entrees[CAP];
+			SPluginsRaceClassificationEntry_t classement[CAP + 1];
+			SPluginsRaceTrackPosition_t positions[CAP];
+			MRP3_OutsideRecord anneau[RING];
+		};
+		static_assert(sizeof(Bloc) <= MRP3_OUTSIDE_MAX_BLOCK, "bloc MXBMRP3 trop grand");
+		HANDLE g_h = nullptr; Bloc* g_b = nullptr; bool g_renonce = false;
+		int g_toursVus[CAP] = {}; float g_meilleur[CAP] = {}; bool g_abandonVu[CAP] = {};
+		int g_etatPrec = -1;
+		void pousser(uint32_t type, const void* p, uint32_t taille)
+		{
+			MRP3_OutsideHeader& h = g_b->h;
+			const uint64_t n = h.ringWritten;
+			MRP3_OutsideRecord& r = g_b->anneau[n % RING];
+			r.type = type; r.size = taille;
+			memset(r.payload, 0, sizeof(r.payload)); memcpy(r.payload, p, std::min<uint32_t>(taille, sizeof(r.payload)));
+			MemoryBarrier(); r.number = n; MemoryBarrier(); h.ringWritten = n + 1;
+		}
+		void bump(uint32_t& c) { InterlockedIncrement(reinterpret_cast<volatile LONG*>(&c)); }
+		bool ouvrir()
+		{
+			if (g_b) return true;
+			if (g_renonce) return false;
+			char nom[64]; snprintf(nom, sizeof(nom), MRP3_OUTSIDE_NAME_FMT, static_cast<unsigned long>(GetCurrentProcessId()));
+			g_h = CreateFileMappingA(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(Bloc), nom);
+			if (!g_h || GetLastError() == ERROR_ALREADY_EXISTS) {   // un autre plugin écrit déjà : on n'écrit pas
+				if (g_h) CloseHandle(g_h);
+				g_h = nullptr; g_renonce = true;
+				journal("MXBMRP3 : un autre plugin montre déjà ses pilotes, les nôtres ne seront pas montrés");
+				return false;
+			}
+			g_b = static_cast<Bloc*>(MapViewOfFile(g_h, FILE_MAP_WRITE, 0, 0, sizeof(Bloc)));
+			if (!g_b) { CloseHandle(g_h); g_h = nullptr; g_renonce = true; return false; }
+			memset(g_b, 0, sizeof(Bloc));
+			MRP3_OutsideHeader& h = g_b->h;
+			h.magic = MRP3_OUTSIDE_MAGIC; h.version = MRP3_OUTSIDE_VERSION; h.headerSize = sizeof(MRP3_OutsideHeader); h.blockSize = sizeof(Bloc);
+			h.game = MRP3_GAME_MXBIKES; h.interfaceVersion = MRP3_MXBIKES_INTERFACE;
+			snprintf(h.writerName, sizeof(h.writerName), "%s", "MXB Race Team");
+			h.generation = static_cast<uint32_t>(GetTickCount64());
+			auto section = [&](int k, size_t off, size_t taille, uint32_t cap) { h.sections[k].offset = static_cast<uint32_t>(off); h.sections[k].elemSize = static_cast<uint32_t>(taille); h.sections[k].capacity = cap; h.sections[k].count = 0; };
+			section(MRP3_SECTION_ENTRIES, offsetof(Bloc, entrees), sizeof(SPluginsRaceAddEntry_t), CAP);
+			section(MRP3_SECTION_CLASSIFICATION, offsetof(Bloc, classement), sizeof(SPluginsRaceClassificationEntry_t), CAP + 1);
+			section(MRP3_SECTION_TRACK_POSITIONS, offsetof(Bloc, positions), sizeof(SPluginsRaceTrackPosition_t), CAP);
+			section(MRP3_SECTION_VEHICLE_DATA, 0, sizeof(SPluginsRaceVehicleData_t), 0);   // pas envoyé
+			h.ringOffset = static_cast<uint32_t>(offsetof(Bloc, anneau)); h.ringCapacity = RING;
+			journal("MXBMRP3 : pilotes virtuels publiés (%s)", nom);
+			return true;
+		}
+		void fermer() { if (g_b) UnmapViewOfFile(g_b); if (g_h) CloseHandle(g_h); g_b = nullptr; g_h = nullptr; }
+		void nouvelleGeneration() { if (g_b) ++g_b->h.generation; for (int i = 0; i < CAP; ++i) { g_toursVus[i] = 0; g_meilleur[i] = 0.0f; g_abandonVu[i] = false; } }
+	}
+#endif
+	int numeroPilote(int i)
+	{
+		const int n = 2 + (i * 37 + 11) % 97;
+		return n == monNumeroCourse() ? n + 100 : n;   // jamais ton numéro
+	}
+	bool trouverFantome(int i, float& x, float& y, float& z, float& dx, float& dz, float& fr);   // plus bas
+	// Appelée à chaque télémétrie (100 fois par seconde)
 	void publierRivaux()
 	{
 #ifdef _WIN32
-		static HANDLE s_h = nullptr; static MxbVirtualRiders* s_v = nullptr; static ULONGLONG s_prochain = 0; static bool s_echec = false;
-		const ULONGLONG t = GetTickCount64();
-		if (t < s_prochain || s_echec) return;
-		s_prochain = t + 100;
-		if (!s_v) {
-			s_h = CreateFileMappingA(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(MxbVirtualRiders), MXBVR_NAME);
-			if (!s_h) { s_echec = true; return; }
-			s_v = static_cast<MxbVirtualRiders*>(MapViewOfFile(s_h, FILE_MAP_WRITE, 0, 0, sizeof(MxbVirtualRiders)));
-			if (!s_v) { CloseHandle(s_h); s_h = nullptr; s_echec = true; return; }
-			memset(s_v, 0, sizeof(*s_v)); s_v->magic = MXBVR_MAGIC; s_v->version = MXBVR_VERSION;
-			journal("Pilotes virtuels partagés : %s", MXBVR_NAME);
+		using namespace mrp3;
+		if (!ouvrir()) return;
+		MRP3_OutsideHeader& h = g_b->h;
+		const course::Course::Etat e = g_course.etat();
+		if (static_cast<int>(e) != g_etatPrec) {   // une nouvelle course : MXBMRP3 repart de zéro
+			if (e == course::Course::GRILLE || e == course::Course::QUALIF || e == course::Course::REFERENCE || (e == course::Course::EN_COURSE && g_etatPrec != course::Course::GRILLE)) nouvelleGeneration();
+			g_etatPrec = static_cast<int>(e);
 		}
-		static course::Course::Direct d[course::MAX_PILOTES + 1];
-		const int n = std::min(g_cfg.actif ? g_course.enDirect(d, course::MAX_PILOTES + 1) : 0, MXBVR_MAX);
-		volatile uint32_t* seq = &s_v->seq;
-		*seq = *seq + 1; MemoryBarrier();   // impair : écriture en cours
-		s_v->count = n; s_v->total_laps = g_course.nbTours();
-		s_v->race_time_ms = static_cast<int32_t>(g_course.horloge() * 1000.0f);
-		s_v->session = g_grilleJeu ? std::max(0, g_sessionCourse) : 0;
-		for (int k = 0; k < n; ++k) {
-			MxbVirtualRiderEntry& e = s_v->entries[k];
-			e.position = k + 1; e.laps = d[k].tours; e.gap_ms = static_cast<int32_t>(d[k].ecart * 1000.0f);
-			const bool dnf = d[k].indice >= 0 && g_course.aAbandonne(d[k].indice);   // 3.2 : drapeau déjà prévu dans le format v1
-			e.flags = (d[k].indice < 0 ? MXBVR_PLAYER : 0u) | (dnf ? MXBVR_DNF : (g_course.etat() == course::Course::TERMINEE || d[k].tours >= g_course.nbTours() ? MXBVR_FINISHED : 0u));
-			if (dnf) e.gap_ms = 0;
-			if (d[k].indice < 0) { e.race_num = std::max(0, g_monNumero); snprintf(e.name, sizeof(e.name), "%s", g_event.m_szRiderName[0] ? g_event.m_szRiderName : "Toi"); }
-			else { e.race_num = numeroPilote(d[k].indice); snprintf(e.name, sizeof(e.name), "%s", g_course.pilote(d[k].indice).nom); }
+		const int moi = monNumeroCourse();
+		const bool course = g_cfg.actif && moi > 0 && (!enLigne() || partieSolo()) && (e == course::Course::EN_COURSE || e == course::Course::TERMINEE);
+		const bool parTours = g_grilleJeu && (g_sessionCourse == 6 || g_sessionCourse == 7);   // une vraie manche du jeu ; sinon, par meilleur tour
+		const int nb = std::min(g_course.nbPilotes(), CAP);
+		// meilleurs tours et tours bouclés, d'après la course virtuelle
+		const float t = g_course.horloge();
+		int tours[CAP] = {};
+		for (int i = 0; i < nb; ++i) {
+			const course::Pilote& p = g_course.pilote(i);
+			for (int k = 1; k <= g_course.nbTours(); ++k) if (p.debut + p.cumul[k] <= t && !(p.abandonTour > 0 && k >= p.abandonTour)) tours[i] = k;
 		}
-		MemoryBarrier(); *seq = *seq + 1;   // pair : prêt
+		// --- entrées et classement ---
+		bump(h.fieldSeq);
+		int ne = 0, nc = 0;
+		if (course) {
+			for (int i = 0; i < nb; ++i) {
+				SPluginsRaceAddEntry_t& en = g_b->entrees[ne++];
+				memset(&en, 0, sizeof(en));
+				en.m_iRaceNum = numeroPilote(i);
+				snprintf(en.m_szName, sizeof(en.m_szName), "%s", g_course.pilote(i).nom);
+				snprintf(en.m_szBikeName, sizeof(en.m_szBikeName), "%s", g_event.m_szBikeName);
+				snprintf(en.m_szBikeShortName, sizeof(en.m_szBikeShortName), "%s", g_event.m_szBikeName);
+				snprintf(en.m_szCategory, sizeof(en.m_szCategory), "%s", g_event.m_szCategory);
+				en.m_iNumberOfGears = 5; en.m_iMaxRPM = 13000;
+			}
+			static course::Course::Direct d[course::MAX_PILOTES + 1];
+			const int n = g_course.enDirect(d, course::MAX_PILOTES + 1);
+			if (parTours) {
+				// ordre de la course, écart au premier (le classement en direct de la course virtuelle)
+				const float e0 = n > 0 ? d[0].ecart : 0.0f;
+				int bas = n;   // les abandons tout en bas
+				for (int pass = 0; pass < 2; ++pass)
+					for (int k = 0; k < n; ++k) {
+						const bool ab = d[k].indice >= 0 && g_course.aAbandonne(d[k].indice);
+						if (ab != (pass == 1)) continue;
+						SPluginsRaceClassificationEntry_t& c = g_b->classement[nc++];
+						memset(&c, 0, sizeof(c));
+						c.m_iRaceNum = d[k].indice < 0 ? moi : numeroPilote(d[k].indice);
+						c.m_iState = ab ? 3 : 0;
+						c.m_iNumLaps = d[k].indice < 0 ? 0 : tours[d[k].indice];
+						c.m_iGap = ab || nc == 1 ? 0 : std::max(0, static_cast<int>((d[k].ecart - e0) * 1000.0f));
+						c.m_iGapLaps = 0;
+						const float mb = d[k].indice >= 0 ? g_meilleur[d[k].indice] : 0.0f;
+						c.m_iBestLap = mb > 0.0f ? static_cast<int>(mb * 1000.0f) : -1; c.m_iBestLapNum = -1;
+					}
+				(void)bas;
+			} else {
+				// hors manche du jeu (essais) : la règle de MXBMRP3, par meilleur tour
+				int ordre[CAP + 1]; int m = 0;
+				for (int i = 0; i < nb; ++i) ordre[m++] = i;
+				ordre[m++] = -1;
+				auto meilleur = [&](int i) { return i < 0 ? (g_meilleurTour > 0.0f ? static_cast<int>(g_meilleurTour * 1000.0f) : -1) : (g_meilleur[i] > 0.0f ? static_cast<int>(g_meilleur[i] * 1000.0f) : -1); };
+				auto num = [&](int i) { return i < 0 ? moi : numeroPilote(i); };
+				std::sort(ordre, ordre + m, [&](int a, int b) { const int ma = meilleur(a), mb = meilleur(b); if ((ma > 0) != (mb > 0)) return ma > 0; if (ma > 0 && ma != mb) return ma < mb; return num(a) < num(b); });
+				const int vite = meilleur(ordre[0]);
+				for (int k = 0; k < m; ++k) {
+					const int i = ordre[k];
+					SPluginsRaceClassificationEntry_t& c = g_b->classement[nc++];
+					memset(&c, 0, sizeof(c));
+					c.m_iRaceNum = num(i);
+					c.m_iState = i >= 0 && g_course.aAbandonne(i) ? 3 : 0;
+					c.m_iNumLaps = i >= 0 ? tours[i] : 0;
+					const int mb = meilleur(i);
+					c.m_iGap = vite <= 0 ? 0 : mb > 0 ? mb - vite : -vite;
+					c.m_iBestLap = i >= 0 ? mb : -1; c.m_iBestLapNum = -1;
+				}
+			}
+		}
+		h.sections[MRP3_SECTION_ENTRIES].count = static_cast<uint32_t>(ne);
+		h.sections[MRP3_SECTION_CLASSIFICATION].count = static_cast<uint32_t>(nc);   // 0 = pas de course
+		bump(h.fieldSeq);
+		// --- positions sur la piste (carte, radar) ---
+		bump(h.motionSeq);
+		int np = 0;
+		for (int i = 0; course && i < nb; ++i) {
+			if (g_course.aAbandonne(i)) continue;
+			float x, y, z, dx, dz, fr;
+			if (!trouverFantome(i, x, y, z, dx, dz, fr)) continue;
+			SPluginsRaceTrackPosition_t& p = g_b->positions[np++];
+			p.m_iRaceNum = numeroPilote(i);
+			p.m_fPosX = x; p.m_fPosY = y; p.m_fPosZ = z;
+			p.m_fYaw = std::atan2(dx, dz) * 57.2957795f;
+			float tp = fr + std::max(0.0f, g_trajet.ligne()); tp -= std::floor(tp);   // compté depuis la ligne du jeu
+			p.m_fTrackPos = tp;
+			p.m_iCrashed = 0;
+		}
+		h.sections[MRP3_SECTION_TRACK_POSITIONS].count = static_cast<uint32_t>(np);
+		bump(h.motionSeq);
+		// --- tours bouclés, abandons (anneau d'événements) ---
+		for (int i = 0; course && i < nb; ++i) {
+			const course::Pilote& p = g_course.pilote(i);
+			while (g_toursVus[i] < tours[i]) {
+				const int k = g_toursVus[i]++;
+				const float lt = p.tours[k];
+				const bool record = g_meilleur[i] <= 0.0f || lt < g_meilleur[i];
+				if (record) g_meilleur[i] = lt;
+				SPluginsRaceLap_t l = {};
+				l.m_iSession = std::max(0, g_grilleJeu ? g_sessionCourse : g_seanceJeu); l.m_iRaceNum = numeroPilote(i); l.m_iLapNum = k + 1;
+				l.m_iInvalid = 0; l.m_iLapTime = static_cast<int>(lt * 1000.0f); l.m_aiSplit[0] = -1; l.m_aiSplit[1] = -1;
+				l.m_iBest = record ? 1 : 0;
+				pousser(MRP3_RECORD_LAP, &l, sizeof(l));
+			}
+			if (!g_abandonVu[i] && g_course.aAbandonne(i)) {
+				g_abandonVu[i] = true;
+				SPluginsRaceCommunication_t c = {};
+				c.m_iSession = std::max(0, g_grilleJeu ? g_sessionCourse : g_seanceJeu); c.m_iRaceNum = numeroPilote(i);
+				c.m_iCommunication = 1; c.m_iState = 3;   // abandon
+				pousser(MRP3_RECORD_COMMUNICATION, &c, sizeof(c));
+			}
+		}
+		++h.heartbeat;
 #endif
 	}
 
@@ -8134,6 +8290,27 @@ namespace
 		const unsigned long r = c & 0xFF, g = (c >> 8) & 0xFF, b = (c >> 16) & 0xFF;
 		auto m = [](unsigned long v) { return (v * 35 + 255 * 65) / 100; };
 		return (c & 0xFF000000UL) | m(r) | (m(g) << 8) | (m(b) << 16);
+	}
+	// 3.2 : où est le pilote virtuel i (monde, direction, fraction depuis la ligne), pour MXBMRP3. Faux si on ne sait pas.
+	bool trouverFantome(int i, float& x, float& y, float& z, float& dx, float& dz, float& fr)
+	{
+		if (!g_trajet.pret() || i < 0 || i >= g_course.nbPilotes()) return false;
+		const course::Course::Etat e = g_course.etat();
+		if (e != course::Course::EN_COURSE && e != course::Course::TERMINEE) return false;
+		const course::Pilote& p = g_course.pilote(i);
+		float rmin = 1e9f, rmax = 0.0f;
+		for (int k = 0; k < g_course.nbPilotes(); ++k) { rmin = std::min(rmin, g_course.pilote(k).rythme); rmax = std::max(rmax, g_course.pilote(k).rythme); }
+		const int nt = g_tours.pourNiveau(rmax > rmin ? (p.rythme - rmin) / (rmax - rmin) : 0.0f);
+		const fantomes::Trajet& tr = nt >= 0 && g_tours.tour(nt).pret() ? g_tours.tour(nt) : g_trajet;
+		const float attente = course::DECALAGE_PLACE * std::max(0, p.grille - 1) + course::LANCEMENT;
+		float prog = 0.0f;
+		if (!fantomes::localiser(tr, g_course.horloge(), p.debut, attente, p.cumul, p.tours, g_course.nbTours(), g_course.arrete(), g_fracDepart, fr, prog, p.rythme, i, nullptr)) return false;
+		if (g_course.arrete() && g_course.horloge() <= attente && g_depPose) {   // encore sur la grille
+			x = g_depX; y = g_depY; z = g_depZ; dx = std::sin(g_depCap); dz = std::cos(g_depCap);
+			return true;
+		}
+		tr.position(fr, x, y, z, dx, dz);
+		return std::isfinite(x) && std::isfinite(z);
 	}
 	int placerFantomes(Fantome* f, int max, const fantomes::Camera& cam, const fantomes::Camera& moto)
 	{
@@ -8569,6 +8746,7 @@ void Shutdown()
 		Lab_Shutdown();
 #ifdef _WIN32
 		voix::arreter();   // 3.2
+		mrp3::fermer();    // 3.2 : bloc des pilotes pour MXBMRP3
 #endif
 		fermerPont();
 		ini_groupe::arreter();   // 3.1 : finir les écritures en arrière-plan avant de quitter
@@ -8589,6 +8767,9 @@ void EventInit(void* _pData, int _iDataSize)
 		g_event = SPluginsBikeEvent_t{};
 		if (_pData && _iDataSize > 0)
 			memcpy(&g_event, _pData, std::min(static_cast<size_t>(_iDataSize), sizeof(g_event)));
+#ifdef _WIN32
+			mrp3::nouvelleGeneration();   // 3.2 : nouvelle épreuve, MXBMRP3 repart de zéro
+#endif
 		g_event.m_szServerName[sizeof(g_event.m_szServerName) - 1] = 0;
 		// 3.0 : un nom de serveur = session en ligne (même seul sur le serveur)
 		g_surServeur = _pData && _iDataSize >= static_cast<int>(sizeof(g_event)) && g_event.m_szServerName[0] != 0;
