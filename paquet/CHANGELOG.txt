@@ -4,6 +4,7 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Départ arrêté : les pilotes virtuels suivent le vrai chemin du départ (celui que tu roules de la grille jusqu'à la trajectoire), gardé pour chaque piste, au lieu de couper vers la trajectoire du tour.
 - Départ arrêté : les pilotes virtuels ne sautent plus ailleurs sur la piste après la chute de la grille (grille calée sur le tracé).
 - Menu en 5 rubriques : ACCUEIL (tableau de bord, prochaine manche, dernière course), MOTO, COURSE, CARRIÈRE, RÉGLAGES. Toutes les pages restent.
 - Tableau de bord : affiche la séance (au stand, en piste, après la manche) et l'alerte du moment (atelier, essence, blessure, ou prêt à rouler).
@@ -245,6 +246,7 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Standing start: virtual riders follow the real start path (the one you ride from the gate to the racing line), kept for each track, instead of cutting across to the lap line.
 - Standing start: virtual riders no longer jump elsewhere on the track after the gate drops (grid matched to the racing line).
 - Menu in 5 groups: HOME (dashboard, next round, last race), BIKE, RACE, CAREER, SETTINGS. Every page is kept.
 - Dashboard: shows the session phase (pits, on track, after the race) and the current alert (workshop, fuel, injury, or ready to ride).

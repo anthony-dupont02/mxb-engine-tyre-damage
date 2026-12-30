@@ -109,6 +109,37 @@ public:
 		}
 		return best < 0 ? -1.0f : static_cast<float>(best) / NB;
 	}
+	// 3.2 : mètres le long du tracé de fa à fb (vers l'avant, fb après fa sur le tour)
+	float distanceEntre(float fa, float fb) const
+	{
+		if (!m_pret) return 0.0f;
+		fa -= std::floor(fa); fb -= std::floor(fb);
+		if (fb < fa) fb += 1.0f;
+		float d = 0.0f, x0, y0, z0, x1, y1, z1, dx, dz;
+		position(fa, x0, y0, z0, dx, dz);
+		for (float f = fa; f < fb;) {
+			const float g = std::min(fb, (std::floor(f * NB) + 1.0f) / NB);
+			position(g, x1, y1, z1, dx, dz);
+			d += std::sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0));
+			x0 = x1; z0 = z1; f = g;
+		}
+		return d;
+	}
+	// 3.2 : fraction atteinte en avançant de dist mètres le long du tracé depuis f
+	float avancer(float f, float dist) const
+	{
+		if (!m_pret || dist <= 0.0f) return f - std::floor(f);
+		float x0, y0, z0, x1, y1, z1, dx, dz, reste = dist;
+		position(f, x0, y0, z0, dx, dz);
+		for (int n = 0; n < 2 * NB; ++n) {
+			const float g = (std::floor(f * NB + 1e-4f) + 1.0f) / NB;
+			position(g, x1, y1, z1, dx, dz);
+			const float l = std::sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0));
+			if (l >= reste) { const float r = l > 1e-4f ? reste / l : 0.0f; f += (g - f) * r; return f - std::floor(f); }
+			reste -= l; f = g; x0 = x1; z0 = z1;
+		}
+		return f - std::floor(f);
+	}
 	// Temps du tour de référence (0..1) pour la fraction f
 	float tempsA(float f) const
 	{

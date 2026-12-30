@@ -46,6 +46,7 @@
 #include "championnat.h"       // 3.1 : championnat contre les pilotes virtuels
 #include "zone_reparation.h"    // 3.1 : zone de réparation au bord de la piste
 #include "calendrier.h"         // 3.1 : calendrier du championnat virtuel
+#include "depart.h"             // 3.2 : vrai chemin du départ arrêté
 #include "sponsors.h"          // 3.1 : contrats de sponsors
 #include "fantomes.h"          // 3.1 : fantômes des pilotes virtuels
 #include "coach.h"             // 3.2 : coach de pilotage
@@ -2588,6 +2589,19 @@ namespace
 	fantomes::Bibliotheque g_tours;   // 3.1 : tes derniers tours propres (un par niveau de pilote)
 	float g_fracDepart = 0.0f;   // 3.1 : grille du départ arrêté (fraction depuis la ligne)
 	float g_distDepart = 0.0f;   // 3.2 : mètres roulés depuis la chute de la grille, jusqu'à la ligne
+	depart::Chemin g_chemin;      // 3.2 : chemin de la grille jusqu'au tracé (les pilotes le suivent)
+	bool g_cheminEnreg = false;   // 3.2 : on enregistre ce chemin pendant ce départ
+	bool g_cheminPret = false;    // 3.2 : chemin utilisable pour ce départ (lu ou en cours)
+	bool g_cheminLu = false;      // 3.2 : chemin lu d'un départ précédent (complet dès la chute de la grille)
+	float g_cheminCote = 0.0f;    // 3.2 : ta grille est à ce décalage (m) de celle du chemin lu
+	void cheminTrajet(char* buf, size_t taille);
+	void fichierDepart(char* buf, size_t taille)
+	{
+		char c[MAX_PATH]; cheminTrajet(c, sizeof(c));
+		const size_t l = strlen(c);
+		if (l > 4) c[l - 4] = '\0';
+		snprintf(buf, taille, "%s_depart.txt", c);
+	}
 	float g_posY = 0.0f, g_cap = 0.0f, g_lacet = 0.0f;   // cap = direction de la moto (radians, d'après le mouvement)
 	float g_depX = 0.0f, g_depY = 0.0f, g_depZ = 0.0f, g_depCap = 0.0f; bool g_depPose = false;   // 3.1 : où tu étais à la chute de la grille
 	float capMoto();   // 3.2 : cap de la moto, juste même à l'arrêt (plus bas)
@@ -7666,6 +7680,20 @@ namespace
 				journal("Course virtuelle : grille calée sur le tracé (%.0f %% du tour au lieu de %.0f %%)", fg * 100.0f, ancien * 100.0f);
 			}
 		}
+		{   // 3.2 : le chemin du départ (lu pour cette piste, sinon enregistré pendant ce départ)
+			g_cheminEnreg = false; g_cheminCote = 0.0f; g_cheminPret = false; g_cheminLu = false;
+			char c[MAX_PATH]; fichierDepart(c, sizeof(c));
+			bool ok = !g_pointDepart.posee && g_chemin.lire(c);
+			if (ok) {
+				float av = 0.0f, co = 0.0f; g_chemin.ecartGrille(g_depX, g_depZ, av, co);
+				float da = g_chemin.cap() - g_depCap; while (da > 3.14159265f) da -= 6.2831853f; while (da < -3.14159265f) da += 6.2831853f;
+				ok = std::fabs(av) < 8.0f && std::fabs(co) < 16.0f && std::fabs(da) < 0.6f;
+				if (ok) { g_cheminCote = co; journal("Départ : chemin de la grille lu (%.0f m jusqu'au tracé, ta place à %.1f m)", g_chemin.longueur(), co); }
+				else journal("Départ : chemin enregistré pour une autre grille (%.0f m, %.0f m, %.2f rad) : nouveau chemin", av, co, da);
+			}
+			if (!ok) { g_chemin.debut(g_depX, g_depY, g_depZ, g_depCap); g_cheminEnreg = true; }
+			g_cheminPret = true; g_cheminLu = ok;
+		}
 		g_depPhase = 0; g_finGo = GetTickCount64() + 1500;
 		if (penalite > 0.0f) afficherMessage(L("DÉPART ANTICIPÉ : +5 S", "JUMP START: +5 S"), NEGATIF, 3500);
 		journal("Course virtuelle : départ arrêté (%.0f %% du tour avant la ligne, pénalité %.0f s)", fraction * 100.0f, penalite);
@@ -8143,7 +8171,23 @@ namespace
 					}
 				}
 				g_xPrec = x; g_zPrec = z;
-				if (g_course.etat() == course::Course::EN_COURSE && g_course.premierPassage()) g_distDepart += std::sqrt(d2);   // 3.2
+				if (g_course.etat() == course::Course::EN_COURSE && g_course.premierPassage()) {
+					g_distDepart += std::sqrt(d2);   // 3.2
+					if (g_cheminEnreg && !g_chemin.joint()) {   // 3.2 : chemin du départ, jusqu'au tracé du tour
+						g_chemin.ajouter(x, y, z);
+						if (g_chemin.longueur() > 8.0f && g_trajet.pret()) {
+							const float fn = g_trajet.plusProche(x, z, std::sin(g_cap), std::cos(g_cap), 3.0f);
+							float av = fn - g_fracDepart; av -= std::floor(av);
+							if (fn >= 0.0f && av < 0.5f) {
+								g_chemin.joindre(fn); g_cheminEnreg = false;
+								char c[MAX_PATH]; fichierDepart(c, sizeof(c));
+								const bool ec = g_chemin.ecrire(c);
+								journal("Départ : chemin de %.0f m de la grille au tracé (%.0f %% du tour)%s", g_chemin.longueur(), fn * 100.0f, ec ? ", enregistré" : "");
+							}
+						}
+						if (g_chemin.longueur() >= 1400.0f || g_chemin.nombre() >= depart::MAX) g_cheminEnreg = false;
+					}
+				}
 			}
 		} else { g_xPrec = x; g_zPrec = z; g_precOk = true; }
 		if (g_debutTourTel >= 0.0f && g_vitesse > 2.0f) g_enreg.enregistrer(posBrute, x, y, z, temps - g_debutTourTel);
@@ -8454,21 +8498,43 @@ namespace
 				x = g_posX + c * og; z = g_posZ - s * og; y = g_posY;
 				dxGrille = s; dzGrille = c;
 			}
-			// Départ arrêté : la grille est souvent à côté du tracé du tour. Chacun part de sa place à côté
-			// de toi, tout droit, puis rejoint peu à peu la trajectoire (sur ~45 m).
-			bool depart = false;
-			if (e == course::Course::EN_COURSE && g_course.arrete() && g_depPose && etat == 0 && prog < 0.0f) {
+			// Départ arrêté : la grille est souvent à côté du tracé du tour. 3.2 : chacun part de sa place à côté
+			// de toi et suit le vrai chemin du départ (celui que tu as roulé de la grille au tracé), puis le tracé.
+			bool depart = false; float ddx = 0.0f, ddz = 0.0f;
+			if (e == course::Course::EN_COURSE && g_course.arrete() && g_depPose && g_cheminPret && etat == 0 && prog < 0.0f && tr.pret()) {
 				const float attente = course::DECALAGE_PLACE * std::max(0, p.grille - 1) + course::LANCEMENT;
-				const float s = std::max(0.0f, t - attente);
-				const float d = s < 3.33f ? 3.0f * s * s : 33.3f + 20.0f * (s - 3.33f);   // 6 m/s², puis 20 m/s
-				const float w0 = std::clamp(d / 45.0f, 0.0f, 1.0f), w = w0 * w0 * (3.0f - 2.0f * w0);
+				const float sec = std::max(0.0f, t - attente);
+				const float fs = std::clamp(g_fracDepart, 0.0f, 1.0f);
+				const float k = std::clamp(sec / 3.0f, 0.0f, 1.0f), g = k * (2.0f - k);   // il démarre en 3 s
+				float dfr = fr - fs; if (dfr < 0.0f) dfr += 1.0f;
+				const float sP = (dfr > 0.9f ? 0.0f : tr.distanceEntre(fs, fr)) * g;     // mètres faits depuis la grille
+				// Chemin lu : complet, ramené à la distance du tracé (aucun saut). Chemin en cours (1re fois sur
+				// cette grille) : suivi aussi loin que tu l'as roulé, puis le tracé.
+				const bool joint = g_chemin.joint(), lu = g_cheminLu && joint;
+				const float LJ = g_chemin.longueur(), Dt = lu ? tr.distanceEntre(fs, g_chemin.fJ()) : 0.0f;
+				const float echelle = lu && LJ > 1.0f && Dt > 1.0f ? std::clamp(LJ / Dt, 0.5f, 2.0f) : 1.0f;
+				const float lim = lu && Dt > 1.0f ? Dt : joint ? LJ : std::max(45.0f, LJ);   // jusqu'où le chemin sert
+				const float d = std::min(sP, lim) * echelle;
+				const int rang = std::abs((p.grille > 0 ? p.grille : i + 1) - gj), cote = (p.grille > 0 ? p.grille : i + 1) < gj ? -1 : 1;
+				const float og = ECART_GRILLE * static_cast<float>((rang + 1) / 2) * (rang % 2 ? cote : -cote) + g_cheminCote;   // même rangement que sur la grille
+				const float u0 = std::clamp(d / std::max(1.0f, lim * echelle), 0.0f, 1.0f), u = u0 * u0 * (3.0f - 2.0f * u0);
+				const float offT = 0.3f * fantomes::couloir(i) + (g_tours.nombre() > 2 ? 0.35f : 0.6f) * fantomes::ecartLigne(i, fr);
+				const float lat = og * (1.0f - u) + (joint ? offT : og) * u;
+				float px, py, pz, pdx, pdz; g_chemin.position(d, px, py, pz, pdx, pdz);
+				px += pdz * lat; pz -= pdx * lat;
+				// au-delà du chemin : le tracé, rejoint en douceur
+				const float apres = sP - lim, fond = lu ? 10.0f : 25.0f;
+				float w = std::clamp(apres / fond, 0.0f, 1.0f); w = w * w * (3.0f - 2.0f * w);
 				if (w < 1.0f) {
-					const int rang = std::abs((p.grille > 0 ? p.grille : i + 1) - gj), cote = (p.grille > 0 ? p.grille : i + 1) < gj ? -1 : 1;
-					const float og = ECART_GRILLE * static_cast<float>((rang + 1) / 2) * (rang % 2 ? cote : -cote);   // 3.2 : même rangement que sur la grille
-					const float sc = std::sin(g_depCap), cc = std::cos(g_depCap);
-					const float gx = g_depX + sc * d + cc * og, gz = g_depZ + cc * d - sc * og;
-					x = gx + (x - gx) * w; z = gz + (z - gz) * w; y = g_depY + (y - g_depY) * w;
-					depart = w < 0.5f;
+					float tx = x, ty = y, tz = z, tdx = dx, tdz = dz;
+					if (apres > 0.0f) {
+						const float f2 = tr.avancer(fs, sP);
+						tr.position(f2, tx, ty, tz, tdx, tdz); tx += tdz * offT; tz -= tdx * offT;
+					}
+					x = px + (tx - px) * w; y = py + (ty - py) * w; z = pz + (tz - pz) * w;
+					ddx = pdx + (tdx - pdx) * w; ddz = pdz + (tdz - pdz) * w;
+					const float nd = std::sqrt(ddx * ddx + ddz * ddz); if (nd > 1e-3f) { ddx /= nd; ddz /= nd; } else { ddx = pdx; ddz = pdz; }
+					depart = true;
 				}
 			}
 			Fantome& o = f[n];
@@ -8488,7 +8554,7 @@ namespace
 				float vire = dx2 * dz1 - dz2 * dx1; if (g_cfg.fantomesMiroir) vire = -vire;
 				o.lean = etat || grille || depart ? 0.0f : std::clamp(vire * 2.5f, -0.45f, 0.45f);   // 3.2 : droit sur la grille
 				o.hm = 1.75f * g_cfg.fantomesTaille / 100.0f * (0.96f + 0.02f * static_cast<float>(i % 5));   // hauteur en mètres (3D)
-				o.dx = depart ? std::sin(g_depCap) : (dxGrille != 0.0f || dzGrille != 0.0f) ? dxGrille : dx; o.dz = depart ? std::cos(g_depCap) : (dxGrille != 0.0f || dzGrille != 0.0f) ? dzGrille : dz;
+				o.dx = depart ? ddx : (dxGrille != 0.0f || dzGrille != 0.0f) ? dxGrille : dx; o.dz = depart ? ddz : (dxGrille != 0.0f || dzGrille != 0.0f) ? dzGrille : dz;
 			}
 			o.wx = x; o.wy = y; o.wz = z;
 			// écart en temps : progression (tours) convertie avec le tour de référence

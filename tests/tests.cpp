@@ -20,6 +20,7 @@
 #include "championnat.h"
 #include "zone_reparation.h"
 #include "calendrier.h"
+#include "depart.h"
 #include "pont.h"
 #include <cstring>
 #include "entretien.h"
@@ -540,6 +541,27 @@ int main()
 			VERIFIER(std::fabs(fg - 0.83f) < 0.01f);
 			VERIFIER(tr2.plusProche(gx, gz, -std::cos(a), std::sin(a), 40.0f) < 0.0f);
 			VERIFIER(tr2.plusProche(0.0f, 0.0f, 1.0f, 0.0f, 40.0f) < 0.0f);   // trop loin du tracé
+		}
+		{   // 3.2 : distances le long du tracé (cercle de rayon R)
+			VERIFIER(std::fabs(tr2.distanceEntre(0.1f, 0.35f) - 0.25f * PI2 * R) < 1.0f);
+			VERIFIER(std::fabs(tr2.distanceEntre(0.9f, 0.1f) - 0.2f * PI2 * R) < 1.0f);
+			VERIFIER(std::fabs(tr2.avancer(0.2f, 0.1f * PI2 * R) - 0.3f) < 0.003f);
+			VERIFIER(std::fabs(tr2.avancer(0.95f, 0.1f * PI2 * R) - 0.05f) < 0.003f);
+		}
+		{   // 3.2 : chemin du départ : grille à 10 m du cercle, ligne droite de 30 m qui le rejoint
+			depart::Chemin ch; ch.debut(0.0f, 2.0f, -10.0f, 1.5707963f);   // vers +x
+			for (int k = 1; k <= 300; ++k) ch.ajouter(k * 0.1f, 2.0f, -10.0f);
+			VERIFIER(ch.nombre() == 31 && std::fabs(ch.longueur() - 30.0f) < 0.5f && !ch.joint());
+			float px, py, pz, pdx, pdz; ch.position(15.0f, px, py, pz, pdx, pdz);
+			VERIFIER(std::fabs(px - 15.0f) < 0.2f && std::fabs(pz + 10.0f) < 0.1f && pdx > 0.99f);
+			ch.position(40.0f, px, py, pz, pdx, pdz); VERIFIER(std::fabs(px - 40.0f) < 0.3f);   // au-delà : tout droit
+			ch.ajouter(100.0f, 2.0f, -10.0f); VERIFIER(ch.nombre() == 31);   // téléporté : ignoré
+			ch.joindre(0.55f); VERIFIER(ch.joint());
+			VERIFIER(ch.ecrire("test_depart.txt"));
+			depart::Chemin c2; VERIFIER(c2.lire("test_depart.txt") && c2.joint() && c2.nombre() == 31 && std::fabs(c2.fJ() - 0.55f) < 1e-4f && std::fabs(c2.longueur() - ch.longueur()) < 0.1f);
+			float av, co; c2.ecartGrille(1.0f, -12.0f, av, co); VERIFIER(std::fabs(av - 1.0f) < 0.1f && std::fabs(co - 2.0f) < 0.1f);   // 2 m à droite
+			std::remove("test_depart.txt");
+			depart::Chemin c3; VERIFIER(!c3.lire("test_depart_absent.txt"));
 		}
 		std::remove("test_trajet.txt");
 		// La ligne change (autre tracé) : on recommence
