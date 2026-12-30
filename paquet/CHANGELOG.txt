@@ -4,6 +4,9 @@ par / by cross6200
 
 3.1 beta 2 (decembre 2026) - version de test / test build : pilote 0.3 (depuis le mod de test MXB Rider Fatigue 0.3)
 FR
+- Menu en 5 rubriques : ACCUEIL (tableau de bord, prochaine manche, dernière course), MOTO, COURSE, CARRIÈRE, RÉGLAGES. Toutes les pages restent.
+- Tableau de bord : affiche la séance (au stand, en piste, après la manche) et l'alerte du moment (atelier, essence, blessure, ou prêt à rouler).
+- Nouvelle page PROCHAINE MANCHE : place au général, rival, objectif d'équipe, sponsor, pièce la plus usée, essence, état du pilote.
 - Fantômes en 3D : visibles jusqu'à 150 m (cachés par le décor comme de vraies motos) ; avant, ils disparaissaient au-delà de la distance des fantômes en image (30 m chez certains).
 - MXBMRP3 (1.39.1 et plus) : les pilotes virtuels apparaissent dans son classement, sa carte, son radar et son journal, comme des pilotes du jeu (format « outside riders » de thomas4f). L'ancien bloc partagé v1 n'est plus écrit.
 - Départ arrêté : quand la grille est à côté du tracé, le mod mesure la vraie distance roulée jusqu'à la ligne. Avant, tu pouvais passer la ligne en tête et te retrouver 21e.
@@ -241,6 +244,9 @@ FR
   permet pas d'ajouter de la puissance : tout en Competition = 100 % de la
   moto d'origine ; tout en standard -4 % ; tout d'occasion -9 %.
 EN
+- Menu in 5 groups: HOME (dashboard, next round, last race), BIKE, RACE, CAREER, SETTINGS. Every page is kept.
+- Dashboard: shows the session phase (pits, on track, after the race) and the current alert (workshop, fuel, injury, or ready to ride).
+- New NEXT ROUND page: championship place, rival, team goal, sponsor, most worn part, fuel, rider condition.
 - 3D ghosts: visible up to 150 m (hidden by the scenery like real bikes); before, they vanished past the picture ghosts' distance (30 m for some).
 - MXBMRP3 (1.39.1 and later): virtual riders show in its standings, map, radar and event log, like the game's riders (thomas4f's outside riders format). The old v1 shared block is no longer written.
 - Standing start: when the gate is off the racing line, the mod measures the real distance ridden to the line. Before, you could cross the line first and be shown 21st.

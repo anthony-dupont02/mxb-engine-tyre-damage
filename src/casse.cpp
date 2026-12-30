@@ -3327,24 +3327,16 @@ namespace
 	// 3.1 : menu v2. Quatre familles en haut (MOTO, COURSE, CARRIÈRE, RÉGLAGES) et leurs sous-onglets.
 	// Les onglets sont numérotés dans l'ordre d'affichage ; Tab passe au suivant.
 	// 3.1 : cinq familles par thème : MOTO, PILOTE, CHAMPIONNAT, CARRIÈRE, RÉGLAGES
-	constexpr int NB_ONGLETS = 21,
-		ONGLET_DASH = 0, ONGLET_ATELIER = 1, ONGLET_DIFFICULTE = 2, ONGLET_CARB = 3, ONGLET_SUSP = 4,   // 3.1 : CASSE (zone, pièces) rangée dans MOTO
-		ONGLET_PILOTE = 5, ONGLET_SOINS = 6, ONGLET_COACH = 7,   // 3.2 : coach
-		ONGLET_CHAMP = 8, ONGLET_EQUIPE = 9, ONGLET_PALMARES = 10, ONGLET_BILAN = 11,
-		ONGLET_CARRIERE = 12, ONGLET_HISTO = 13, ONGLET_OBJECTIFS = 14, ONGLET_TROPHEES = 15,
-		ONGLET_FAVORIS = 16, ONGLET_AFFICHAGE = 17, ONGLET_VOYANTS = 18, ONGLET_COMMANDES = 19, ONGLET_EFFETS = 20;
+	// 3.2 : menu en 5 rubriques (ACCUEIL, MOTO, COURSE, CARRIÈRE, RÉGLAGES)
+	constexpr int NB_ONGLETS = 22,
+		ONGLET_DASH = 0, ONGLET_PROCHAINE = 1, ONGLET_BILAN = 2, ONGLET_ATELIER = 3, ONGLET_DIFFICULTE = 4, ONGLET_CARB = 5, ONGLET_SUSP = 6, ONGLET_CHAMP = 7, ONGLET_EQUIPE = 8, ONGLET_PILOTE = 9, ONGLET_SOINS = 10, ONGLET_COACH = 11, ONGLET_CARRIERE = 12, ONGLET_HISTO = 13, ONGLET_OBJECTIFS = 14, ONGLET_TROPHEES = 15, ONGLET_PALMARES = 16, ONGLET_FAVORIS = 17, ONGLET_AFFICHAGE = 18, ONGLET_VOYANTS = 19, ONGLET_COMMANDES = 20, ONGLET_EFFETS = 21;
 	constexpr int NB_FAMILLES = 5;
 	struct FamilleOnglets { int premier; const char* fr; const char* en; };
-	const FamilleOnglets FAMILLES[NB_FAMILLES] = {{ONGLET_DASH, "MOTO", "BIKE"}, {ONGLET_PILOTE, "PILOTE", "RIDER"}, {ONGLET_CHAMP, "CHAMPIONNAT", "CHAMPIONSHIP"},
-	                                             {ONGLET_CARRIERE, "CARRIÈRE", "CAREER"}, {ONGLET_FAVORIS, "RÉGLAGES", "SETTINGS"}};
+	const FamilleOnglets FAMILLES[NB_FAMILLES] = {{ONGLET_DASH, "ACCUEIL", "HOME"}, {ONGLET_ATELIER, "MOTO", "BIKE"}, {ONGLET_CHAMP, "COURSE", "RACE"}, {ONGLET_CARRIERE, "CARRIÈRE", "CAREER"}, {ONGLET_FAVORIS, "RÉGLAGES", "SETTINGS"}};
 	struct PageMenu { int premier, fin; };   // lignes réglables [premier, fin) ; EL_REPARER = aucune
 	const PageMenu PAGES[NB_ONGLETS] = {
-		{EL_REPARER, EL_REPARER}, {EL_QUALITE, EL_CARB_ACTIF}, {EL_PRESET, EL_WIDGET}, {EL_CARB_ACTIF, EL_PILOTE}, {EL_SUSP_0, EL_A4_OBJECTIF},
-		{EL_PILOTE, EL_MEDECIN}, {EL_MEDECIN, EL_COACH}, {EL_COACH, EL_SUSP_0},
-		{EL_CHAMP_VIRTUEL, EL_BUDGET}, {EL_EQUIPE_0, EL_PALM_EXPORT}, {EL_PALM_EXPORT, EL_PROFIL}, {EL_REPARER, EL_REPARER},
-		{EL_REPARER, EL_REPARER}, {EL_BUDGET, EL_EQUIPE_0}, {EL_A4_OBJECTIF, EL_CHAMP_VIRTUEL}, {EL_REPARER, EL_REPARER},
-		{EL_PROFIL, EL_PRESET}, {EL_WIDGET, EL_VITESSE_VOYANTS}, {EL_VITESSE_VOYANTS, EL_TOUCHE_REPARATION},
-		{EL_TOUCHE_REPARATION, EL_VIBRATIONS}, {EL_VIBRATIONS, EL_REPARER}};
+		{EL_REPARER, EL_REPARER}, {EL_REPARER, EL_REPARER}, {EL_REPARER, EL_REPARER}, {EL_QUALITE, EL_CARB_ACTIF}, {EL_PRESET, EL_WIDGET}, {EL_CARB_ACTIF, EL_PILOTE}, {EL_SUSP_0, EL_A4_OBJECTIF}, {EL_CHAMP_VIRTUEL, EL_BUDGET}, {EL_EQUIPE_0, EL_PALM_EXPORT}, {EL_PILOTE, EL_MEDECIN}, {EL_MEDECIN, EL_COACH}, {EL_COACH, EL_SUSP_0}, {EL_REPARER, EL_REPARER}, {EL_BUDGET, EL_EQUIPE_0}, {EL_A4_OBJECTIF, EL_CHAMP_VIRTUEL}, {EL_REPARER, EL_REPARER}, {EL_PALM_EXPORT, EL_PROFIL}, {EL_PROFIL, EL_PRESET}, {EL_WIDGET, EL_VITESSE_VOYANTS}, {EL_VITESSE_VOYANTS, EL_TOUCHE_REPARATION}, {EL_TOUCHE_REPARATION, EL_VIBRATIONS}, {EL_VIBRATIONS, EL_REPARER}
+	};
 	int familleDe(int onglet)
 	{
 		int f = 0;
@@ -3405,8 +3397,8 @@ namespace
 	                                {EL_SUSP_0 + 3, "RESSENTI DU TEST EN COURS", "RIDER FEEL (CURRENT TEST)"},
 	                                {EL_SUSP_0 + 7, "OPTIONS DE SETUPPILOT", "SETUPPILOT OPTIONS"}, {EL_PRESSION_AV, "PRESSION DES PNEUS", "TYRE PRESSURE"},
 	                                {EL_VITESSE_VOYANTS, "AFFICHAGE DES VOYANTS", "LIGHTS DISPLAY"}, {EL_VOY_0, "VOYANTS AFFICHÉS", "LIGHTS SHOWN"}};
-	const char* const NOMS_ONGLETS[2][NB_ONGLETS] = {{"TABLEAU DE BORD", "ATELIER", "CASSE", "CARBURANT", "SUSPENSIONS", "PILOTE", "SOINS", "COACH", "CHAMPIONNAT", "ÉQUIPE", "PALMARÈS", "DERNIÈRE COURSE", "CARRIÈRE", "SAISON", "OBJECTIFS", "TROPHÉES", "FAVORIS", "AFFICHAGE", "VOYANTS", "TOUCHES", "EFFETS"},
-	                                                {"DASHBOARD", "WORKSHOP", "DAMAGE", "FUEL", "SUSPENSION", "RIDER", "CARE", "COACH", "CHAMPIONSHIP", "TEAM", "HONOURS", "LAST RACE", "CAREER", "SEASON", "GOALS", "TROPHIES", "FAVOURITES", "DISPLAY", "LIGHTS", "CONTROLS", "EFFECTS"}};
+	const char* const NOMS_ONGLETS[2][NB_ONGLETS] = {{"TABLEAU DE BORD", "PROCHAINE MANCHE", "DERNIÈRE COURSE", "ATELIER", "CASSE", "CARBURANT", "SUSPENSIONS", "CHAMPIONNAT", "ÉQUIPE", "PILOTE", "SOINS", "COACH", "CARRIÈRE", "SAISON", "OBJECTIFS", "TROPHÉES", "PALMARÈS", "FAVORIS", "AFFICHAGE", "VOYANTS", "TOUCHES", "EFFETS"},
+	                                                {"DASHBOARD", "NEXT ROUND", "LAST RACE", "WORKSHOP", "DAMAGE", "FUEL", "SUSPENSION", "CHAMPIONSHIP", "TEAM", "RIDER", "CARE", "COACH", "CAREER", "SEASON", "GOALS", "TROPHIES", "HONOURS", "FAVOURITES", "DISPLAY", "LIGHTS", "CONTROLS", "EFFECTS"}};
 	const char* const NOMS_EMBRAYAGE[2][5] = {{"Fragile", "Normal", "Solide", "Très solide", "Désactivé"},
 	                                          {"Fragile", "Normal", "Strong", "Very strong", "Off"}};
 
@@ -3522,7 +3514,7 @@ namespace
 	float xFermer() { return MENU_X + MENU_L - MENU_PAD - HAUTEUR_LIGNE * CARRE; }
 	float yFermer() { return MENU_Y + (MENU_TITRE - HAUTEUR_LIGNE) / 2.0f; }
 
-	int g_dernierOnglet[NB_FAMILLES] = {ONGLET_DASH, ONGLET_PILOTE, ONGLET_CHAMP, ONGLET_CARRIERE, ONGLET_FAVORIS};   // 3.1 : dernier sous-onglet ouvert
+	int g_dernierOnglet[NB_FAMILLES] = {ONGLET_DASH, ONGLET_ATELIER, ONGLET_CHAMP, ONGLET_CARRIERE, ONGLET_FAVORIS};   // 3.1 : dernier sous-onglet ouvert
 	void changerOnglet(int onglet)
 	{
 		g_onglet = (onglet + NB_ONGLETS) % NB_ONGLETS;
@@ -6178,6 +6170,89 @@ namespace
 		if (!g_cfg.economie) snprintf(ligne(L("Salaire et primes : active l'économie", "Salary and bonuses: turn on the economy"), ATTENTION), T, "-");
 		return n;
 	}
+	void enteteManche(char* b, size_t n);
+	// 3.2 : onglet PROCHAINE MANCHE (ACCUEIL) : ce qu'il faut savoir avant de repartir
+	const char* quoiSponsor(int t)
+	{
+		static const char* const QUOI[2][sponsors::NB_TYPES] = {
+			{"5 sorties sans casse moteur", "30 km sans crevaison", "3 courses virtuelles top 5", "3 sorties sans chute", "15 km sable ou boue"},
+			{"5 rides without engine failure", "30 km without a flat", "3 virtual races in the top 5", "3 rides without a crash", "15 km in sand or mud"}};
+		return N(QUOI, std::clamp(t, 0, sponsors::NB_TYPES - 1));
+	}
+	int remplirProchaine()
+	{
+		int n = 0;
+		auto section = [&](const char* t) { LigneBilan& l = g_lignesBilan[n++]; l.libelle = t; l.valeur[0] = '\0'; l.couleur = MUET; l.section = true; };
+		auto ligne = [&](const char* t, unsigned long c) -> char* { LigneBilan& l = g_lignesBilan[n++]; l.libelle = t; l.valeur[0] = '\0'; l.couleur = c; l.section = false; return l.valeur; };
+		constexpr size_t T = sizeof(LigneBilan::valeur);
+		static char titre[80];
+		enteteManche(titre, sizeof(titre));
+		section(titre);
+		if (g_champ.actif() && !g_champ.fini()) {
+			const int rang = g_champ.rangJoueur();
+			champ::Rang r[champ::MAX]; const int nr = g_champ.classement(r);
+			int pts = 0; for (int i = 0; i < nr; ++i) if (r[i].indice == g_champ.nb) pts = r[i].points;
+			snprintf(ligne(L("Ta place au général", "Your championship place"), ACCENT), T, L("%de  ·  %d pts", "P%d  ·  %d pts"), rang + 1, pts);
+			int ec = 0; const int rv = rivalChampionnat(&ec);
+			if (rv >= 0) {
+				static char lr[48]; snprintf(lr, sizeof(lr), L("Rival : %s", "Rival: %s"), g_champ.nom(rv));
+				char* v = ligne(lr, ec > 0 ? ATTENTION : POSITIF);
+				if (ec > 0) snprintf(v, T, L("%d pts devant toi", "%d pts ahead"), ec);
+				else snprintf(v, T, L("%d pts derrière toi", "%d pts behind"), -ec);
+			}
+			if (g_equipe.c.actif()) {
+				const int obj = g_equipe.c.e()->objectif;
+				const bool tenu = rang + 1 <= obj;
+				char* v = ligne(L("Objectif de l'équipe", "Team goal"), tenu ? POSITIF : ATTENTION);
+				if (obj == 1) snprintf(v, T, "%s  ·  %s", L("le titre", "the title"), tenu ? L("tenu", "on track") : L("à aller chercher", "to chase"));
+				else snprintf(v, T, L("top %d  ·  %s", "top %d  ·  %s"), obj, tenu ? L("tenu", "on track") : L("à aller chercher", "to chase"));
+			}
+		} else snprintf(ligne(L("Aucun championnat en cours (onglet COURSE)", "No championship running (RACE tab)"), SECONDAIRE), T, "-");
+		if (g_sponsor.c.actif()) {
+			const int t = g_sponsor.c.type;
+			static char ls[80]; snprintf(ls, sizeof(ls), L("Sponsor : %s", "Sponsor: %s"), quoiSponsor(t));
+			char* v = ligne(ls, g_sponsor.c.rempli() ? POSITIF : ACCENT);
+			if (t == sponsors::SANS_CREVAISON || t == sponsors::TERRAIN_DIFFICILE) snprintf(v, T, "%.1f / %.0f km", g_sponsor.c.progres, g_sponsor.c.objectif());
+			else snprintf(v, T, "%.0f / %.0f", g_sponsor.c.progres, g_sponsor.c.objectif());
+		}
+		section(L("PRÊT À ROULER ?", "READY TO RIDE?"));
+		if (g_cfg.actif) {
+			struct P { const char* nom; float u; bool on; };
+			const P ps[] = {{L("Moteur", "Engine"), g_modele.usureMoteur(), true},
+				{L("Pneu avant", "Front tyre"), g_modele.pneuAvantCreve() ? 100.0f : g_pneus[0].usure(), true},
+				{L("Pneu arrière", "Rear tyre"), g_modele.pneuArriereCreve() ? 100.0f : g_pneus[1].usure(), true},
+				{L("Chaîne", "Chain"), g_chaine.cassee() ? 100.0f : g_chaine.usure(), g_cfg.niveauChaine != CHAINE_DESACTIVEE},
+				{L("Freins", "Brakes"), g_freins.pire(), g_cfg.niveauFreins != FREINS_DESACTIVES},
+				{L("Embrayage", "Clutch"), g_embrayage.usure(), g_cfg.niveauEmbrayage != EMBRAYAGE_DESACTIVE}};
+			const P* pire = nullptr;
+			for (const P& q : ps) if (q.on && (!pire || q.u > pire->u)) pire = &q;
+			if (pire) {
+				static char lp[48]; snprintf(lp, sizeof(lp), L("Pièce la plus usée : %s", "Most worn part: %s"), pire->nom);
+				const unsigned long c = pire->u >= 80.0f ? NEGATIF : pire->u >= 50.0f ? ATTENTION : POSITIF;
+				char* v = ligne(lp, c);
+				snprintf(v, T, "%.0f%%  ·  %s", 100.0f - std::clamp(pire->u, 0.0f, 100.0f),
+				         pire->u >= 80.0f ? L("à changer", "replace it") : pire->u >= 50.0f ? L("à surveiller", "watch it") : L("OK", "OK"));
+			}
+		} else snprintf(ligne(L("Casse de la moto", "Bike damage"), SECONDAIRE), T, "%s", L("désactivée", "off"));
+		if (g_cfg.carbActif) {
+			const float aut = g_carb.autonomie();
+			const int a = g_carb.alerte();
+			char* v = ligne(L("Essence", "Fuel"), a >= 3 ? NEGATIF : a >= 1 ? ATTENTION : PRIMAIRE);
+			if (g_carb.dernier() < 0.0f) snprintf(v, T, "-");
+			else if (aut >= 0.0f) snprintf(v, T, L("%.1f L  ·  %.0f min d'autonomie", "%.1f L  ·  %.0f min range"), g_carb.niveau(), std::min(aut, 999.0f));
+			else snprintf(v, T, "%.1f L", g_carb.niveau());
+		}
+		{
+			const int i = blessureASoigner();
+			char* v = ligne(L("Pilote", "Rider"), i >= 0 ? (g_pilote.blessures[static_cast<size_t>(i)].gravite >= pilote::GRAVE ? NEGATIF : ATTENTION) : POSITIF);
+			if (i >= 0) {
+				const pilote::Blessure& b = g_pilote.blessures[static_cast<size_t>(i)];
+				char d[24]; dureeCourte(b.restant, d, sizeof(d));
+				snprintf(v, T, "%s %s", nomBlessure(b.type), d);
+			} else snprintf(v, T, "%s", L("en forme", "fit"));
+		}
+		return n;
+	}
 	// 3.1 : onglet PALMARÈS
 	const char* nomNiveau(int n)
 	{
@@ -6452,7 +6527,12 @@ namespace
 		rectangle(x, y, 0.005f, 0.199f, ACCENT);
 		for (int i=0; i<5; ++i)
 			bandeCourse(droite-0.202f+i*0.030f, y, 0.016f, 0.199f, 0.046f, avecAlpha(ACCENT,0.12f+0.035f*i));
-		texte(L("État de la moto", "Bike condition"), x+0.017f, y+0.020f, fs*1.12f, 0, SECONDAIRE, POLICE_GRASSE);
+		{   // 3.2 : le tableau de bord suit la séance
+			const bool apres = !g_enMarche && g_course.etat() == course::Course::TERMINEE;
+			const char* phase = g_enMarche ? L("EN PISTE", "ON TRACK") : apres ? L("APRÈS LA MANCHE", "AFTER THE RACE") : L("AU STAND", "IN THE PITS");
+			char t[96]; snprintf(t, sizeof(t), "%s  ·  %s", phase, L("État de la moto", "Bike condition"));
+			texte(t, x+0.017f, y+0.020f, fs*1.12f, 0, SECONDAIRE, POLICE_GRASSE);
+		}
 		const char* titre = priorite ? priorite->nom : L("Désactivé", "Off");
 		const float tailleTitre = std::min(fs*2.85f, fs*0.275f/(std::max<size_t>(1,strlen(titre))*LARGEUR_CAR));
 		texte(titre, x+0.017f, y+0.061f, tailleTitre, 0, PRIMAIRE, POLICE_TITRE);
@@ -6462,8 +6542,15 @@ namespace
 			snprintf(valeur, sizeof(valeur), L("Critiques : %d  /  À surveiller : %d", "Critical: %d  /  Watch: %d"), critiques, aSurveiller);
 			rectangle(x+0.017f, y+0.147f, 0.006f, 0.012f, etat);
 			texte(valeur, x+0.030f, y+0.143f, fs*0.89f, 0, PRIMAIRE, POLICE_GRASSE);
-			if (critiques || aSurveiller)
-				texte(L("Priorité atelier", "Workshop priority"), droite-0.021f, y+0.138f, fs*0.92f, 2, etat, POLICE_GRASSE);
+			// 3.2 : l'alerte du moment (pièce, essence ou blessure), sinon « prêt »
+			const int alerteCarb = g_cfg.carbActif ? g_carb.alerte() : 0;
+			const int bl = blessureASoigner();
+			const char* alerte = critiques ? L("Priorité atelier", "Workshop priority") :
+			                     alerteCarb >= 1 ? L("Essence basse", "Low fuel") :
+			                     bl >= 0 ? L("Blessure à soigner", "Injury to treat") :
+			                     aSurveiller ? L("À surveiller", "Keep an eye on it") : L("Prêt à rouler", "Ready to ride");
+			const unsigned long ca = critiques || alerteCarb >= 3 ? NEGATIF : (alerteCarb >= 1 || bl >= 0 || aSurveiller) ? ATTENTION : POSITIF;
+			texte(alerte, droite-0.021f, y+0.138f, fs*0.92f, 2, ca, POLICE_GRASSE);
 		}
 		rectangle(x, y+0.218f, largeur, 0.002f, avecAlpha(ACCENT,0.65f));
 
@@ -6710,9 +6797,10 @@ namespace
 		const char* libelle = "";
 		if (g_onglet == ONGLET_DASH) {
 			dessinerTableauBord();
-		} else if (g_onglet == ONGLET_BILAN || g_onglet == ONGLET_CARRIERE || g_onglet == ONGLET_TROPHEES) {
+		} else if (g_onglet == ONGLET_BILAN || g_onglet == ONGLET_CARRIERE || g_onglet == ONGLET_TROPHEES || g_onglet == ONGLET_PROCHAINE) {
 			const int n = g_onglet == ONGLET_CARRIERE ? remplirCarriere() :
-			              g_onglet == ONGLET_TROPHEES ? remplirTropheesA4() : remplirBilan(true);
+			              g_onglet == ONGLET_TROPHEES ? remplirTropheesA4() :
+			              g_onglet == ONGLET_PROCHAINE ? remplirProchaine() : remplirBilan(true);
 			// Hauteur des lignes : tout doit tenir au-dessus des boutons
 			int sections = 0;
 			for (int i = 0; i < n; ++i) if (g_lignesBilan[i].section) ++sections;

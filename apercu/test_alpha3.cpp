@@ -383,10 +383,10 @@ int main(){
         std::cout << "OK: tracks listed, start-the-race question on arrival, any track counts.\n";
     }
     {   // 3.1 : menu v2 : familles, favoris (F), profils, tuiles
-        for (int o = 0; o < NB_ONGLETS; ++o) assert(familleDe(o) == (o < ONGLET_PILOTE ? 0 : o < ONGLET_CHAMP ? 1 : o < ONGLET_CARRIERE ? 2 : o < ONGLET_FAVORIS ? 3 : 4));
+        for (int o = 0; o < NB_ONGLETS; ++o) assert(familleDe(o) == (o < ONGLET_ATELIER ? 0 : o < ONGLET_CHAMP ? 1 : o < ONGLET_CARRIERE ? 2 : o < ONGLET_FAVORIS ? 3 : 4));
         // 5 familles par thème : chaque page est dans la bonne famille
-        assert(familleDe(ongletDe(EL_ZONE)) == 0 && familleDe(ongletDe(EL_MOTEUR)) == 0 && ongletDe(EL_PRESET) == ONGLET_DIFFICULTE && familleDe(ongletDe(EL_QUALITE)) == 0 && familleDe(ongletDe(EL_SUSP_0)) == 0 && familleDe(ongletDe(EL_PILOTE)) == 1 && ongletDe(EL_MEDECIN) == ONGLET_SOINS);
-        assert(familleDe(ongletDe(EL_CHAMP_VIRTUEL)) == 2 && familleDe(ongletDe(EL_EQUIPE_0)) == 2 && familleDe(ongletDe(EL_BUDGET)) == 3 && familleDe(ongletDe(EL_A4_OBJECTIF)) == 3);
+        assert(familleDe(ongletDe(EL_ZONE)) == 1 && familleDe(ongletDe(EL_MOTEUR)) == 1 && ongletDe(EL_PRESET) == ONGLET_DIFFICULTE && familleDe(ongletDe(EL_QUALITE)) == 1 && familleDe(ongletDe(EL_SUSP_0)) == 1 && familleDe(ongletDe(EL_PILOTE)) == 2 && ongletDe(EL_MEDECIN) == ONGLET_SOINS);
+        assert(familleDe(ongletDe(EL_CHAMP_VIRTUEL)) == 2 && familleDe(ongletDe(EL_EQUIPE_0)) == 2 && familleDe(ongletDe(EL_PALM_EXPORT)) == 3 && familleDe(ongletDe(EL_BUDGET)) == 3 && familleDe(ongletDe(EL_A4_OBJECTIF)) == 3);
         for (int o = 0; o < NB_ONGLETS; ++o) {   // toutes les pages se dessinent, dans les 6 langues, sans dépasser
             changerOnglet(o);
             for (int lang = 0; lang < NB_LANGUES; ++lang) { g_langue = lang; g_nq = g_ns = 0; dessinerMenu(0, 0, false); }
