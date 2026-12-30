@@ -534,6 +534,13 @@ int main()
 		VERIFIER(tr.ecrire("test_trajet.txt"));
 		static Trajet tr2; VERIFIER(tr2.lire("test_trajet.txt") && tr2.pret() && std::fabs(tr2.tourRef() - T) < 1e-2f && std::fabs(tr2.ligne() - LIGNE) < 1e-4f);
 		tr2.position(0.25f, x, y, z, dx, dz); VERIFIER(std::fabs(x - R) < 0.5f);
+		{   // 3.2 : grille à 6 m du tracé : on retrouve sa place sur le tour (dans le bon sens seulement)
+			const float a = PI2 * 0.83f, gx = (R + 6.0f) * std::sin(a), gz = (R + 6.0f) * std::cos(a);
+			const float fg = tr2.plusProche(gx, gz, std::cos(a), -std::sin(a), 40.0f);
+			VERIFIER(std::fabs(fg - 0.83f) < 0.01f);
+			VERIFIER(tr2.plusProche(gx, gz, -std::cos(a), std::sin(a), 40.0f) < 0.0f);
+			VERIFIER(tr2.plusProche(0.0f, 0.0f, 1.0f, 0.0f, 40.0f) < 0.0f);   // trop loin du tracé
+		}
 		std::remove("test_trajet.txt");
 		// La ligne change (autre tracé) : on recommence
 		VERIFIER(!tr2.ligneFranchie(0.9f, T, true) && !tr2.pret());

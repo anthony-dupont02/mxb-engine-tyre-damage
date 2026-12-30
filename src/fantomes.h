@@ -92,6 +92,23 @@ public:
 		const float n = std::sqrt(dx * dx + dz * dz);
 		if (n > 1e-3f) { dx /= n; dz /= n; } else { dx = 0.0f; dz = 1.0f; }
 	}
+	// 3.2 : fraction (depuis la ligne) du point du tracé le plus proche de (x, z), dans le sens (sx, sz).
+	// -1 si aucun point à moins de distMax mètres ne va dans ce sens.
+	float plusProche(float x, float z, float sx, float sz, float distMax) const
+	{
+		if (!m_pret) return -1.0f;
+		int best = -1; float bd = distMax * distMax;
+		for (int i = 0; i < NB; ++i) {
+			const float ex = m_p[i].x - x, ez = m_p[i].z - z, d = ex * ex + ez * ez;
+			if (d >= bd) continue;
+			const int k = (i + 4) % NB, l = (i + NB - 4) % NB;
+			float dx = m_p[k].x - m_p[l].x, dz = m_p[k].z - m_p[l].z;
+			const float n = std::sqrt(dx * dx + dz * dz);
+			if (n < 1e-3f || (dx * sx + dz * sz) / n < 0.5f) continue;
+			bd = d; best = i;
+		}
+		return best < 0 ? -1.0f : static_cast<float>(best) / NB;
+	}
 	// Temps du tour de référence (0..1) pour la fraction f
 	float tempsA(float f) const
 	{

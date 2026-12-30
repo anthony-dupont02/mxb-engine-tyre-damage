@@ -7655,6 +7655,17 @@ namespace
 		g_distDepart = 0.0f;   // 3.2 : distance roulée depuis la grille
 		g_fracDepart = g_trajet.depuisLigne(g_pointDepart.posee ? g_pointDepart.pos : g_posPiste);   // 3.1 : fantômes
 		g_depX = g_posX; g_depY = g_posY; g_depZ = g_posZ; g_depCap = capMoto(); g_depPose = true;   // la grille réelle (souvent hors du tracé du tour)
+		// 3.2 : la position du jeu sur le tour est fausse sur une grille à côté du tracé : on prend le point du
+		// tracé le plus proche de la grille (dans ton sens). Sinon les pilotes sautent ailleurs après le départ.
+		if (!g_pointDepart.posee && g_trajet.pret()) {
+			const float fg = g_trajet.plusProche(g_depX, g_depZ, std::sin(g_depCap), std::cos(g_depCap), 40.0f);
+			if (fg >= 0.0f) {
+				const float ancien = g_fracDepart;
+				g_fracDepart = fg;
+				g_course.recalerDepart(1.0f - fg);
+				journal("Course virtuelle : grille calée sur le tracé (%.0f %% du tour au lieu de %.0f %%)", fg * 100.0f, ancien * 100.0f);
+			}
+		}
 		g_depPhase = 0; g_finGo = GetTickCount64() + 1500;
 		if (penalite > 0.0f) afficherMessage(L("DÉPART ANTICIPÉ : +5 S", "JUMP START: +5 S"), NEGATIF, 3500);
 		journal("Course virtuelle : départ arrêté (%.0f %% du tour avant la ligne, pénalité %.0f s)", fraction * 100.0f, penalite);
