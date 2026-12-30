@@ -7826,7 +7826,10 @@ namespace
 			int b = 0; for (int k = 1; k < 8; ++k) if (g_lacetErr[k] < g_lacetErr[b]) b = k;
 			if (g_lacetErr[b] < 0.30f) return lacetVersCap(g_lacet, b);
 		}
-		return g_cap;
+		// 3.2 : pas encore appris (placé sur la grille par le jeu, sans rouler) : MX Bikes donne le lacet
+		// dans le même sens que le cap (façon 0, vérifiée en jeu). Le cap du mouvement, lui, peut dater
+		// d'avant la téléportation sur la grille.
+		return lacetVersCap(g_lacet, 0);
 	}
 	float g_xPrec = 0.0f, g_zPrec = 0.0f; bool g_precOk = false;
 	float g_tempsTel = 0.0f, g_debutTourTel = -1.0f;      // temps de la télémétrie, et au dernier passage de la ligne
