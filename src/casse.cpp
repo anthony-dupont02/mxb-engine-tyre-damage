@@ -7621,10 +7621,13 @@ namespace
 			if (avant == course::Course::QUALIF && g_toursDepuisDepart >= 2) afficherMessage(L("TOUR NON VALABLE : QUALIF AU TOUR SUIVANT", "LAP NOT VALID: QUALIFYING ON THE NEXT LAP"), ATTENTION, 3000);
 			return;
 		}
-		if (avant == course::Course::EN_COURSE && g_course.premierPassage() && g_trajet.pret() && g_trajet.longueur() > 100.0f && g_distDepart > 5.0f) {
-			// 3.2 : la grille est souvent à côté du tracé : on prend la vraie distance roulée jusqu'à la ligne
-			const float fr = std::min(1.0f, g_distDepart / g_trajet.longueur()), ancien = g_course.fracDepart();
-			if (g_course.recalerDepart(fr)) journal("Course virtuelle : départ recalé, %.0f m jusqu'à la ligne (%.0f %% du tour au lieu de %.0f %%)", g_distDepart, fr * 100.0f, ancien * 100.0f);
+		// 3.2 : la grille est souvent à côté du tracé : on prend la vraie distance roulée jusqu'à la ligne.
+		// Sans tour enregistré sur cette piste, la longueur du tour vient du jeu (axe de la piste).
+		const float longTour = g_trajet.pret() && g_trajet.longueur() > 100.0f ? g_trajet.longueur() : g_event.m_fTrackLength;
+		if (avant == course::Course::EN_COURSE && g_course.premierPassage() && longTour > 100.0f && g_distDepart > 5.0f) {
+			const float fr = std::min(1.0f, g_distDepart / longTour), ancien = g_course.fracDepart();
+			if (g_course.recalerDepart(fr)) journal("Course virtuelle : départ recalé, %.0f m jusqu'à la ligne sur %.0f m (%.0f %% du tour au lieu de %.0f %%)", g_distDepart, longTour, fr * 100.0f, ancien * 100.0f);
+			else journal("Course virtuelle : départ juste, %.0f m jusqu'à la ligne sur %.0f m (%.0f %% du tour)", g_distDepart, longTour, ancien * 100.0f);
 		}
 		const bool change = g_course.ligne(ms / 1000.0f);
 		if (g_course.prendreHoleshot()) {   // 3.1 : premier à la ligne après un départ arrêté
