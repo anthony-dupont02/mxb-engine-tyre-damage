@@ -47,6 +47,7 @@
 #include "zone_reparation.h"    // 3.1 : zone de réparation au bord de la piste
 #include "calendrier.h"         // 3.1 : calendrier du championnat virtuel
 #include "depart.h"             // 3.2 : vrai chemin du départ arrêté
+#include "champ_ligne.h"        // 3.2 : championnat en ligne entre joueurs, code de règles
 #include "sponsors.h"          // 3.1 : contrats de sponsors
 #include "fantomes.h"          // 3.1 : fantômes des pilotes virtuels
 #include "coach.h"             // 3.2 : coach de pilotage
@@ -3317,6 +3318,8 @@ namespace
 		EL_A4_OBJECTIF, EL_A4_CIBLE, EL_A4_GAIN, EL_A4_BARRE, EL_A4_DETAILS, EL_A4_NOTIF,
 		// Onglet CHAMPIONNAT (3.1) : championnat virtuel, pilotes virtuels, manches en ligne
 		EL_CHAMP_VIRTUEL, EL_CHAMP_BUDGET, EL_CAL_MODE, EL_CAL_MANCHE, EL_CAL_PISTE, EL_CAL_HASARD, EL_COURSE_ACTIVE, EL_COURSE_PILOTES, EL_COURSE_NIVEAU, EL_COURSE_TOURS, EL_COURSE_QUALIF, EL_COURSE_DEPART, EL_POINT_DEPART, EL_RECOMMENCER, EL_FANTOMES, EL_FANTOMES_DIST, EL_FANTOMES_VUE, EL_FANTOMES_HAUT, EL_FANTOMES_TAILLE, EL_FANTOMES_3D, EL_RADAR, EL_ALERTE_COTE, EL_CHAMPIONNAT,
+		// Onglet EN LIGNE (3.2) : championnat entre vrais joueurs, mêmes règles pour tous
+		EL_LIGNE_ACTIF, EL_LIGNE_MANCHES, EL_LIGNE_NOUVEAU, EL_CODE_COPIER, EL_CODE_COLLER,
 		// Onglet SAISON (ex-HISTORIQUE, 3.2)
 		EL_BUDGET, EL_MECANO, EL_CARNET, EL_SPONSOR_0, EL_SPONSOR_DERNIER = EL_SPONSOR_0 + sponsors::NB_OFFRES - 1, EL_NOUVELLE_SAISON,   /* 3.1 : mécanicien d'équipe */
 		// Onglets ÉQUIPE et PALMARÈS (3.1)
@@ -3342,14 +3345,14 @@ namespace
 	// Les onglets sont numérotés dans l'ordre d'affichage ; Tab passe au suivant.
 	// 3.1 : cinq familles par thème : MOTO, PILOTE, CHAMPIONNAT, CARRIÈRE, RÉGLAGES
 	// 3.2 : menu en 5 rubriques (ACCUEIL, MOTO, COURSE, CARRIÈRE, RÉGLAGES)
-	constexpr int NB_ONGLETS = 22,
-		ONGLET_DASH = 0, ONGLET_PROCHAINE = 1, ONGLET_BILAN = 2, ONGLET_ATELIER = 3, ONGLET_DIFFICULTE = 4, ONGLET_CARB = 5, ONGLET_SUSP = 6, ONGLET_CHAMP = 7, ONGLET_EQUIPE = 8, ONGLET_PILOTE = 9, ONGLET_SOINS = 10, ONGLET_COACH = 11, ONGLET_CARRIERE = 12, ONGLET_HISTO = 13, ONGLET_OBJECTIFS = 14, ONGLET_TROPHEES = 15, ONGLET_PALMARES = 16, ONGLET_FAVORIS = 17, ONGLET_AFFICHAGE = 18, ONGLET_VOYANTS = 19, ONGLET_COMMANDES = 20, ONGLET_EFFETS = 21;
+	constexpr int NB_ONGLETS = 23,
+		ONGLET_DASH = 0, ONGLET_PROCHAINE = 1, ONGLET_BILAN = 2, ONGLET_ATELIER = 3, ONGLET_DIFFICULTE = 4, ONGLET_CARB = 5, ONGLET_SUSP = 6, ONGLET_CHAMP = 7, ONGLET_LIGNE = 8, ONGLET_EQUIPE = 9, ONGLET_PILOTE = 10, ONGLET_SOINS = 11, ONGLET_COACH = 12, ONGLET_CARRIERE = 13, ONGLET_HISTO = 14, ONGLET_OBJECTIFS = 15, ONGLET_TROPHEES = 16, ONGLET_PALMARES = 17, ONGLET_FAVORIS = 18, ONGLET_AFFICHAGE = 19, ONGLET_VOYANTS = 20, ONGLET_COMMANDES = 21, ONGLET_EFFETS = 22;
 	constexpr int NB_FAMILLES = 5;
 	struct FamilleOnglets { int premier; const char* fr; const char* en; };
 	const FamilleOnglets FAMILLES[NB_FAMILLES] = {{ONGLET_DASH, "ACCUEIL", "HOME"}, {ONGLET_ATELIER, "MOTO", "BIKE"}, {ONGLET_CHAMP, "COURSE", "RACE"}, {ONGLET_CARRIERE, "CARRIÈRE", "CAREER"}, {ONGLET_FAVORIS, "RÉGLAGES", "SETTINGS"}};
 	struct PageMenu { int premier, fin; };   // lignes réglables [premier, fin) ; EL_REPARER = aucune
 	const PageMenu PAGES[NB_ONGLETS] = {
-		{EL_REPARER, EL_REPARER}, {EL_REPARER, EL_REPARER}, {EL_REPARER, EL_REPARER}, {EL_QUALITE, EL_CARB_ACTIF}, {EL_PRESET, EL_WIDGET}, {EL_CARB_ACTIF, EL_PILOTE}, {EL_SUSP_0, EL_A4_OBJECTIF}, {EL_CHAMP_VIRTUEL, EL_BUDGET}, {EL_EQUIPE_0, EL_PALM_EXPORT}, {EL_PILOTE, EL_MEDECIN}, {EL_MEDECIN, EL_COACH}, {EL_COACH, EL_SUSP_0}, {EL_REPARER, EL_REPARER}, {EL_BUDGET, EL_EQUIPE_0}, {EL_A4_OBJECTIF, EL_CHAMP_VIRTUEL}, {EL_REPARER, EL_REPARER}, {EL_PALM_EXPORT, EL_PROFIL}, {EL_PROFIL, EL_PRESET}, {EL_WIDGET, EL_VITESSE_VOYANTS}, {EL_VITESSE_VOYANTS, EL_TOUCHE_REPARATION}, {EL_TOUCHE_REPARATION, EL_VIBRATIONS}, {EL_VIBRATIONS, EL_REPARER}
+		{EL_REPARER, EL_REPARER}, {EL_REPARER, EL_REPARER}, {EL_REPARER, EL_REPARER}, {EL_QUALITE, EL_CARB_ACTIF}, {EL_PRESET, EL_WIDGET}, {EL_CARB_ACTIF, EL_PILOTE}, {EL_SUSP_0, EL_A4_OBJECTIF}, {EL_CHAMP_VIRTUEL, EL_LIGNE_ACTIF}, {EL_LIGNE_ACTIF, EL_BUDGET}, {EL_EQUIPE_0, EL_PALM_EXPORT}, {EL_PILOTE, EL_MEDECIN}, {EL_MEDECIN, EL_COACH}, {EL_COACH, EL_SUSP_0}, {EL_REPARER, EL_REPARER}, {EL_BUDGET, EL_EQUIPE_0}, {EL_A4_OBJECTIF, EL_CHAMP_VIRTUEL}, {EL_REPARER, EL_REPARER}, {EL_PALM_EXPORT, EL_PROFIL}, {EL_PROFIL, EL_PRESET}, {EL_WIDGET, EL_VITESSE_VOYANTS}, {EL_VITESSE_VOYANTS, EL_TOUCHE_REPARATION}, {EL_TOUCHE_REPARATION, EL_VIBRATIONS}, {EL_VIBRATIONS, EL_REPARER}
 	};
 	int familleDe(int onglet)
 	{
@@ -3402,7 +3405,7 @@ namespace
 
 	struct SectionNom { int premier; const char* fr; const char* en; };
 	// Sections de SetupPilot : ses lignes 0 (fiche), 3 (ressenti avant) et 7 (réglages _auto)
-	const SectionNom SECTIONS[30] = {{EL_FANTOMES, "FANTÔMES ET RADAR", "GHOSTS AND RADAR"}, {EL_EQUIPE_0, "OFFRES D'ÉQUIPES", "TEAM OFFERS"}, {EL_PALM_EXPORT, "PALMARÈS", "HONOURS"},{EL_CHAMP_VIRTUEL, "CHAMPIONNAT VIRTUEL", "VIRTUAL CHAMPIONSHIP"}, {EL_CHAMPIONNAT, "COURSES EN LIGNE", "ONLINE RACES"}, {EL_PROFIL, "PROFIL DE JEU", "GAME PROFILE"}, {EL_FAV_0, "MES FAVORIS", "MY FAVOURITES"}, {EL_MOTEUR, "CASSE PAR PIÈCE", "DAMAGE BY PART"}, {EL_TYPE, "MOTEUR ET PISTE", "ENGINE AND TRACK"},
+	const SectionNom SECTIONS[] = {{EL_FANTOMES, "FANTÔMES ET RADAR", "GHOSTS AND RADAR"}, {EL_EQUIPE_0, "OFFRES D'ÉQUIPES", "TEAM OFFERS"}, {EL_PALM_EXPORT, "PALMARÈS", "HONOURS"},{EL_CHAMP_VIRTUEL, "CHAMPIONNAT VIRTUEL", "VIRTUAL CHAMPIONSHIP"}, {EL_CHAMPIONNAT, "COURSES EN LIGNE", "ONLINE RACES"}, {EL_LIGNE_ACTIF, "CHAMPIONNAT ENTRE JOUEURS", "PLAYERS' CHAMPIONSHIP"}, {EL_CODE_COPIER, "MÊMES RÈGLES POUR TOUS", "SAME RULES FOR EVERYONE"}, {EL_PROFIL, "PROFIL DE JEU", "GAME PROFILE"}, {EL_FAV_0, "MES FAVORIS", "MY FAVOURITES"}, {EL_MOTEUR, "CASSE PAR PIÈCE", "DAMAGE BY PART"}, {EL_TYPE, "MOTEUR ET PISTE", "ENGINE AND TRACK"},
 	                                {EL_SPONSOR_0, "SPONSORS (CONTRATS)", "SPONSORS (CONTRACTS)"}, {EL_COURSE_ACTIVE, "PILOTES VIRTUELS (HORS LIGNE)", "VIRTUAL RIDERS (OFFLINE)"}, {EL_PILOTE, "PILOTE", "RIDER"}, {EL_RAPPORT_BUG, "AIDE", "HELP"}, {EL_CARB_ACTIF, "RAVITAILLEMENT", "REFUELLING"}, {EL_BUDGET, "SAISON", "SEASON"},{EL_PRESET, "CASSE", "DAMAGE"}, {EL_COURSE, "MODE RÉALISTE", "REALISM"},
 	                                {EL_TOUCHE_REPARATION, "COMMANDES", "CONTROLS"}, {EL_VIBRATIONS, "EFFETS", "EFFECTS"},
 	                                {EL_WIDGET, "DISPOSITION", "LAYOUT"}, {EL_RIDE_VISIBLE, "PILOTAGE", "RIDE DATA"}, {EL_ALERT_VISIBLE, "ALERTES", "ALERTS"},
@@ -3411,8 +3414,8 @@ namespace
 	                                {EL_SUSP_0 + 3, "RESSENTI DU TEST EN COURS", "RIDER FEEL (CURRENT TEST)"},
 	                                {EL_SUSP_0 + 7, "OPTIONS DE SETUPPILOT", "SETUPPILOT OPTIONS"}, {EL_PRESSION_AV, "PRESSION DES PNEUS", "TYRE PRESSURE"},
 	                                {EL_VITESSE_VOYANTS, "AFFICHAGE DES VOYANTS", "LIGHTS DISPLAY"}, {EL_VOY_0, "VOYANTS AFFICHÉS", "LIGHTS SHOWN"}};
-	const char* const NOMS_ONGLETS[2][NB_ONGLETS] = {{"TABLEAU DE BORD", "PROCHAINE MANCHE", "DERNIÈRE COURSE", "ATELIER", "CASSE", "CARBURANT", "SUSPENSIONS", "CHAMPIONNAT", "ÉQUIPE", "PILOTE", "SOINS", "COACH", "CARRIÈRE", "SAISON", "OBJECTIFS", "TROPHÉES", "PALMARÈS", "FAVORIS", "AFFICHAGE", "VOYANTS", "TOUCHES", "EFFETS"},
-	                                                {"DASHBOARD", "NEXT ROUND", "LAST RACE", "WORKSHOP", "DAMAGE", "FUEL", "SUSPENSION", "CHAMPIONSHIP", "TEAM", "RIDER", "CARE", "COACH", "CAREER", "SEASON", "GOALS", "TROPHIES", "HONOURS", "FAVOURITES", "DISPLAY", "LIGHTS", "CONTROLS", "EFFECTS"}};
+	const char* const NOMS_ONGLETS[2][NB_ONGLETS] = {{"TABLEAU DE BORD", "PROCHAINE MANCHE", "DERNIÈRE COURSE", "ATELIER", "CASSE", "CARBURANT", "SUSPENSIONS", "CHAMPIONNAT", "EN LIGNE", "ÉQUIPE", "PILOTE", "SOINS", "COACH", "CARRIÈRE", "SAISON", "OBJECTIFS", "TROPHÉES", "PALMARÈS", "FAVORIS", "AFFICHAGE", "VOYANTS", "TOUCHES", "EFFETS"},
+	                                                {"DASHBOARD", "NEXT ROUND", "LAST RACE", "WORKSHOP", "DAMAGE", "FUEL", "SUSPENSION", "CHAMPIONSHIP", "ONLINE", "TEAM", "RIDER", "CARE", "COACH", "CAREER", "SEASON", "GOALS", "TROPHIES", "HONOURS", "FAVOURITES", "DISPLAY", "LIGHTS", "CONTROLS", "EFFECTS"}};
 	const char* const NOMS_EMBRAYAGE[2][5] = {{"Fragile", "Normal", "Solide", "Très solide", "Désactivé"},
 	                                          {"Fragile", "Normal", "Strong", "Very strong", "Off"}};
 
@@ -3603,6 +3606,63 @@ namespace
 		ecrireIniInt("general", "mode_course", p.course);
 		ecrireIniInt("general", "duree_reparation", p.duree);
 		journal("Préréglage %s", NOMS_PREREGLAGES[0][i]);
+	}
+
+	// --- 3.2 : championnat en ligne entre joueurs, et code de règles à partager -----------------
+	ligne::Championnat g_chLigne;
+	bool g_chLigneLu = false;
+	ULONGLONG g_confirmeNouveauLigne = 0;
+	void fichierLigne(char* buf, size_t taille) { snprintf(buf, taille, "%s\\mxb_race_team_championnat_en_ligne.txt", g_dossier); }
+	void chargerLigne() { if (g_chLigneLu) return; g_chLigneLu = true; char c[MAX_PATH]; fichierLigne(c, sizeof(c)); g_chLigne.lire(c); }
+	void sauverLigne() { char c[MAX_PATH]; fichierLigne(c, sizeof(c)); if (!g_chLigne.ecrire(c)) journal("Championnat en ligne : fichier non écrit"); }
+	void reglesActuelles(int* v)
+	{
+		const int t[ligne::NB_REGLES] = {g_cfg.actif, g_cfg.niveauMoteur, g_cfg.niveauPneus, g_cfg.niveauFreins, g_cfg.niveauEmbrayage,
+			g_cfg.niveauChaine, g_cfg.niveauEntretien, g_cfg.niveauRoues, g_cfg.chutes, g_cfg.modeReparation, g_cfg.modeCourse,
+			g_cfg.dureeReparation, g_cfg.carbActif, g_cfg.prixLitre, g_cfg.economie, g_cfg.effetsEnLigne ? 1 : 0};
+		for (int i = 0; i < ligne::NB_REGLES; ++i) v[i] = t[i];
+	}
+	void appliquerRegles(const int* v)
+	{
+		ReglagesDegats& r = g_modele.reglages;
+		g_cfg.actif = v[0];                  ecrireIniInt("general", "actif", v[0]);
+		g_cfg.niveauMoteur = v[1];           r.multiplicateurMoteur = MULT_MOTEUR[v[1]] * facteurUsure(P_PISTON); ecrireIniInt("moteur", "niveau", v[1]);
+		g_cfg.niveauPneus = v[2];            r.seuilAtterrissage = SEUIL_PNEUS[v[2]]; appliquerUsurePneus(); ecrireIniInt("pneus", "niveau", v[2]);
+		g_cfg.niveauFreins = v[3];           appliquerNiveauFreins(); if (v[3] == FREINS_DESACTIVES) g_freins.reparer(); ecrireIniInt("freins", "niveau", v[3]);
+		g_cfg.niveauEmbrayage = v[4];        appliquerNiveauEmbrayage(); ecrireIniInt("embrayage", "niveau", v[4]);
+		g_cfg.niveauChaine = v[5];           appliquerNiveauChaine(); ecrireIniInt("chaine", "niveau", v[5]);
+		g_cfg.niveauEntretien = v[6];        g_cfg.niveauRoues = v[7]; appliquerNiveauEntretien();
+		ecrireIniInt("entretien", "niveau", v[6]); ecrireIniInt("roues", "niveau", v[7]);
+		g_cfg.chutes = v[8];                 appliquerChutes(); ecrireIniInt("general", "chutes", v[8]);
+		g_cfg.modeReparation = v[9];         ecrireIniInt("general", "reparation", v[9]);
+		g_cfg.modeCourse = v[10];            ecrireIniInt("general", "mode_course", v[10]);
+		g_cfg.dureeReparation = v[11];       ecrireIniInt("general", "duree_reparation", v[11]);
+		g_cfg.carbActif = v[12];             ecrireIniInt("carburant", "actif", v[12]); g_alerteCarb = 0;
+		g_cfg.prixLitre = v[13];             ecrireIniInt("carburant", "prix_niveau", v[13]);
+		g_cfg.economie = v[14];              ecrireIniInt("general", "economie", v[14]);
+		g_cfg.effetsEnLigne = v[15] != 0;    ecrireIniInt("general", "effets_en_ligne", v[15]);
+		if (!g_cfg.actif) publier(1.0f, 0.0f, 0);
+	}
+	bool copierPressePapiers(const char* t)
+	{
+		if (!OpenClipboard(nullptr)) return false;
+		EmptyClipboard();
+		const size_t n = strlen(t) + 1;
+		HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, n);
+		bool ok = false;
+		if (h) { void* p = GlobalLock(h); if (p) { memcpy(p, t, n); GlobalUnlock(h); ok = SetClipboardData(CF_TEXT, h) != nullptr; } if (!ok) GlobalFree(h); }
+		CloseClipboard();
+		return ok;
+	}
+	bool lirePressePapiers(char* out, size_t taille)
+	{
+		out[0] = '\0';
+		if (!OpenClipboard(nullptr)) return false;
+		bool ok = false;
+		HANDLE h = GetClipboardData(CF_TEXT);
+		if (h) { const char* p = static_cast<const char*>(GlobalLock(h)); if (p) { snprintf(out, taille, "%s", p); GlobalUnlock(h); ok = true; } }
+		CloseClipboard();
+		return ok;
 	}
 
 	// 3.1 : profils de jeu (RÉGLAGES > FAVORIS). Loisir et Réaliste laissent l'économie comme elle est ; Pro l'active.
@@ -4069,6 +4129,58 @@ namespace
 			break;
 		}
 		case EL_PALM_EXPORT: if (sens >= 0) exporterPalmares(); break;   // 3.1
+		case EL_LIGNE_ACTIF:   // 3.2
+			chargerLigne();
+			g_chLigne.actif = !g_chLigne.actif; sauverLigne();
+			journal("Championnat en ligne %s", g_chLigne.actif ? "activé" : "coupé");
+			break;
+		case EL_LIGNE_MANCHES: {   // 3.2 : 0 = sans fin, sinon 2 à 20 (jamais moins que les manches déjà courues)
+			chargerLigne();
+			int m = g_chLigne.prevues;
+			m = m == 0 ? (sens > 0 ? 2 : 20) : m + sens;
+			if (m < 2 || m > 20) m = 0;
+			if (m != 0 && m < g_chLigne.courues) m = sens > 0 ? g_chLigne.courues : 0;
+			g_chLigne.prevues = m; sauverLigne();
+			break;
+		}
+		case EL_LIGNE_NOUVEAU: {   // 3.2 : deux appuis pour effacer
+			if (sens < 0) break;
+			chargerLigne();
+			const ULONGLONG mt = GetTickCount64();
+			if (g_confirmeNouveauLigne == 0 || mt > g_confirmeNouveauLigne) {
+				g_confirmeNouveauLigne = mt + 4000;
+				afficherMessage(L("APPUIE ENCORE : LES POINTS SERONT EFFACÉS", "PRESS AGAIN: POINTS WILL BE ERASED"), ATTENTION, 4000);
+				break;
+			}
+			g_confirmeNouveauLigne = 0;
+			g_chLigne.nouveau(g_chLigne.prevues); sauverLigne();
+			afficherMessage(L("NOUVEAU CHAMPIONNAT EN LIGNE", "NEW ONLINE CHAMPIONSHIP"), POSITIF, 2500);
+			journal("Championnat en ligne : nouveau (%d manches)", g_chLigne.prevues);
+			break;
+		}
+		case EL_CODE_COPIER: {   // 3.2
+			if (sens < 0) break;
+			int v[ligne::NB_REGLES]; reglesActuelles(v);
+			char code[32]; ligne::ecrireCode(v, code, sizeof(code));
+			const bool ok = copierPressePapiers(code);
+			char m[80]; snprintf(m, sizeof(m), ok ? L("CODE COPIÉ : %s", "CODE COPIED: %s") : L("CODE : %s", "CODE: %s"), code);
+			afficherMessage(m, ok ? POSITIF : ATTENTION, 5000);
+			journal("Code de règles : %s%s", code, ok ? " (copié)" : " (presse-papiers indisponible)");
+			break;
+		}
+		case EL_CODE_COLLER: {   // 3.2
+			if (sens < 0) break;
+			char t[256]; int v[ligne::NB_REGLES];
+			if (!lirePressePapiers(t, sizeof(t)) || !ligne::lireCode(t, v)) {
+				afficherMessage(L("PAS DE CODE VALABLE (COPIE LE CODE RT1-...)", "NO VALID CODE (COPY THE RT1-... CODE)"), NEGATIF, 3500);
+				break;
+			}
+			appliquerRegles(v);
+			char code[32]; ligne::ecrireCode(v, code, sizeof(code));
+			afficherMessage(L("RÈGLES DE TON AMI APPLIQUÉES", "YOUR FRIEND'S RULES APPLIED"), POSITIF, 3000);
+			journal("Code de règles appliqué : %s", code);
+			break;
+		}
 		case EL_QUALITE:   // 3.0 RC6 : + occasion ; 3.1 : + compétition, et toutes les pièces du catalogue reprennent ce choix
 			g_cfg.qualite = (g_cfg.qualite + sens + NB_QUALITES) % NB_QUALITES; ecrireIniInt("atelier", "pieces_renforcees", g_cfg.qualite);
 			for (int i = 0; i < NB_PIECES; ++i) {
@@ -4588,6 +4700,17 @@ namespace
 			break;
 		}
 		case EL_PALM_EXPORT: libelle = L("Exporter le palmarès (fichier texte)", "Export the honours (text file)"); snprintf(valeur, taille, "%s", L("Exporter", "Export")); couleur = ACCENT; break;   // 3.1
+		case EL_LIGNE_ACTIF: chargerLigne(); libelle = L("Compter les manches en ligne", "Count the online races"); snprintf(valeur, taille, "%s", ouiNon(g_chLigne.actif)); if (g_chLigne.actif) couleur = POSITIF; break;   // 3.2
+		case EL_LIGNE_MANCHES: chargerLigne(); libelle = L("Manches prévues", "Planned races");
+			if (g_chLigne.prevues > 0) snprintf(valeur, taille, "%d", g_chLigne.prevues); else snprintf(valeur, taille, "%s", L("Sans fin", "No limit"));
+			break;
+		case EL_LIGNE_NOUVEAU: libelle = L("Nouveau championnat (efface les points)", "New championship (erases the points)"); snprintf(valeur, taille, "%s", L("Commencer", "Start")); couleur = ACCENT; break;
+		case EL_CODE_COPIER: {
+			static char lib[64]; int v[ligne::NB_REGLES]; reglesActuelles(v); char code[32]; ligne::ecrireCode(v, code, sizeof(code));
+			snprintf(lib, sizeof(lib), L("Mon code de règles : %s", "My rules code: %s"), code); libelle = lib;
+			snprintf(valeur, taille, "%s", L("Copier", "Copy")); couleur = ACCENT; break;
+		}
+		case EL_CODE_COLLER: libelle = L("Prendre le code de mon ami (copié)", "Use my friend's code (copied)"); snprintf(valeur, taille, "%s", L("Coller", "Paste")); couleur = ACCENT; break;
 		case EL_SPONSOR_0: case EL_SPONSOR_0 + 1: case EL_SPONSOR_0 + 2: {   // 3.1
 			int o[sponsors::NB_OFFRES]; sponsors::offres(g_saison.numero, o);
 			const int t = o[e - EL_SPONSOR_0];
@@ -6267,6 +6390,38 @@ namespace
 		}
 		return n;
 	}
+	// 3.2 : onglet EN LIGNE : classement du championnat entre joueurs
+	int remplirLigne()
+	{
+		chargerLigne();
+		int n = 0;
+		auto section = [&](const char* t) { LigneBilan& l = g_lignesBilan[n++]; l.libelle = t; l.valeur[0] = '\0'; l.couleur = MUET; l.section = true; };
+		constexpr size_t T = sizeof(LigneBilan::valeur);
+		static char titre[80];
+		if (g_chLigne.prevues > 0) snprintf(titre, sizeof(titre), L("CLASSEMENT  ·  %d / %d MANCHES%s", "STANDINGS  ·  %d / %d RACES%s"), g_chLigne.courues, g_chLigne.prevues, g_chLigne.fini() ? L("  ·  TERMINÉ", "  ·  OVER") : "");
+		else snprintf(titre, sizeof(titre), L("CLASSEMENT  ·  %d MANCHE(S)", "STANDINGS  ·  %d RACE(S)"), g_chLigne.courues);
+		section(titre);
+		if (g_chLigne.nb == 0) {
+			LigneBilan& l = g_lignesBilan[n++]; l.section = false; l.couleur = SECONDAIRE;
+			l.libelle = g_chLigne.actif ? L("Courez la Course 1 ou 2 du jeu ensemble : chaque arrivée compte", "Ride the game's Race 1 or 2 together: every finish counts")
+			                            : L("Active « Compter les manches en ligne » avant la course", "Turn on \"Count the online races\" before the race");
+			snprintf(l.valeur, T, "-");
+			return n;
+		}
+		static char noms[ligne::MAX_PILOTES][ligne::TAILLE_NOM + 8];
+		int o[ligne::MAX_PILOTES]; const int nb = g_chLigne.classement(o);
+		const int chef = nb > 0 ? g_chLigne.p[o[0]].points : 0;
+		for (int k = 0; k < nb && n < MAX_LIGNES_BILAN - 1; ++k) {
+			const ligne::Pilote& q = g_chLigne.p[o[k]];
+			const bool moi = strcmp(q.nom, g_event.m_szRiderName) == 0;
+			snprintf(noms[k], sizeof(noms[k]), "%d. %s", k + 1, q.nom);
+			LigneBilan& l = g_lignesBilan[n++]; l.libelle = noms[k]; l.section = false;
+			l.couleur = moi ? ACCENT : k == 0 ? POSITIF : PRIMAIRE;
+			if (k == 0) snprintf(l.valeur, T, L("%d pts  ·  %d V  ·  %d pod.", "%d pts  ·  %d W  ·  %d pod."), q.points, q.victoires, q.podiums);
+			else snprintf(l.valeur, T, L("%d pts (-%d)  ·  %d V  ·  %d ab.", "%d pts (-%d)  ·  %d W  ·  %d DNF"), q.points, chef - q.points, q.victoires, q.abandons);
+		}
+		return n;
+	}
 	// 3.1 : onglet PALMARÈS
 	const char* nomNiveau(int n)
 	{
@@ -6650,6 +6805,11 @@ namespace
 		case EL_COURSE_QUALIF: return L("Ton 1er tour chrono après le tour de sortie fixe ta place sur la grille", "Your 1st timed lap after the out-lap sets your grid slot");
 		case EL_COURSE_DEPART: return L("Arrêté : arrête-toi, panneau 15, panneau 5, puis la grille tombe", "Standing: stop, 15 board, 5 board, then the gate drops");
 		case EL_CHAMPIONNAT: return L("Compte tes vraies courses du jeu (hors ligne ou en ligne)", "Counts your real game races (offline or online)");
+		case EL_LIGNE_ACTIF: return L("Points de chaque joueur aux Courses 1 et 2 du jeu en ligne (barème 25, 22, 20...)", "Each player's points in the game's online Race 1 and 2 (25, 22, 20...)");
+		case EL_LIGNE_MANCHES: return L("Le championnat s'arrête après ce nombre de manches", "The championship ends after this many races");
+		case EL_LIGNE_NOUVEAU: return L("Remet tous les points à zéro (appuie deux fois)", "Resets all points (press twice)");
+		case EL_CODE_COPIER: return L("Envoie ce code à ton ami : même casse, même essence, même économie", "Send this code to your friend: same damage, fuel and economy");
+		case EL_CODE_COLLER: return L("Copie le code RT1-... de ton ami, puis appuie ici", "Copy your friend's RT1-... code, then press here");
 		default: return nullptr;
 		}
 	}
@@ -6667,7 +6827,7 @@ namespace
 	bool epinglable(int e)
 	{
 		return e >= 0 && e < NB_LIGNES && e != EL_PROFIL && !estFavoriLigne(e) && !estPiece(e) && !estSusp(e) &&
-		       !(e >= EL_SPONSOR_0 && e <= EL_SPONSOR_DERNIER) && !(e >= EL_EQUIPE_0 && e <= EL_EQUIPE_DERNIERE) && e != EL_PALM_EXPORT && e != EL_NOUVELLE_SAISON && e != EL_RAPPORT_BUG && e != EL_TEST;
+		       !(e >= EL_SPONSOR_0 && e <= EL_SPONSOR_DERNIER) && !(e >= EL_EQUIPE_0 && e <= EL_EQUIPE_DERNIERE) && e != EL_PALM_EXPORT && e != EL_NOUVELLE_SAISON && e != EL_RAPPORT_BUG && e != EL_TEST && e != EL_LIGNE_NOUVEAU && e != EL_CODE_COPIER && e != EL_CODE_COLLER;
 	}
 	void sauverFavoris()
 	{
@@ -6876,7 +7036,7 @@ namespace
 				const float fl = std::min(fs, fs*(xc-xContenu()-0.010f)/(std::max<size_t>(1,strlen(libelle))*LARGEUR_CAR));
 				texte(libelle, xContenu(), y+(MENU_LIGNE-fl)/2.0f, fl, 0, choisi ? PRIMAIRE : SECONDAIRE);
 				// Contrôle « <  valeur  > » (les touches s'ouvrent en capture, sans flèches)
-				const bool capture = (ec == EL_TOUCHE_REPARATION || ec == EL_TOUCHE_MENU || ec == EL_TOUCHE_LUNETTES || ec == EL_TOUCHE_FICHE || ec == EL_TOUCHE_SOIN || ec == EL_NOUVELLE_SAISON || ec == EL_RAPPORT_BUG || ec == EL_PALM_EXPORT ||
+				const bool capture = (ec == EL_TOUCHE_REPARATION || ec == EL_TOUCHE_MENU || ec == EL_TOUCHE_LUNETTES || ec == EL_TOUCHE_FICHE || ec == EL_TOUCHE_SOIN || ec == EL_NOUVELLE_SAISON || ec == EL_RAPPORT_BUG || ec == EL_PALM_EXPORT || ec == EL_LIGNE_NOUVEAU || ec == EL_CODE_COPIER || ec == EL_CODE_COLLER ||
 				                       e == EL_CARB_ACHAT || ec == EL_HUILE_ACHAT || ec == EL_VIDANGE || ec == EL_MEDECIN || ec == EL_ENTRETIEN_CHAINE || ec == EL_CONDITION || (estSusp(ec) && suspBouton(ec)) ||   // CONDITION : lecture seule
 				                       (estPiece(ec) && (BITS_PIECES[ec - EL_PIECE_0] == P_LIQUIDE || ((g_commandes | g_piecesEnCours) & BITS_PIECES[ec - EL_PIECE_0]))));   // 3.1 : pas de choix de qualité
 				rectangle(xc, y + 0.004f, MENU_CONTROLE, MENU_LIGNE - 0.008f, avecAlpha(PRIMAIRE, choisi ? 0.10f : 0.05f));
@@ -6915,6 +7075,15 @@ namespace
 				int sections = 0;
 				for (int i = 0; i < n; ++i) if (g_lignesBilan[i].section) ++sections;
 				const float y0 = basElement(EL_CHAMPIONNAT) + 0.006f;
+				const float place = yBoutons() - 0.012f - y0 - sections * MENU_SECTION;
+				const float hl = std::min(0.85f * MENU_LIGNE, place / std::max(1, n - sections));
+				dessinerLignesBilan(n, xContenu(), MENU_X + MENU_L - MENU_PAD, y0, hl, fs * 0.92f);
+			}
+			if (g_onglet == ONGLET_LIGNE) {   // 3.2
+				const int n = remplirLigne();
+				int sections = 0;
+				for (int i = 0; i < n; ++i) if (g_lignesBilan[i].section) ++sections;
+				const float y0 = basElement(EL_CODE_COLLER) + 0.006f;
 				const float place = yBoutons() - 0.012f - y0 - sections * MENU_SECTION;
 				const float hl = std::min(0.85f * MENU_LIGNE, place / std::max(1, n - sections));
 				dessinerLignesBilan(n, xContenu(), MENU_X + MENU_L - MENU_PAD, y0, hl, fs * 0.92f);
@@ -9314,6 +9483,30 @@ void RaceClassification(void* _pData, int _iDataSize, void* _pArray, int _iElemS
 		}
 		if (place == 0) return;
 		g_derniereSessionClassement = c.m_iSession;
+		chargerLigne();
+		if (g_chLigne.actif && !g_chLigne.fini()) {   // 3.2 : championnat en ligne entre joueurs (ordre du serveur)
+			static ligne::Resultat res[128]; int nr = 0, pl = 0;
+			for (int i = 0; i < std::min(c.m_iNumEntries, 128); ++i) {
+				SPluginsRaceClassificationEntry_t e;
+				memcpy(&e, base + static_cast<size_t>(i) * static_cast<size_t>(_iElemSize), sizeof(e));
+				if (e.m_iState == 1) continue;
+				const char* nom = nullptr;
+				for (int k = 0; k < g_nbEntrees; ++k) if (g_entrees[k].numero == e.m_iRaceNum) nom = g_entrees[k].nom;
+				const bool dehors = e.m_iState == 3 || e.m_iState == 4;
+				if (!dehors) ++pl;
+				if (nom && nom[0]) res[nr++] = {nom, dehors ? 0 : pl};
+			}
+			if (g_chLigne.compter(res, nr)) {
+				sauverLigne();
+				int o[ligne::MAX_PILOTES]; const int nb = g_chLigne.classement(o);
+				int rang = 0; for (int k = 0; k < nb; ++k) if (strcmp(g_chLigne.p[o[k]].nom, g_event.m_szRiderName) == 0) rang = k + 1;
+				const int im = g_chLigne.trouver(g_event.m_szRiderName);
+				char m[96]; snprintf(m, sizeof(m), L("EN LIGNE : +%d PTS  ·  %de AU GÉNÉRAL", "ONLINE: +%d PTS  ·  P%d OVERALL"), [&] { for (int k = 0; k < nr; ++k) if (strcmp(res[k].nom, g_event.m_szRiderName) == 0) return ligne::pointsPlace(res[k].place); return 0; }(), rang);
+				afficherMessage(m, rang == 1 ? POSITIF : ACCENT, 6000);
+				journal("Championnat en ligne : manche %d comptée (%d pilotes), toi %s, %d pts, %de au général", g_chLigne.courues, nr,
+				        abandon ? "abandon" : "classé", im >= 0 ? g_chLigne.p[im].points : 0, rang);
+			}
+		}
 		g_monNumero = moi;
 		g_dernierePlace = abandon ? 0 : place;
 		g_derniersPartants = classes;

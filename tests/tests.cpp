@@ -21,6 +21,7 @@
 #include "zone_reparation.h"
 #include "calendrier.h"
 #include "depart.h"
+#include "champ_ligne.h"
 #include "pont.h"
 #include <cstring>
 #include "entretien.h"
@@ -562,6 +563,29 @@ int main()
 			float av, co; c2.ecartGrille(1.0f, -12.0f, av, co); VERIFIER(std::fabs(av - 1.0f) < 0.1f && std::fabs(co - 2.0f) < 0.1f);   // 2 m à droite
 			std::remove("test_depart.txt");
 			depart::Chemin c3; VERIFIER(!c3.lire("test_depart_absent.txt"));
+		}
+		{   // 3.2 : championnat en ligne entre vrais pilotes
+			ligne::Championnat ch; ch.nouveau(2);
+			const ligne::Resultat m1[] = {{"Anthony", 1}, {"Ami", 2}, {"Autre", 0}};
+			VERIFIER(ch.compter(m1, 3) && ch.courues == 1 && ch.nb == 3);
+			const ligne::Resultat m2[] = {{"Ami", 1}, {"Anthony", 2}};
+			VERIFIER(ch.compter(m2, 2) && ch.fini());
+			VERIFIER(!ch.compter(m2, 2));   // fini : plus rien compté
+			int o[ligne::MAX_PILOTES]; VERIFIER(ch.classement(o) == 3);
+			VERIFIER(ch.p[o[0]].points == 47 && ch.p[o[1]].points == 47 && std::strcmp(ch.p[o[2]].nom, "Autre") == 0 && ch.p[o[2]].abandons == 1);
+			VERIFIER(ch.ecrire("test_ligne.txt"));
+			ligne::Championnat c2; VERIFIER(c2.lire("test_ligne.txt") && c2.nb == 3 && c2.courues == 2 && c2.prevues == 2 && c2.actif);
+			VERIFIER(c2.trouver("Ami") >= 0 && c2.p[c2.trouver("Ami")].victoires == 1 && c2.p[c2.trouver("Anthony")].meilleure == 1);
+			std::remove("test_ligne.txt");
+			// code de règles
+			int v[ligne::NB_REGLES] = {1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 4, 1, 1}, w[ligne::NB_REGLES] = {};
+			char code[32]; ligne::ecrireCode(v, code, sizeof(code));
+			VERIFIER(std::strlen(code) == 4 + ligne::NB_REGLES + 1 && ligne::lireCode(code, w));
+			bool pareil = true; for (int i = 0; i < ligne::NB_REGLES; ++i) pareil = pareil && v[i] == w[i];
+			VERIFIER(pareil);
+			char faux[32]; std::snprintf(faux, sizeof(faux), "%s", code); faux[6] = faux[6] == '1' ? '2' : '1';
+			VERIFIER(!ligne::lireCode(faux, w) && !ligne::lireCode("RT1-XYZ", w) && !ligne::lireCode("bonjour", w));
+			char esp[40]; std::snprintf(esp, sizeof(esp), "  %s\r\n", code); VERIFIER(ligne::lireCode(esp, w));
 		}
 		std::remove("test_trajet.txt");
 		// La ligne change (autre tracé) : on recommence

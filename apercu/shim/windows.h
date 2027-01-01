@@ -123,6 +123,19 @@ struct SECURITY_ATTRIBUTES { DWORD nLength; void* lpSecurityDescriptor; int bInh
 #define FALSE 0
 #define ERROR_ALREADY_EXISTS 183
 inline void* LocalFree(void*) { return nullptr; }
+// 3.2 : presse-papiers (aperçu : jamais disponible)
+using HGLOBAL = void*;
+#define CF_TEXT 1
+#define GMEM_MOVEABLE 2
+inline int OpenClipboard(HWND) { return 0; }
+inline int CloseClipboard() { return 1; }
+inline int EmptyClipboard() { return 1; }
+inline HGLOBAL GlobalAlloc(unsigned, size_t) { return nullptr; }
+inline void* GlobalLock(HGLOBAL) { return nullptr; }
+inline int GlobalUnlock(HGLOBAL) { return 1; }
+inline HGLOBAL GlobalFree(HGLOBAL) { return nullptr; }
+inline HANDLE SetClipboardData(unsigned, HANDLE) { return nullptr; }
+inline HANDLE GetClipboardData(unsigned) { return nullptr; }
 #define INVALID_HANDLE_VALUE ((HANDLE)(intptr_t)-1)
 #define PAGE_READWRITE 4
 #define FILE_MAP_WRITE 2
